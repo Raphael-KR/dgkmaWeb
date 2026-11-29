@@ -8,18 +8,18 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 
 카탈로그 기준일은 **2026-11-29 KST**다. 표는 [스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 확인한 각 환경의 `public` 스키마를 나타낸다.
 
-구조 정의는 [Drizzle 테이블 12개](../../server/db/schema/index.ts), [런타임 세션 테이블](../../server/index.ts), [회원 상태 제약과 트리거](../../scripts/lib/member-status-contract.sql), [회비 원장과 배분](../../scripts/lib/dues-ledger-contract.sql), [개발 전용 회비 판정 테이블](../../scripts/add-annual-dues-development.sql)에 있다. `shared/schema.ts`는 Drizzle 정의와 타입을 다시 내보낸다.
+구조 정의는 [Drizzle 테이블 12개](../../server/db/schema/index.ts), [런타임 세션 테이블](../../server/index.ts), [회원 상태 제약과 트리거](../../scripts/lib/member-status-contract.sql), [회비 원장과 배분](../../scripts/lib/dues-ledger-contract.sql), [연도별 회비 판정 구조를 정의하는 개발용 SQL](../../scripts/add-annual-dues-development.sql)에 있다. `shared/schema.ts`는 Drizzle 정의와 타입을 다시 내보낸다.
 
 | 객체 | 개발 | 운영 |
 |---|---|---|
 | DB / PostgreSQL | heliumdb / 16.10 | neondb / 16.16 |
-| tables / columns | 18 / 175 | 14 / 136 |
-| PK / FK / non-PK UNIQUE / CHECK | 18 / 18 / 13 / 42 | 14 / 10 / 9 / 20 |
-| indexes / sequences | 39 / 12 | 30 / 8 |
+| tables / columns | 18 / 175 | 18 / 175 |
+| PK / FK / non-PK UNIQUE / CHECK | 18 / 18 / 13 / 42 | 18 / 18 / 13 / 42 |
+| indexes / sequences | 39 / 12 | 39 / 12 |
 | view / trigger / policy / routine / enum / domain | 0 / 4 / 0 / 5 / 0 / 0 | 0 / 2 / 0 / 3 / 0 / 0 |
 | RLS | 모든 public 테이블 비활성 | 모든 public 테이블 비활성 |
 
-공통 테이블 14개의 컬럼 이름·타입·NULL 허용 여부·기본값, PK·FK·UNIQUE·CHECK, 인덱스 정의와 공통 함수 3개의 정의가 일치한다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
+공통 테이블 18개의 컬럼 이름·타입·NULL 허용 여부·기본값, PK·FK·UNIQUE·CHECK, 인덱스 정의와 공통 함수 3개의 정의가 일치한다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
 
 운영에는 Replit이 관리하는 `_system.replit_database_migrations_v1`이 별도로 있다. 컬럼 5개, PK 1개, 인덱스 2개이며 앱 테이블을 참조하는 FK는 없다. 개발의 사용자 테이블은 모두 `public`에 있다.
 
@@ -39,11 +39,11 @@ erDiagram
   comments o|--o{ comments : parent_in_same_post
 ```
 
-양쪽 환경이 공유하는 물리 FK는 위 10개다. 댓글의 상위 참조는 `(post_id, parent_comment_id) → comments(post_id, id)`다. 개발의 연도별 회비 판정에는 FK 8개가 더 있다. `dues_source_reviews`는 회원, `dues_member_roles`는 회원·검토 근거, `dues_decisions`는 회원·요율·회원 검토·원장 검토·직전 판정을 참조한다. session·OAuth·가입 심사·수집 규칙은 별도 FK가 없다. JSON 안의 회원·출처와 Object Storage 경로는 논리 참조다.
+두 환경에는 위 10개와 연도별 회비 판정용 8개를 합쳐 FK가 18개씩 있다. 댓글의 상위 참조는 `(post_id, parent_comment_id) → comments(post_id, id)`다. `dues_source_reviews`는 회원, `dues_member_roles`는 회원·검토 근거, `dues_decisions`는 회원·요율·회원 검토·원장 검토·직전 판정을 참조한다. session·OAuth·가입 심사·수집 규칙은 별도 FK가 없다. JSON 안의 회원·출처와 Object Storage 경로는 논리 참조다.
 
 ## 현행 테이블 사전
 
-운영은 공통 테이블 14개를 사용하고, 개발은 [연도별 회비 판정 테이블](#연도별-회비-자격-개발) 4개를 더 사용한다. 회원 PK와 이를 참조하는 FK는 UUID다. 사전 등록 회원의 이메일은 NULL일 수 있다. 공통 테이블의 serial은 명시된 nextval 기본값을 쓰고 개발 판정 테이블 4개의 정수 PK는 `GENERATED ALWAYS AS IDENTITY`다. 표의 `—`는 기본값 없음, NULL 열의 `허용`은 nullable이다.
+개발·운영 DB에는 [연도별 회비 판정 테이블](#연도별-회비-자격) 4개를 포함해 각각 18개 테이블이 있다. 회원 PK와 이를 참조하는 FK는 UUID다. 사전 등록 회원의 이메일은 NULL일 수 있다. serial은 명시된 nextval 기본값을 쓰고 회비 판정 테이블 4개의 정수 PK는 `GENERATED ALWAYS AS IDENTITY`다. 표의 `—`는 기본값 없음, NULL 열의 `허용`은 nullable이다.
 
 ### TABLE_ROW: users
 
@@ -210,9 +210,9 @@ PK `dues_receipts_pkey(id)`가 원거래의 중복을 막는다. CHECK 5개가 �
 
 회원 연결이 해제되면 `payments_clear_dues_source_labels`가 해당 배분의 `user_id` 변경 후 실행된다. 트리거 함수 `clear_dues_allocation_identity()`는 `redact_dues_source_labels(jsonb, uuid[])`를 사용해 원장의 해당 `allocationKey`에 연결된 `label`·`memberLabel`을 ‘연결 해제’로 바꾼다. 원장 재대조 때도 해제된 연결과 원래 이름 표기를 되살리지 않는다. [DB 운영 런북](../runbooks/database-operations.md#개발-회비수입원장-이관)
 
-### 연도별 회비 자격 (개발)
+### 연도별 회비 자격
 
-개발 DB에는 연도별 회비 자격을 판정하는 테이블 4개가 있다. 컬럼 타입과 제약은 [회비 판정 SQL](../../scripts/add-annual-dues-development.sql)에 정의되어 있다.
+개발 홈페이지는 아래 네 테이블로 연도별 자격을 판정한다. 운영에는 같은 테이블·제약·인덱스가 있으며 네 테이블은 비어 있다. 운영 홈페이지는 당해 연회비 5만 원 납부 완료 기준을 사용한다. [회비 판정 SQL](../../scripts/add-annual-dues-development.sql) · [회비 정책](../product/annual-dues-database-design.md)
 
 | 테이블 | 컬럼 | 보관하는 근거 |
 |---|---|---|
@@ -221,7 +221,7 @@ PK `dues_receipts_pkey(id)`가 원거래의 중복을 막는다. CHECK 5개가 �
 | `dues_member_roles` | `id`, `member_id`, `year`, `role`, `observed_on`, `term_from`, `term_to`, `review_id` | 동문·연도·직책, 실제 임기가 확인된 경우의 효력 기간 또는 직책이 확인된 기준일, 자료 출처 |
 | `dues_decisions` | `id`, `member_id`, `as_of`, `kind`, `eligible`, `reason`, `paid`, `payment_count`, `rate_id`, `member_review_id`, `ledger_review_id`, `version`, `is_current`, `previous_id`, `correction_reason` | 동문별 기준일·월말 확정, 판정 사유·회비표·자료 확인 기록·당해 납부액, 정정 버전 |
 
-기준일 명단 등재와 권리 판정은 별개다. 월말 판정은 같은 회원 기간의 유예에 사용한다. 탈퇴 후 개인별 과거 납부액을 복원할 수 있는 판정 연결은 탈퇴 처리 안에서 정리한다.
+기준일 명단 등재와 권리 판정은 별개다. 월말 판정은 같은 회원 기간의 유예에 사용한다. 개발 DB는 탈퇴 시 개인별 과거 납부액을 복원할 수 있는 판정 연결을 정리한다. 운영에서 이 자료를 사용하기 전에 같은 정리 절차를 적용한다. [환경별 트리거](#비테이블-객체와-재검증)
 
 ### TABLE_ROW: alumni_database
 
@@ -397,7 +397,7 @@ PK `source_collection_rules_pkey(id)`; UNIQUE `source_collection_rules_domain_pa
 
 ## 비테이블 객체와 재검증
 
-공통 serial 소유 시퀀스는 `categories`, `posts`, `comments`, `payments`, `alumni_database`, `alumni_name_aliases`, `pending_registrations`, `source_collection_rules`의 8개다. 개발에는 회비 판정 테이블의 identity 시퀀스 4개가 더 있다.
+공통 serial 소유 시퀀스는 `categories`, `posts`, `comments`, `payments`, `alumni_database`, `alumni_name_aliases`, `pending_registrations`, `source_collection_rules`의 8개다. 두 환경 모두 회비 판정 테이블의 identity 시퀀스 4개를 포함해 12개를 사용한다.
 
 공통 루틴은 `record_membership_change()`, `clear_dues_allocation_identity()`, `redact_dues_source_labels(jsonb, uuid[])`다. 개발에는 직책의 근거와 임기 중복을 검사하는 트리거 `dues_role_period`와 함수 `check_dues_role_period()`, 탈퇴 시 개인별 판정 근거를 정리하는 트리거와 함수 `clear_withdrawn_dues_evidence`가 있다.
 

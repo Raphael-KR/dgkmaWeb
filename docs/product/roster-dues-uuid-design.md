@@ -1,6 +1,6 @@
 # 동문 UUID로 연결하는 명부와 회비 설계 검토안
 
-동문 한 사람은 기존 `users.id` 하나로 식별한다. 납부는 **은행 입금 한 건 → 회원별 배분 여러 건 → 각 동문의 UUID**로 연결한다. 개발 홈페이지의 관리자 회비표는 이 배분을 동문별로 집계한다. 아래의 신규 테이블과 전환 순서는 제안 단계다.
+동문 한 사람은 기존 `users.id` 하나로 식별한다. 납부는 **은행 입금 한 건 → 회원별 배분 여러 건 → 각 동문의 UUID**로 연결한다. 관리자 회비표는 해당 환경에 저장된 배분을 동문과 귀속연도별로 집계한다. 아래의 신규 테이블과 전환 순서는 제안 단계다.
 
 사무국 자료는 [통합주소록](https://docs.google.com/spreadsheets/d/1YBu0MtJ3lt2AB1-DB3-u7NP-TSgehKmGK3Ox4PJCzLw/edit#gid=876761083), [회비수입](https://docs.google.com/spreadsheets/d/1aStEZeCSHIUqS4W81umlW8B3pMCJpx-u5Oe_IHcD49k/edit#gid=379091912), [권리회원 납부현황](https://docs.google.com/spreadsheets/d/1aStEZeCSHIUqS4W81umlW8B3pMCJpx-u5Oe_IHcD49k/edit#gid=291120261)에서 관리한다.
 
@@ -11,11 +11,11 @@
 | 동문 명부·프로필 | `users`, `alumni_name_aliases`, `alumni_database` | `users.id`는 기본값 없는 UUID PK다. 미가입·연락처 없는 동문도 같은 방식으로 등록한다. 개명·동명이인 별칭은 같은 UUID에 종속된다. 옛 명부는 보존 중이며 가입·조회는 `users`를 읽는다. |
 | 신청·로그인 | `pending_registrations`, `kakao_oauth_states`, `kakao_identity_terminations`, `session` | 미확인 신청과 OAuth 상태·종료 기록은 각자 기존 식별자와 수명을 갖는다. 승인 시 기존 동문 행을 연결한다. 세션은 승인된 회원을 참조한다. |
 | 입금·납부 | `dues_receipts`, `payments` | 입금 UUID와 동문 UUID의 용도가 다르다. 개인 납부는 원입금 UUID·배분 키 조합으로 유일하다. 기존 일반 납부는 원장 연결이 NULL일 수 있다. |
-| 연도별 자격 | `dues_rates`, `dues_member_roles`, `dues_source_reviews`, `dues_decisions` | 개발에 적용된 4개 테이블이다. 연도·직책별 요율, 동문별 직책과 적용 기간, 자료를 확인한 범위, 기준일·월말의 확정값을 관리한다. 공동 요율과 원장 전체 검토에는 개인 UUID가 필요하지 않다. |
+| 연도별 자격 | `dues_rates`, `dues_member_roles`, `dues_source_reviews`, `dues_decisions` | 개발에서 연도·직책별 요율, 동문별 직책과 적용 기간, 자료 확인 범위, 기준일·월말 확정값을 관리한다. 운영에는 빈 구조를 두고 자료 이전과 등급 전환은 별도로 진행한다. 공동 요율과 원장 전체 검토에는 개인 UUID가 필요하지 않다. |
 | 게시판·댓글 | `categories`, `posts`, `comments` | 일반 글·댓글의 작성자는 회원 UUID를 참조한다. 이관 글의 원작성자는 이름·당시 표기를 보존하고 편집 권한을 부여하지 않는다. 댓글의 부모는 같은 글의 댓글이어야 한다. |
 | 경조사 자료 수집 | `event_parse_rate_limits`, `source_collection_rules` | 사용량 제한은 회원 UUID, 수집 규칙은 출처 도메인·페이지 패턴에 속한다. |
 
-연도별 판정 테이블은 개발 DB에 적용되어 있다. 환경별 테이블·제약·관계는 [DB 스키마 기준서](../reference/database-schema.md)를 따른다. 회원·관리자 열람 권한은 서버에서 확인한다. 역사관 공개 기록, 회원 사진첩과 로컬 백업 SQLite는 각각 별도 저장소를 쓴다.
+환경별 테이블·제약·관계는 [DB 스키마 기준서](../reference/database-schema.md)를 따른다. 회원·관리자 열람 권한은 서버에서 확인한다. 역사관 공개 기록, 회원 사진첩과 로컬 백업 SQLite는 각각 별도 저장소를 쓴다.
 
 ## 구글 시트와 홈페이지의 역할
 
