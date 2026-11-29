@@ -62,6 +62,8 @@ psql -X --csv -v ON_ERROR_STOP=1 -v expected_database=heliumdb -f scripts/databa
 3. 쓰기 연결을 열어 대상과 미리보기가 여전히 일치하는지 확인한 뒤 승인된 범위만 트랜잭션으로 적용한다. 필요한 구조가 이미 갖춰져 있으면 DDL을 생략한다. Replit Publishing이 스키마 검토를 요구하면 실제 구조와 제안된 SQL을 대조한다.
 4. 새 읽기 전용 연결에서 구조·대상 건수·변경값과 보존 범위를 검증하고 연결을 닫는다. 스키마 작업은 카탈로그와 기준서를 갱신한다. 배포까지 승인된 경우 검증 후 [Replit 배포 절차](../../replit.md#배포)를 따른다.
 
+Publishing의 SQL은 테이블·제약·인덱스를 이전할 수 있다. 함수와 트리거는 별도로 대조한다. 연도별 회비 판정 자료를 운영에 넣기 전에는 직책의 근거·기간 검증과 탈퇴 시 개인 근거 정리에 필요한 두 트리거와 함수를 승인된 범위에서 준비한다. [환경별 객체](../reference/database-schema.md#비테이블-객체와-재검증) · [Replit의 게시 검토 절차](https://docs.replit.com/features/data-and-storage/publish-database-changes)
+
 ## 동문 기본명부 관리
 
 두 환경 모두 `users.id`가 고정 동문 UUID이며 `users`의 명부 필드가 가입 대조·명부 조회·정정의 기준이다. `alumni_database`는 앱의 명부 조회나 정정에 사용하지 않는다. 시트의 동문 UUID도 같은 사람의 `users.id`를 가리킨다.
