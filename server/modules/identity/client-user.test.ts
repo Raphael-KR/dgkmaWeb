@@ -10,6 +10,8 @@ test("toClientUser keeps a missing creation time as JSON null", () => {
     email: "legacy@example.com",
     name: "레거시 회원",
     graduationYear: null,
+    generation: null,
+    admissionDate: null,
     isVerified: false,
     isAdmin: false,
     kakaoSyncEnabled: false,
@@ -25,7 +27,9 @@ test("toClientUser keeps a missing creation time as JSON null", () => {
     updatedAt: null,
   };
 
-  assert.equal(toClientUser(user).createdAt, null);
+  const profile = toClientUser(user);
+  assert.equal(profile.createdAt, null);
+  assert.equal(profile.academicLabel, null);
 });
 
 test("profile updates strip every protected user field", () => {
@@ -36,6 +40,9 @@ test("profile updates strip every protected user field", () => {
       email: "attacker@example.com",
       name: "공격자",
       graduationYear: 1999,
+      generation: "20",
+      admissionDate: "1999-03-01",
+      academicLabel: "졸업20기(99학번)",
       isVerified: false,
       isAdmin: true,
       kakaoSyncEnabled: true,

@@ -68,6 +68,7 @@ test("notice corrections render and save the selected URL for every notice type"
     async getAlumniRecordByUserId(id: string) {
       assert.equal(id, user.id);
       return {
+        id: user.id,
         name: user.name,
         admissionDate: "2007-03-01",
         generation: "20",
@@ -76,7 +77,7 @@ test("notice corrections render and save the selected URL for every notice type"
     },
     async getMembershipStatus(id: string) {
       assert.equal(id, user.id);
-      return { tier: "회원" };
+      return { tier: "일반회원", eligible: false };
     },
     async updatePublishedNotice(id: number, userId: string, revision: number, payload: Saved) {
       assert.equal(id, post?.id);

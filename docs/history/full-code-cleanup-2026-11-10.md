@@ -1,6 +1,6 @@
 # 전체 코드 정리
 
-2026-11-10 사용자의 전체 코드 정리 요청에 따른 기록이다. [유지보수 정책](../product/planning-proposal.md#6-기존-기능의-보완과-정리), [구조 기준](../architecture/project-structure.md), [Replit 정적 검사 절차](../../replit.md#개발-직후-정적-점검)를 적용했다.
+2026-11-10 사용자의 전체 코드 정리 요청에 따른 기록이다. [유지보수 정책](../product/planning-proposal.md#제품-목표와-운영-원칙), [구조 기준](../architecture/project-structure.md), [Replit 정적 검사 절차](../../replit.md#개발-직후-정적-점검)를 적용했다.
 
 - 목표: 특정 기능에 한정하지 않고 프로젝트 소스 전반의 가독성·중복·책임 분리를 정리한다.
 - 범위: 시작 사본의 코드 375개와 설정·템플릿. 고정 버전 Prettier 도입, JS/TS/TSX·CSS 서식 통일, 로그인 복귀 경로 공통화, 큰 OAuth 검사 파일의 대역·주제 분리와 불필요한 설명 정리.

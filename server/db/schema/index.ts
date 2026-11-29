@@ -21,7 +21,6 @@ import type { PostImportData } from "@shared/contracts/post-import";
 import type { PostDocument } from "@shared/contracts/post-document";
 import type { NoticeData } from "@shared/contracts/notices";
 import type { PendingRegistrationUserData } from "@shared/contracts";
-import type { MembershipTier } from "@shared/contracts";
 
 export const sourceCollectionRules = pgTable(
   "source_collection_rules",
@@ -62,6 +61,7 @@ export type {
   AdminPendingRegistrationDto,
   AdminPendingRegistrationUpdateResult,
   MembershipTier,
+  MembershipStatus,
   UpdateProfile,
 } from "@shared/contracts";
 
@@ -126,6 +126,8 @@ export const accountUserColumns = {
   email: users.email,
   name: users.name,
   graduationYear: users.graduationYear,
+  generation: users.generation,
+  admissionDate: users.admissionDate,
   isVerified: users.isVerified,
   isAdmin: users.isAdmin,
   kakaoSyncEnabled: users.kakaoSyncEnabled,
@@ -448,13 +450,3 @@ export type AlumniRecord = {
 };
 export type PendingRegistration = typeof pendingRegistrations.$inferSelect;
 export type InsertPendingRegistration = z.infer<typeof insertPendingRegistrationSchema>;
-
-// Preserve the server model's Date timestamp; contracts expose its JSON form.
-export type MembershipStatus = {
-  year: number;
-  tier: MembershipTier;
-  isPaid: boolean;
-  paidAmount: number;
-  annualDues: number;
-  currentYearPayment: Pick<Payment, "createdAt"> | null;
-};

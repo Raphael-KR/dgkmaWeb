@@ -1,6 +1,6 @@
 # dgkmaWeb
 
-동국대학교한의과대학동문회의 공개 홈페이지와 회원 서비스를 제공하는 웹 애플리케이션입니다. 카카오 로그인, 동문 주소록, 게시판·경조사, 프로필과 내부 회비 납부 상태를 제공합니다. 실제 결제·메시지 발송 등 남은 기능은 [제품·개발 계획](docs/product/planning-proposal.md)에서 관리합니다.
+동국대학교한의과대학동문회의 공개 홈페이지와 회원 커뮤니티입니다. 승인 회원은 카카오로 로그인해 동문 명부, 게시판·경조사, 사진첩과 본인 회비 납부 내역을 이용합니다.
 
 ## 시작하기
 
@@ -8,15 +8,15 @@
 2. [제품·개발 계획](docs/product/planning-proposal.md)에서 확정 정책과 남은 기능을 확인합니다.
 3. [Replit 개발 시작 안내](docs/runbooks/development.md)에 따라 기존 워크스페이스·설정·필요한 정적 검사를 확인합니다.
 
-공유 소스는 GitHub `main`이며 개발과 배포는 Replit을 사용합니다. 커밋된 소스, 미커밋 개발 사본, 마지막 운영 릴리스는 [현재 적용 상태](replit.md#현재-적용-상태)에서 구분합니다. 개발 직후 점검은 필요한 정적 검사로 최소화하고 실계정 QA는 계속 보류합니다.
+공유 소스는 GitHub `main`이며 개발과 배포는 Replit을 사용합니다. 로컬·Replit 개발 사본과 운영 게시본을 확인하는 방법은 [환경별 소스 확인 절차](replit.md#현재-적용-상태)에 있습니다.
 
 ## 서비스와 저장소
 
-- [공개 홈페이지](https://dgkma.org): 동문회 공식 안내와 회원 서비스
-- [GitHub 저장소](https://github.com/Raphael-KR/dgkmaWeb): 공유 소스
-- [Replit 환경 구분](replit.md#환경-구분): 개발 주소·접속 역할·배포 대상
-- [릴리스 버전 관리 규칙](replit.md#릴리스-버전-관리-규칙): 버전 증가·Git 태그·변경 이력과 실제 배포의 연결
-- [프로젝트 전용 릴리스 스킬](.agents/skills/dgkma-release/SKILL.md): `$dgkma-release`로 승인된 범위의 릴리스 준비·실행·마무리
+- [동문회 홈페이지](https://dgkma.org)
+- [GitHub 소스 저장소](https://github.com/Raphael-KR/dgkmaWeb)
+- [Replit 개발·운영 환경과 접속 방법](replit.md#환경-구분)
+- [릴리스 버전·태그·배포 규칙](replit.md#릴리스-버전-관리-규칙)
+- [프로젝트 전용 릴리스 스킬](.agents/skills/dgkma-release/SKILL.md)
 
 모든 게시글은 회원 전용입니다. 본문 정본은 Tiptap JSONB이며 경조사 사실 JSON과 구분합니다. 경조사는 짧은 텍스트·링크 입력, 필요한 추가 질문, 미리보기와 작성자 확인 후 게시 흐름을 사용합니다.
 
@@ -41,6 +41,8 @@
 | 코드 소유권·의존 경계 | [프로젝트 구조](docs/architecture/project-structure.md) |
 | 환경·Secrets·배포 | [replit.md](replit.md) |
 | DB 구조·작업 | [스키마](docs/reference/database-schema.md), [운영 런북](docs/runbooks/database-operations.md) |
-| 결정 이유·변경 결과 | [ADR](docs/decisions/README.md), [변경 요약](CHANGELOG.md), [수행 이력](docs/history/README.md) |
+| 변경별 검사 선택·결과 재사용 | [검사 카탈로그](docs/runbooks/feature-checks.md) |
+
+설계 결정의 근거는 [ADR](docs/decisions/README.md), 이전 릴리스와 실행 결과는 [변경 요약](CHANGELOG.md)과 [수행 이력](docs/history/README.md)에서 찾을 수 있습니다.
 
 문서·코드 편집은 DB 변경이나 운영 배포를 포함하지 않습니다. 환경변수 값, DB URL, 토큰과 SSH 개인키는 문서나 Git에 저장하지 않습니다.

@@ -38,7 +38,7 @@ function checkAnnualPivot(grid, source, problem) {
     header[2] !== "합계" ||
     header[3] !== "건수"
   ) {
-    problem("J2 열 제목 불일치");
+    problem("K2 열 제목 불일치");
   }
   for (const [index, row] of data.entries()) {
     if (row.every(empty)) continue;
@@ -46,7 +46,7 @@ function checkAnnualPivot(grid, source, problem) {
     const [group, label] = row;
     if (isTotal(group) && empty(label)) {
       if (grandTotalShown || !sameTotal(source.grand, row)) {
-        problem("J2 전체 총계 불일치·중복", undefined, sheetRow);
+        problem("K2 전체 총계 불일치·중복", undefined, sheetRow);
       }
       grandTotalShown = true;
       currentYear = null;
@@ -56,7 +56,7 @@ function checkAnnualPivot(grid, source, problem) {
     if (subtotal && empty(label)) {
       const year = Number(subtotal[1]);
       if (totals.has(year) || !sameTotal(source.years.get(year), row)) {
-        problem("J2 연도 소계 불일치·중복", year, sheetRow);
+        problem("K2 연도 소계 불일치·중복", year, sheetRow);
       }
       totals.add(year);
       currentYear = null;
@@ -66,13 +66,13 @@ function checkAnnualPivot(grid, source, problem) {
     // Expanded groups label the first payer row with its year. Collapsed groups show only a subtotal.
     if (!empty(group)) currentYear = yearOf(group);
     if (!source.years.has(currentYear) || typeof label !== "string" || empty(label)) {
-      problem("J2 귀속연도·납부자 행 형식 오류", undefined, sheetRow);
+      problem("K2 귀속연도·납부자 행 형식 오류", undefined, sheetRow);
       continue;
     }
     const seen = details.get(currentYear) ?? new Set();
     const expected = source.payers.get(currentYear).get(label);
     if (seen.has(label) || !sameTotal(expected, row)) {
-      problem("J2 납부자별 금액·건수 불일치 또는 중복", currentYear, sheetRow);
+      problem("K2 납부자별 금액·건수 불일치 또는 중복", currentYear, sheetRow);
     } else {
       matched.set(currentYear, (matched.get(currentYear) ?? 0) + 1);
     }
@@ -81,12 +81,12 @@ function checkAnnualPivot(grid, source, problem) {
   }
   const coverage = [];
   for (const year of new Set([...requiredYears, ...source.years.keys()])) {
-    if (!totals.has(year)) problem("J2 연도 소계 누락", year);
+    if (!totals.has(year)) problem("K2 연도 소계 누락", year);
     const seen = details.get(year);
     const groups = source.payers.get(year);
     if (seen && groups) {
       for (const label of groups.keys()) {
-        if (!seen.has(label)) problem("J2 펼쳐진 연도의 납부자 누락", year);
+        if (!seen.has(label)) problem("K2 펼쳐진 연도의 납부자 누락", year);
       }
     }
     coverage.push({
@@ -122,7 +122,7 @@ function checkMemberPivot(grid, source, problem) {
     if (!columns.has(year)) problem("Q1 필수 연도 누락", year);
   }
 
-  // Column I is the account office's member grouping, which can differ from the payer text in E.
+  // Column J is the account office's member grouping, which can differ from the payer text in E.
   const members = new Map();
   const yearTotals = new Map();
   for (const [year, memberAmounts] of source.members) {
@@ -174,7 +174,7 @@ function checkMemberPivot(grid, source, problem) {
   return { years: [...columns.keys()].sort(), matchedMembers, grandTotalShown };
 }
 
-// Input grids start at J2 and Q1 (header rows included); return only counts, years and amounts.
+// Input grids start at K2 and Q1 (header rows included); return only counts, years and amounts.
 export function reconcileDuesPivots(rows, jRows, qRows) {
   const errors = new Map();
   function problem(description, year, sheetRow) {

@@ -10,7 +10,7 @@
 
 [공통 Avatar](../../client/src/components/ui/avatar.tsx)의 이미지는 `h-full w-full`로 크기를 고정했지만 `object-fit`이 없어 직사각형 사진을 늘여 표시할 수 있었다. [내 정보](../../client/src/features/profile/profile.tsx)는 이 컴포넌트를 정사각형으로 사용하고 있다.
 
-이미지에 `object-cover object-center`를 적용해 원본 비율을 보존하며 중앙을 채운다. 기존 `rounded-full overflow-hidden` 마스크와 사진이 없거나 로드되지 않을 때의 대체 표시는 유지한다. 첨부한 가이드의 28px는 이미지 제작 여백이므로 렌더링 패딩으로 추가하지 않는다. 회원 API의 기존 사진 주소를 사용하며 카카오 원본을 새로 내려받거나 가공하지 않는다. [공통 표시 정책](../product/planning-proposal.md#공개-홈회원-커뮤니티의-공통-표시-2026-11-09)을 먼저 갱신했다.
+이미지에 `object-cover object-center`를 적용해 원본 비율을 보존하며 중앙을 채운다. 기존 `rounded-full overflow-hidden` 마스크와 사진이 없거나 로드되지 않을 때의 대체 표시는 유지한다. 첨부한 가이드의 28px는 이미지 제작 여백이므로 렌더링 패딩으로 추가하지 않는다. 회원 API의 기존 사진 주소를 사용하며 카카오 원본을 새로 내려받거나 가공하지 않는다. [공통 표시 정책](../product/planning-proposal.md#공개-홈회원-커뮤니티의-공통-표시)을 먼저 갱신했다.
 
 ## 실행 결과
 

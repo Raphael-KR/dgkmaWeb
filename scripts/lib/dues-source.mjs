@@ -22,7 +22,7 @@ function fail(row, message) {
 }
 
 // UUIDv8, private application namespace. Keys do not depend on worksheet row order.
-function stableKey(kind, parts, secret) {
+export function stableKey(kind, parts, secret) {
   const hash = secret ? createHmac("sha256", secret) : createHash("sha256");
   const bytes = hash.update(JSON.stringify(["dgkma/dues-source/v1", kind, ...parts])).digest();
   bytes[6] = (bytes[6] & 0x0f) | 0x80;
@@ -64,7 +64,7 @@ function cleanLabel(value, row, name, allowBlank = false) {
   return label;
 }
 
-function sheetTime(value, row) {
+export function sheetTime(value, row) {
   if (typeof value === "number" && Number.isFinite(value)) {
     const seconds = Math.round(value * 86400);
     const at = new Date(sheetsEpoch + seconds * 1000);
@@ -106,15 +106,29 @@ function sheetTime(value, row) {
     : `${localDay}T${String(hour).padStart(2, "0")}:${min}:${sec}+09:00`;
 }
 
+// The live sheet keeps the transaction UUID in I, the display name in J and its two pivots at K2/Q1.
+export function duesSheetSections(grid) {
+  if (grid[0]?.[8] !== "동문 UUID" || !memberHeader.test(grid[0]?.[9] ?? "")) {
+    throw new Error("회비수입 I:J의 동문 UUID·회원명 열을 확인하세요.");
+  }
+  return {
+    rows: normalizeDuesRows(grid.map((row) => row.slice(0, 10))),
+    annualPivot: grid.slice(1).map((row) => row.slice(10, 14)),
+    memberPivot: grid.map((row) => row.slice(16, 26)),
+  };
+}
+
 export function normalizeDuesRows(grid) {
+  const hasUuid = grid?.[0]?.[8] === "동문 UUID";
+  const memberColumn = hasUuid ? 9 : 8;
   if (
     !Array.isArray(grid) ||
     !Array.isArray(grid[0]) ||
     ledgerHeaders.some((title, index) => grid[0][index] !== title) ||
-    !memberHeader.test(grid[0][8]) ||
-    grid[0].length !== 9
+    !memberHeader.test(grid[0][memberColumn]) ||
+    grid[0].length !== memberColumn + 1
   ) {
-    throw new Error("회비수입 A:I의 열 제목을 확인하세요.");
+    throw new Error("회비수입 기초 자료의 열 제목을 확인하세요.");
   }
   const rows = [];
   const parents = new Set();
@@ -137,8 +151,10 @@ export function normalizeDuesRows(grid) {
       continue;
     }
     const sheetRow = index + 1;
-    if (!Array.isArray(cells) || cells.length > 9) fail(sheetRow, "원장 열 구성 오류");
-    const [date, direction, rawAmount, rawBalance, payer, category, memo, bank, member] = cells;
+    if (!Array.isArray(cells) || cells.length > memberColumn + 1) {
+      fail(sheetRow, "원장 열 구성 오류");
+    }
+    const [date, direction, rawAmount, rawBalance, payer, category, memo, bank] = cells;
     const yearMatch = typeof memo === "string" && /^(\d{4})년도 회비$/.exec(memo.trim());
     const parent = direction === "수입" && empty(memo);
     if (
@@ -152,7 +168,7 @@ export function normalizeDuesRows(grid) {
     const amount = won(rawAmount, sheetRow, "거래금액");
     const balance = empty(rawBalance) ? null : won(rawBalance, sheetRow, "거래 후 잔액", true);
     const label = cleanLabel(payer, sheetRow, "내용");
-    const memberLabel = cleanLabel(member, sheetRow, "회원명", true);
+    const memberLabel = cleanLabel(cells[memberColumn], sheetRow, "회원명", true);
     const account = cleanLabel(bank, sheetRow, "계좌 별칭", true);
     const year = parent ? null : Number(yearMatch[1]);
     if (year !== null && year < 1900) fail(sheetRow, "귀속연도 범위 오류");
@@ -175,6 +191,16 @@ export function normalizeDuesRows(grid) {
       sourceKey,
       sheetRow,
     };
+    if (hasUuid && Number(occurredAt.slice(0, 4)) > lastClosedAccountingYear) {
+      const uid = cells[8];
+      if (
+        !empty(uid) &&
+        (typeof uid !== "string" || !uuidPattern.test(uid) || parent || isAnonymous(line))
+      ) {
+        fail(sheetRow, "개인 회비 행의 동문 UUID를 확인하세요.");
+      }
+      line.ledgerMemberId = empty(uid) ? null : uid.toLowerCase();
+    }
     if (direction === "수입") {
       finishReceipt();
       if (parent) {
@@ -217,7 +243,7 @@ export function normalizeDuesRows(grid) {
   return rows;
 }
 
-function isAnonymous(row) {
+export function isAnonymous(row) {
   return /^(?:성명불상|\(성명불상\)(?: 정회원)?)$/.test(row.label);
 }
 
@@ -258,6 +284,7 @@ function validReview(review) {
     !object(review) ||
     !object(review.members) ||
     !object(review.overrides) ||
+    (review.memberLabelSnapshots !== undefined && !object(review.memberLabelSnapshots)) ||
     !Array.isArray(review.groups) ||
     !Array.isArray(review.singles) ||
     (review.unallocated !== undefined && !Array.isArray(review.unallocated)) ||
@@ -284,7 +311,13 @@ export function createDuesReview(rows, previous) {
   const groups = [...review.groups];
   const candidates = [];
   for (const row of rows) {
-    if (!isAnonymous(row) && !Object.hasOwn(members, row.label)) members[row.label] = null;
+    if (
+      !Object.hasOwn(row, "ledgerMemberId") &&
+      !isAnonymous(row) &&
+      !Object.hasOwn(members, row.label)
+    ) {
+      members[row.label] = null;
+    }
   }
   for (const bucket of ambiguousRows(rows)) {
     const sourceKeys = bucket
@@ -313,6 +346,7 @@ export function createDuesReview(rows, previous) {
     keySecret: review.keySecret,
     members,
     overrides: review.overrides,
+    ...(review.memberLabelSnapshots && { memberLabelSnapshots: review.memberLabelSnapshots }),
     singles: review.singles,
     unallocated: review.unallocated ?? [],
     groups,
@@ -338,8 +372,10 @@ export function buildDuesReceipts(rows, review) {
   const mixedReceipts = [];
   const settledWithoutAccount = [];
   const bySource = new Map(rows.map((r) => [r.sourceKey, r]));
+  const labelSnapshots = new Map(Object.entries(review.memberLabelSnapshots ?? {}));
   const unallocated = new Set();
   for (const key of review.unallocated ?? []) {
+    if (bySource.has(key) && Object.hasOwn(bySource.get(key), "ledgerMemberId")) continue;
     if (!bySource.has(key) || unallocated.has(key) || Object.hasOwn(review.overrides, key)) {
       problems.push("미배분 지정에 삭제된 행, 중복 또는 회원별 지정과의 충돌이 있습니다.");
     }
@@ -408,10 +444,21 @@ export function buildDuesReceipts(rows, review) {
     const closed = Number(receivedOn.slice(0, 4)) <= lastClosedAccountingYear;
     let unallocatedYear = null;
     for (const line of batch) {
-      const { sourceKey, sheetRow, parentReceipt: _parentReceipt, duplicate, ...facts } = line;
-      if (isAnonymous(line) || unallocated.has(sourceKey)) {
-        if (batch.length !== 1 || Object.hasOwn(review.overrides, sourceKey)) {
-          problems.push(`미배분 지정과 회원별 분개가 충돌합니다 (원장 ${sheetRow}행).`);
+      const {
+        sourceKey,
+        sheetRow,
+        parentReceipt: _parentReceipt,
+        duplicate,
+        ledgerMemberId,
+        ...facts
+      } = line;
+      const fromLedger = ledgerMemberId !== undefined;
+      const pending = fromLedger
+        ? ledgerMemberId === null
+        : isAnonymous(line) || unallocated.has(sourceKey);
+      if (pending) {
+        if (batch.length !== 1 || (!fromLedger && Object.hasOwn(review.overrides, sourceKey))) {
+          problems.push(`분개 중 동문 UUID 미확인 (회비수입 ${sheetRow}행).`);
           return;
         }
         unallocatedYear = line.year;
@@ -419,11 +466,13 @@ export function buildDuesReceipts(rows, review) {
         continue;
       }
       const hasOverride = Object.hasOwn(review.overrides, sourceKey);
-      const id = hasOverride
-        ? review.overrides[sourceKey]
-        : !duplicate && Object.hasOwn(review.members, line.label)
-          ? review.members[line.label]
-          : null;
+      let id = ledgerMemberId;
+      if (!fromLedger) {
+        id = hasOverride ? review.overrides[sourceKey] : null;
+        if (!hasOverride && !duplicate && Object.hasOwn(review.members, line.label)) {
+          id = review.members[line.label];
+        }
+      }
       if (closed && id === null && !hasOverride) {
         settledWithoutAccount.push({ sourceKey, sheetRow, ...facts });
         continue;
@@ -433,6 +482,21 @@ export function buildDuesReceipts(rows, review) {
         return;
       }
       const allocationKey = stableKey("db-allocation", [sourceKey], secret);
+      if (labelSnapshots.has(allocationKey)) {
+        const snapshot = labelSnapshots.get(allocationKey);
+        if (
+          !snapshot ||
+          typeof snapshot.stored !== "string" ||
+          !snapshot.stored.trim() ||
+          snapshot.sheet !== line.memberLabel ||
+          !line.memberLabel.startsWith(snapshot.stored + " ")
+        ) {
+          problems.push(`기존 직함 표기 재대조 필요 (원장 ${sheetRow}행)`);
+          return;
+        }
+        facts.memberLabel = cleanLabel(snapshot.stored, sheetRow, "기존 회원명");
+        labelSnapshots.delete(allocationKey);
+      }
       allocations.push({
         allocationKey,
         userId: id.toLowerCase(),
@@ -485,6 +549,7 @@ export function buildDuesReceipts(rows, review) {
     }
     append(stableKey("receipt", [row.sourceKey]), [row], row.amount);
   }
+  if (labelSnapshots.size) problems.push("기존 직함 표기 대조표에 일치하지 않는 배분이 있습니다.");
   return {
     receipts:
       problems.length || settledWithoutAccount.length

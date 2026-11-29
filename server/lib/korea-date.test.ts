@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { koreaCalendarYear } from "./korea-date";
+import { koreaCalendarYear } from "@shared/domain/korea-date";
 
 test("Korea calendar year changes at the UTC plus nine boundary", () => {
   assert.equal(koreaCalendarYear(new Date("2026-12-31T14:59:59.999Z")), 2026);

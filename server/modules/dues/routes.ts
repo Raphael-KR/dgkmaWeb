@@ -34,11 +34,11 @@ export function registerMembershipRoutes(app: Express): void {
     let stage = "member_lookup";
     try {
       const user = await storage.getUser(userId);
-      if (!user) return res.status(401).json({ message: "로그인이 필요합니다" });
+      if (!user?.isVerified) return res.status(401).json({ message: "로그인이 필요합니다" });
 
       stage = "membership_lookup";
       const membership = await storage.getMembershipStatus(userId);
-      if (!membership.isPaid) {
+      if (membership.eligible !== true) {
         return res.status(403).json({ message: "권리회원만 단톡방에 참여할 수 있습니다" });
       }
 
@@ -62,10 +62,10 @@ export function registerMembershipRoutes(app: Express): void {
 
 export function registerPaymentRoutes(app: Express, { requireAdmin }: RouteContext): void {
   app.get("/api/payments/me", async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
     if (!req.session.userId) return res.status(401).json({ message: "로그인이 필요합니다" });
     try {
-      const payments = await storage.getPaymentsByUser(req.session.userId);
-      res.json(payments.map(({ userId: _userId, ...payment }) => payment));
+      res.json(await storage.getMemberPaymentHistory(req.session.userId));
     } catch (error) {
       console.error("Failed to fetch payments", { errorType: getErrorType(error) });
       res.status(500).json({ message: "Failed to fetch payments" });

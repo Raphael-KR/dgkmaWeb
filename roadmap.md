@@ -1,6 +1,6 @@
-# 개발 로드맵 이전 안내
+# 개발 로드맵
 
-개발 로드맵은 2026-07-14부터 [제품·개발 통합 계획서](docs/product/planning-proposal.md)에 통합되었습니다.
+개발 계획과 검사 기준은 다음 문서에서 관리합니다.
 
 - 현재 제품 비전, 확정 정책, 구현 상태, 우선순위와 완료 조건: [제품·개발 계획](docs/product/planning-proposal.md)
 - 검사 목적·선택 조건·실행과 재사용: [검사 카탈로그](docs/runbooks/feature-checks.md)

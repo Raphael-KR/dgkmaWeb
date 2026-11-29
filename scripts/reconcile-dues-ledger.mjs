@@ -1,34 +1,9 @@
 import { createHash } from "node:crypto";
 import { open, readFile, unlink } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { google } from "googleapis";
+import { readDuesSheets } from "./lib/dues-sheets.mjs";
 import { reconcileDuesPivots } from "./lib/dues-pivots.mjs";
-import { normalizeDuesRows, createDuesReview, buildDuesReceipts } from "./lib/dues-source.mjs";
-
-const spreadsheetId = "1aStEZeCSHIUqS4W81umlW8B3pMCJpx-u5Oe_IHcD49k";
-const sheet = "'회비수입'";
-
-async function readSheet() {
-  const { GOOGLE_SERVICE_ACCOUNT_EMAIL: client_email, GOOGLE_PRIVATE_KEY } = process.env;
-  if (!client_email || !GOOGLE_PRIVATE_KEY)
-    throw new Error("Sheets 읽기 전용 서비스 계정 설정을 확인하세요.");
-  const auth = new google.auth.GoogleAuth({
-    credentials: { client_email, private_key: GOOGLE_PRIVATE_KEY.replace(/\\n/g, "\n") },
-    scopes: ["https://www.googleapis.com/auth/spreadsheets.readonly"],
-  });
-  try {
-    // One snapshot for the ledger and both pivots. Do not cap the range at the current last row.
-    const { data } = await google.sheets({ version: "v4", auth }).spreadsheets.values.get({
-      spreadsheetId,
-      range: sheet,
-      valueRenderOption: "UNFORMATTED_VALUE",
-      dateTimeRenderOption: "SERIAL_NUMBER",
-    });
-    return data.values ?? [];
-  } catch {
-    throw new Error("회비수입 시트를 읽을 수 없습니다. 시트 공유 권한과 연결을 확인하세요.");
-  }
-}
+import { duesSheetSections, createDuesReview, buildDuesReceipts } from "./lib/dues-source.mjs";
 
 async function readReview(path) {
   try {
@@ -79,16 +54,12 @@ async function main() {
   ) {
     throw new Error("명령 조합을 확인하세요. --help로 사용법을 볼 수 있습니다.");
   }
-  const grid = await readSheet();
-  const rows = normalizeDuesRows(grid.map((row) => row.slice(0, 9)));
+  const { grid } = await readDuesSheets();
+  const { rows, annualPivot, memberPivot } = duesSheetSections(grid);
   const declaredReceipts = new Set(rows.map((row) => row.parentReceipt).filter(Boolean));
   const sourceRows = rows.length + declaredReceipts.size;
   const duplicateRows = rows.filter((row) => row.duplicate).map((row) => row.sheetRow);
-  const report = reconcileDuesPivots(
-    rows,
-    grid.slice(1).map((row) => row.slice(9, 13)),
-    grid.map((row) => row.slice(16)),
-  );
+  const report = reconcileDuesPivots(rows, annualPivot, memberPivot);
   console.log(
     JSON.stringify({ ...report, sourceRows, duesYearRows: rows.length, duplicateRows }, null, 2),
   );

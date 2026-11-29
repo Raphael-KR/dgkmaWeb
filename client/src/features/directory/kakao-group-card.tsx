@@ -84,7 +84,7 @@ export function KakaoGroupCard() {
           <p className="text-sm text-muted-foreground" role="status">
             회원 등급을 확인하고 있습니다.
           </p>
-        ) : membership.isPaid ? (
+        ) : membership.eligible === true ? (
           <>
             <p className="mb-4 text-sm text-muted-foreground">
               권리회원 단톡방에서 동문 소식과 행사 안내를 받아보세요.
@@ -96,7 +96,9 @@ export function KakaoGroupCard() {
         ) : (
           <>
             <p className="mb-4 text-sm text-muted-foreground">
-              권리회원에게 제공되는 단톡방입니다. 회비 안내를 확인해 주세요.
+              {membership.eligible === null
+                ? "회원 등급을 확인 중입니다."
+                : "권리회원에게 제공되는 단톡방입니다. 회비 안내를 확인해 주세요."}
             </p>
             <Button variant="outline" asChild>
               <Link href="/about/dues">회비 안내 보기</Link>

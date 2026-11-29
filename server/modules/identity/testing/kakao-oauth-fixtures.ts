@@ -60,6 +60,8 @@ export const createdUser: User = {
   email: "new-member@example.com",
   name: "김동문",
   graduationYear: 2005,
+  generation: alumniRecord.generation,
+  admissionDate: alumniRecord.admissionDate,
   isVerified: true,
   isAdmin: false,
   kakaoSyncEnabled: true,

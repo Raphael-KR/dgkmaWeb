@@ -13,4 +13,4 @@
 
 적용 후 metadata-only catalog에서 `heliumdb`, 읽기 전용 안전 조건, ROLLBACK, 완료 표식을 확인했다. public 테이블 13개·컬럼 119개, users 컬럼 26개다. 추가된 10개 모두 nullable TEXT·기본값 없음이다. catalog SHA-256은 `8b4b34ce787a891d359ee0821b17fb4057581c58197e266b2ee9f51e36362423`이다.
 
-Replit에서 변경 소스의 ESLint와 앱 타입·의존 경계, 테스트 타입 검사가 통과했다. 최종 CLI에 대해 Node 구문 검사와 ESLint도 통과했다. 운영 DB·배포·실계정 QA는 보류했다. [절차](../runbooks/database-operations.md#개발-기본명부-직접-반영) · [스키마](../reference/database-schema.md#table_row-users)
+Replit에서 변경 소스의 ESLint와 앱 타입·의존 경계, 테스트 타입 검사가 통과했다. 최종 CLI에 대해 Node 구문 검사와 ESLint도 통과했다. 운영 DB·배포·실계정 QA는 보류했다. [명부 관리 절차](../runbooks/database-operations.md#동문-기본명부-관리) · [스키마](../reference/database-schema.md#table_row-users)

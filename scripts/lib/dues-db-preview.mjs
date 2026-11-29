@@ -5,7 +5,7 @@ const workspaceId = "dc5e5541-525b-4ad6-b914-2d2db70cb4a9";
 
 class LedgerPreviewError extends Error {}
 
-function developmentClient() {
+export function developmentClient({ write = false } = {}) {
   const { REPL_ID, REPLIT_DEPLOYMENT, PGHOST, PGUSER, PGDATABASE, PGPORT, PGPASSWORD } =
     process.env;
   if (
@@ -26,10 +26,10 @@ function developmentClient() {
     ssl: /^(?:localhost|127\.0\.0\.1|helium(?:\.|$))/.test(PGHOST)
       ? false
       : { rejectUnauthorized: true },
-    application_name: "dues-ledger-preview",
+    application_name: write ? "dues-ledger-sync" : "dues-ledger-preview",
     connectionTimeoutMillis: 10000,
     statement_timeout: 60000,
-    options: "-c default_transaction_read_only=on",
+    options: write ? "-c lock_timeout=8s" : "-c default_transaction_read_only=on",
   });
 }
 
@@ -42,7 +42,7 @@ function indexAllocations(rows) {
   return byReceipt;
 }
 
-function sameReceipt(expected, stored, allocations) {
+export function sameReceipt(expected, stored, allocations) {
   if (
     expected.receivedOn !== stored.receivedOn ||
     expected.bankAmount !== stored.bankAmount ||

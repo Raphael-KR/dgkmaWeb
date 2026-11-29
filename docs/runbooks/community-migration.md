@@ -57,7 +57,7 @@
 4. 같은 인자에서 `--preview`를 `--apply`로 바꾸면 개발 DB `heliumdb`에 게시글·댓글·답글을 한 트랜잭션으로 추가한다. 같은 원본 ID의 내용이 일치하면 재사용하고 다르면 중단한다. 중단 후에는 같은 최종 명세로 `--preview`부터 재실행한다. 적용 후 도구는 새 연결에서 해당 글·댓글의 내용과 상위 관계, 기존 다음카페 게시글의 건수·지문을 확인하고 원본 ID와 개발 DB ID를 대응한 영수증을 남긴다. 이미 반영된 자료는 같은 명령의 `--verify`로 DB 쓰기 없이 전체 건수와 내용을 확인하고 새 영수증을 만들 수 있다. 개발 사진첩 카탈로그의 보존 여부는 별도로 전후 대조한다.
 5. 개발 DB의 재조회 영수증을 로컬 마감 폴더로 회수한 뒤 `python3 scripts/record-band-development.py <영수증>`으로 대응표를 기록한다. 원글은 원본별로, 댓글·답글은 백업의 원문 댓글 묶음별로 개발 ID를 연결한다.
 
-밴드 사진·일반 첨부의 앱 경로는 `/objects/band-imports/{uuid}`다. 실제 객체는 환경별 비공개 루트의 `heritage/band-media/{development|production}/11089836/uploads/{uuid}`에 두고, 영상과 카탈로그는 같은 루트의 `videos/`와 `posts/`에 둔다. 일반 객체에는 해당 환경의 이관 범위 표시(`importScope`)가 있어야 한다. 공유 저장소에서도 기존 운영 서버가 이미 차단한 물리 경로를 사용하며, 일반 `uploads/`나 논리 경로에 이관 객체의 사본을 두지 않는다.
+밴드 사진·일반 첨부의 앱 경로는 `/objects/band-imports/{uuid}`다. 실제 객체는 환경별 비공개 루트의 `heritage/band-media/{development|production}/11089836/uploads/{uuid}`에 두고, 영상과 카탈로그는 같은 루트의 `videos/`와 `posts/`에 둔다. 일반 객체에는 해당 환경의 이관 범위 표시(`importScope`)가 있어야 한다. 공유 저장소에서도 운영 서버의 직접 접근이 차단된 물리 경로를 사용하며, 일반 `uploads/`나 논리 경로에 이관 객체의 사본을 두지 않는다.
 
 밴드의 백업 반영 명령은 개발만 대상으로 한다. 운영에는 아래 개발→운영 도구로 검증한 게시글·댓글·답글, 이관 전용 첨부, 영상·재생 목록과 사진첩을 함께 이전한다.
 
@@ -66,7 +66,7 @@
 로컬과 Replit에서 같은 `local-backups/community/tools/` 소스를 사용한다. 실행에 필요한 Python·MJS 8개만 Git으로 관리한다. 같은 트리의 원본·SQLite·바이너리·변환물·payload·영수증은 계속 Git 제외다. Replit에서 `node --import tsx <도구> <workspace> <payload-directory> <mode> <environment> <expected-database>` 형식으로 호출한다. 백업 입력 도구의 `environment`는 development만 허용하며 DB 이름은 heliumdb를 명시한다. production 입력은 거부한다. 선택한 실제 DB 이름을 확인하고 다르면 쓰지 않는다.
 
 - 백업→개발 DB는 앱의 기본 PG* 선택을 유지한다. 운영 DB 선택은 아래 개발→운영 도구에만 있으며 Replit의 PROD_DATABASE_URL을 사용한다. PG*를 해제하거나 바꾸지 않는다.
-- 파일 저장소는 개발 PRIVATE_OBJECT_DIR을 사용한다. 운영 이전 도구만 PROD_PRIVATE_OBJECT_DIR을 사용한다. 운영용 값은 실제 운영 앱 PRIVATE_OBJECT_DIR과 일치해야 한다. 운영자에게서 두 환경의 실제 루트가 동일함을 확인한 경우 이전 명령에만 `PROD_PRIVATE_OBJECT_DIR="$PRIVATE_OBJECT_DIR"`를 전달할 수 있다. 확인 없이 개발 경로를 대입하지 않는다. URL·Secret·비공개 경로를 로그에 출력하지 않는다. 설정 추가 자체는 이번 작업에서 실행하지 않았다.
+- 파일 저장소는 개발 PRIVATE_OBJECT_DIR을 사용한다. 운영 이전 도구만 PROD_PRIVATE_OBJECT_DIR을 사용한다. 운영용 값은 실제 운영 앱 PRIVATE_OBJECT_DIR과 일치해야 한다. 운영자에게서 두 환경의 실제 루트가 동일함을 확인한 경우 이전 명령에만 `PROD_PRIVATE_OBJECT_DIR="$PRIVATE_OBJECT_DIR"`를 전달할 수 있다. 확인 없이 개발 경로를 대입하지 않는다. URL·Secret·비공개 경로를 로그에 출력하지 않는다.
 - 백업 이관의 사진첩 경로는 개발 비공개 루트의 heritage/development다. 운영 이전 도구만 운영 루트의 heritage/production을 사용한다. 게시글 첨부는 선택한 루트의 uploads 경로와 기존 앱 참조 계약을 사용한다.
 
 ## 게시글

@@ -2,7 +2,7 @@ import { runNoticeWriter } from "../../integrations/notice-writer";
 import type { NoticeData } from "@shared/contracts/notices";
 import type { IStorage } from "../../lib/storage-contract";
 import { normalizeMemberName, resolveEventMember } from "./event-member-policy";
-import { admissionYearLabel, graduationClassLabel } from "./member-labels";
+import { admissionYearLabel, graduationClassLabel } from "../../lib/member-labels";
 import { NoticeGenerationError } from "./notice-extraction";
 import { renderCelebration } from "./celebration-rendering";
 
@@ -74,8 +74,9 @@ export async function renderNotice(
   const graduation = graduationClassLabel(member.alumni?.generation)?.replace(/기$/, "") ?? null;
   const admission = admissionYearLabel(member.alumni?.admissionDate)?.replace(/학번$/, "") ?? null;
   ask(graduation || admission, "명부의 학번 또는 졸업기수를 확인해 주세요.");
-  const membership = member.user ? await storage.getMembershipStatus(member.user.id) : undefined;
-  const memberType = member.user ? (membership?.tier === "권리회원" ? "권리회원" : "회원") : "동문";
+  const memberId = member.alumni?.id ?? member.user?.id;
+  const membership = memberId ? await storage.getMembershipStatus(memberId) : undefined;
+  const memberType = membership?.eligible ? "권리회원" : member.user ? "회원" : "동문";
   ask(
     validDate(f.date),
     data.eventType === "obituary"

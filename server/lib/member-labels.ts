@@ -39,3 +39,10 @@ export function admissionYearLabel(value: unknown): string | undefined {
 
   return `${String(year % 100).padStart(2, "0")}학번`;
 }
+
+export function profileAcademicLabel(generation: string | null, admissionDate: string | null) {
+  const graduation = graduationClassLabel(generation);
+  const admission = admissionYearLabel(admissionDate);
+  if (!graduation) return admission ?? null;
+  return admission ? `졸업${graduation}(${admission})` : `졸업${graduation}`;
+}

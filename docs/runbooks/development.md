@@ -35,7 +35,7 @@ npm ci
 
 - 앱의 [server/db.ts](../../server/db.ts)는 Replit `PG*`가 `DATABASE_URL`보다 우선한다. 일반 개발에서 `PG*`를 해제하거나 운영 URL로 대체하지 않는다.
 - [drizzle.config.ts](../../drizzle.config.ts)는 `DATABASE_URL`을 직접 사용한다. `npm run db:push`는 의존성 설치나 정적 검사가 아니며 시작 절차에 포함하지 않는다.
-- 기존 Development Database를 사용한다. 접속·스키마 변경이 필요한 작업은 [DB 런북](database-operations.md)을 따른다. 초기 `migrations/0000_...sql`이나 과거 seed만으로 현재 DB가 재현되지 않는다. [DB 스크립트 분류](../reference/database-scripts.md)에서 완료된 전환과 조회 도구를 구분한다.
+- 기존 Development Database를 사용한다. 접속·스키마 변경이 필요한 작업은 [DB 런북](database-operations.md)을 따른다. 초기 `migrations/0000_...sql`이나 과거 seed만으로 현재 DB가 재현되지 않는다. 명부·회비·게시판 작업에 사용할 명령과 읽기·쓰기 범위는 [DB 스크립트 분류](../reference/database-scripts.md)에서 확인한다.
 
 ## 4. 요청된 개발 실행과 정적 검사
 
@@ -53,8 +53,6 @@ npm run dev
 
 검사를 선택할 때는 파일 이름이나 테스트 이름 필터만으로 앱·storage import가 제외된다고 가정하지 않는다.
 
-문서는 내용·상대 링크·기준 간 정합성과 `git diff --check`로 확인한다. 문구·제목을 고정한 과거 문서 계약 명령은 사용하지 않는다. 일반 테스트에서 DB 검사는 기본 제외하며, 실제 DB 검사는 [별도 승인과 대상 검증](database-operations.md#별도로-요청된-격리-개발-db-검사)을 따른다.
-
-UI 문구·CSS·함수 호출 모양을 고정하는 과거 검사는 실행 목록에서 제거했다. 현재 기능의 실제 결과·권한·데이터 보존을 확인하는 검사만 선택하며, 폐기한 모바일 비교·청크 크기 검사 명령을 되살리지 않는다. 자세한 유지 범위는 [최소 검사 기준](../../replit.md#개발-직후-정적-점검)을 따른다.
+문서는 내용·상대 링크·기준 간 정합성과 `git diff --check`로 확인한다. 기능 변경은 실제 동작·권한·저장 계약에 영향을 받는 검사를 선택한다. [개발 직후 정적 점검](../../replit.md#개발-직후-정적-점검)과 [별도로 요청된 개발 DB 검사](database-operations.md#별도로-요청된-격리-개발-db-검사)의 실행 조건을 따른다.
 
 DB 시험·전체 회귀·빌드·브라우저·smoke check는 일상 개발의 묶음 절차가 아니다. 실제 기능 실행을 별도로 요청받으면 그 범위에서 수행한다. 정적 검사 통과는 로그인·외부 API·DB 전환·운영 실행 확인을 뜻하지 않는다. 적용 환경, 수행한 검사와 남은 범위를 구분해 보고한다.
