@@ -38,7 +38,8 @@ export interface AnnualEligibilityInput {
   roles: readonly { year: number; effectiveOn: string; role: DuesRole }[] | null;
   /** Confirmed allocations to this member, after corrections. paidOn is separate from the designated dues year. */
   payments: readonly { year: number; paidOn: string; amount: number }[] | null;
-  previousMonthEnd: { on: string; eligible: boolean } | null;
+  paymentsThrough: string;
+  ledgerReviewed: boolean;
 }
 
 const calendarDay = z.string().date();
@@ -76,7 +77,7 @@ function confirmedTotal(input: AnnualEligibilityInput, year: number) {
   for (const { year: duesYear, paidOn, amount } of input.payments) {
     if (duesYear !== year) continue;
     if (!calendarDay.safeParse(paidOn).success) return null;
-    if (paidOn > input.on) continue;
+    if (paidOn > input.paymentsThrough) continue;
     if (!Number.isSafeInteger(amount) || amount < 0) return null;
     total += amount;
   }
@@ -93,24 +94,24 @@ type Decision =
         | "honorary-status-unknown"
         | "roles-unknown"
         | "rates-unknown"
-        | "payments-unknown"
-        | "previous-status-unknown";
+        | "payments-unknown";
     };
 
-/** Evaluate one member on one Korean calendar day without reading or updating storage. */
-export function assessAnnualDues(input: AnnualEligibilityInput) {
+// The monthly instalment is due on the 10th, inclusive (Korean calendar).
+export function graceAssessmentDay(on: string): string | null {
+  if (Number(on.slice(8)) > 10) return null;
+  const lastDay = new Date(on + "T00:00:00Z");
+  lastDay.setUTCDate(0);
+  return lastDay.toISOString().slice(0, 10);
+}
+
+function assessPeriod(input: AnnualEligibilityInput) {
   const on = calendarDay.parse(input.on);
-  const [year, month, day] = on.split("-").map(Number);
+  const [year, month] = on.split("-").map(Number);
   const rate = applicableRate(input, year);
   const paid = confirmedTotal(input, year);
   const monthlyTarget = rate ? rate.monthly * month : null;
-  const previousEnd = new Date(on + "T00:00:00Z");
-  previousEnd.setUTCDate(0);
-  const previousDay = previousEnd.toISOString().slice(0, 10);
-  const previous = input.previousMonthEnd;
-  const previousEligible = previous?.on === previousDay ? previous.eligible : null;
-  const confirmedMonthEnd = previousEligible === true ? previousDay : undefined;
-  const membership = associationMembershipOn(input.membership, on, confirmedMonthEnd);
+  const membership = associationMembershipOn(input.membership, on);
 
   const finish = (decision: Decision) => ({
     ...decision,
@@ -120,8 +121,6 @@ export function assessAnnualDues(input: AnnualEligibilityInput) {
     rate,
     monthlyTarget,
     paid,
-    previousMonthEnd: previousDay,
-    previousEligible,
   });
   if (membership.status === "inactive") return finish({ eligible: false, reason: "inactive" });
   if (input.honoraryMemberOnDate) return finish({ eligible: false, reason: "honorary-member" });
@@ -139,22 +138,30 @@ export function assessAnnualDues(input: AnnualEligibilityInput) {
     return finish({ eligible: true, reason: "monthly-paid" });
   }
 
-  // A fresh admission cannot inherit grace from an earlier membership period.
-  const start = membership.currentPeriodStart;
-  if (day <= 10 && previousEligible !== false && (start === null || start <= previousDay)) {
-    const priorStatus =
-      start || previousEligible === true
-        ? "active"
-        : associationMembershipOn(input.membership, previousDay).status;
-    if (priorStatus === "active" && previousEligible === true) {
-      return finish({ eligible: true, reason: "grace-period" });
-    }
-    if (priorStatus !== "inactive") {
-      return finish({ eligible: null, reason: "previous-status-unknown" });
-    }
-  }
   if (input.roles === null) return finish({ eligible: null, reason: "roles-unknown" });
   if (!rate) return finish({ eligible: null, reason: "rates-unknown" });
-  if (paid === null) return finish({ eligible: null, reason: "payments-unknown" });
+  if (paid === null || !input.ledgerReviewed)
+    return finish({ eligible: null, reason: "payments-unknown" });
   return finish({ eligible: false, reason: "insufficient-payment" });
+}
+
+export function assessAnnualDues(current: AnnualEligibilityInput, prior?: AnnualEligibilityInput) {
+  const result = assessPeriod(current);
+  const start = result.membership.currentPeriodStart;
+  if (
+    !prior ||
+    prior.on !== graceAssessmentDay(current.on) ||
+    result.eligible === true ||
+    result.membership.status !== "active" ||
+    current.honoraryMemberOnDate === true ||
+    (start !== null && start > prior.on)
+  )
+    return result;
+
+  const previous = assessPeriod(prior);
+  if (previous.eligible === true)
+    return { ...result, eligible: true, reason: "grace-period" } as const;
+  if (previous.eligible === null && result.eligible === false)
+    return { ...result, eligible: null, reason: previous.reason } as const;
+  return result;
 }

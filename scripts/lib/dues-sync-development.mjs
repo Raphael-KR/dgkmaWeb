@@ -15,7 +15,7 @@ async function readRoster(client, names) {
   return rows;
 }
 
-async function readState(client) {
+export async function readState(client) {
   const { rows: receipts } = await client.query(
     "SELECT id, to_char(received_on,'YYYY-MM-DD') AS \"receivedOn\", " +
       'bank_amount AS "bankAmount", amount, unallocated_year AS "unallocatedYear", source_rows AS "sourceRows" ' +
@@ -46,7 +46,7 @@ function anchor(old) {
   };
 }
 
-function classify(state, receipts) {
+export function classify(state, receipts) {
   const keys = new Set(receipts.map((r) => r.receiptKey));
   if (!keys.size || keys.size !== receipts.length) throw new Error("빈 원장 또는 중복 원입금");
   for (const old of state.byId.values()) {
@@ -106,7 +106,7 @@ function confirmBank(changes, state, bank, proofs) {
   }
 }
 
-async function eligible(client, changes, state) {
+export async function eligible(client, changes, state) {
   const allocations = [...changes.added, ...changes.corrected].flatMap((r) =>
     r.allocations.filter((a) => {
       const p = state.byId.get(r.receiptKey)?.payments.get(a.allocationKey);
@@ -131,44 +131,55 @@ async function eligible(client, changes, state) {
     throw new Error("수동 납부와 중복될 회원·연도가 있습니다.");
 }
 
-async function applyChanges(client, changes) {
-  for (const r of changes.added) {
+export async function applyChanges(client, changes) {
+  const receipts = [...changes.added, ...changes.corrected];
+  if (!receipts.length) return;
+  const records = receipts.map((r) => ({
+    id: r.receiptKey,
+    received_on: r.receivedOn,
+    bank_amount: r.bankAmount,
+    amount: r.amount,
+    unallocated_year: r.unallocatedYear,
+    source_rows: r.sourceRows,
+  }));
+  const allocations = receipts.flatMap((r) =>
+    r.allocations.map((a) => ({
+      receipt: r.receiptKey,
+      allocation: a.allocationKey,
+      member: a.userId,
+      year: a.year,
+      amount: a.amount,
+    })),
+  );
+  await client.query(
+    `INSERT INTO public.dues_receipts(id,received_on,bank_amount,amount,unallocated_year,source_rows)
+     SELECT id,received_on,bank_amount,amount,unallocated_year,source_rows
+     FROM jsonb_populate_recordset(NULL::public.dues_receipts,$1::jsonb)
+     ON CONFLICT(id) DO UPDATE SET amount=excluded.amount,
+       unallocated_year=excluded.unallocated_year,source_rows=excluded.source_rows`,
+    [JSON.stringify(records)],
+  );
+  if (changes.corrected.length) {
     await client.query(
-      "INSERT INTO public.dues_receipts(id,received_on,bank_amount,amount,unallocated_year,source_rows) " +
-        "VALUES($1,$2,$3,$4,$5,$6::jsonb)",
-      [
-        r.receiptKey,
-        r.receivedOn,
-        r.bankAmount,
-        r.amount,
-        r.unallocatedYear,
-        JSON.stringify(r.sourceRows),
-      ],
+      `DELETE FROM public.payments p WHERE p.dues_receipt_id=ANY($1::uuid[])
+       AND NOT EXISTS (SELECT 1 FROM jsonb_to_recordset($2::jsonb) AS a(receipt uuid,allocation uuid)
+         WHERE a.receipt=p.dues_receipt_id AND a.allocation=p.dues_allocation_key)`,
+      [changes.corrected.map((r) => r.receiptKey), JSON.stringify(allocations)],
     );
   }
-  for (const r of changes.corrected) {
-    await client.query(
-      "UPDATE public.dues_receipts SET amount=$2,unallocated_year=$3,source_rows=$4::jsonb WHERE id=$1",
-      [r.receiptKey, r.amount, r.unallocatedYear, JSON.stringify(r.sourceRows)],
-    );
-    await client.query(
-      "DELETE FROM public.payments WHERE dues_receipt_id=$1 AND NOT (dues_allocation_key=ANY($2::uuid[]))",
-      [r.receiptKey, r.allocations.map((a) => a.allocationKey)],
-    );
-  }
-  for (const r of [...changes.added, ...changes.corrected]) {
-    await client.query(
-      "INSERT INTO public.payments(dues_receipt_id,dues_allocation_key,user_id,year,amount,type,status) " +
-        "SELECT $1,a.\"allocationKey\",a.\"userId\",a.year,a.amount,'연회비','ledger_staged' FROM jsonb_to_recordset($2::jsonb) " +
-        'AS a("allocationKey" uuid,"userId" uuid,year integer,amount integer) ' +
-        "ON CONFLICT(dues_receipt_id,dues_allocation_key) DO UPDATE SET user_id=excluded.user_id,year=excluded.year,amount=excluded.amount " +
-        "WHERE (payments.user_id,payments.year,payments.amount) IS DISTINCT FROM (excluded.user_id,excluded.year,excluded.amount)",
-      [r.receiptKey, JSON.stringify(r.allocations)],
-    );
-  }
+  await client.query(
+    `INSERT INTO public.payments(dues_receipt_id,dues_allocation_key,user_id,year,amount,type,status)
+     SELECT receipt,allocation,member,year,amount,'연회비','ledger_staged' FROM jsonb_to_recordset($1::jsonb)
+       AS a(receipt uuid,allocation uuid,member uuid,year integer,amount integer)
+     ON CONFLICT(dues_receipt_id,dues_allocation_key) DO UPDATE SET
+       user_id=excluded.user_id,year=excluded.year,amount=excluded.amount
+     WHERE (payments.user_id,payments.year,payments.amount) IS DISTINCT FROM
+       (excluded.user_id,excluded.year,excluded.amount)`,
+    [JSON.stringify(allocations)],
+  );
 }
 
-async function reconcileMembers(client, wanted) {
+export async function reconcileMembers(client, wanted) {
   // Mirror member payment history, including separately entered completed annual dues.
   const { rows } = await client.query(
     "WITH entries(member,year,amount) AS (" +
@@ -295,6 +306,7 @@ export async function runWorker(mode, input) {
       changedRows: [...changes.added, ...changes.corrected].map((r) => input.proofs[r.receiptKey]),
       receipts: input.receipts.length,
       unidentified,
+      dbVersion: state.version,
       ...members,
     };
   } catch (e) {

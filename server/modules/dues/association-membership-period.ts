@@ -37,7 +37,6 @@ function isRosterDate(value: string): boolean {
 export function associationMembershipOn(
   history: AssociationMembershipHistory,
   on: string,
-  confirmedMonthEnd?: string,
 ): MembershipPeriod {
   const period: MembershipPeriod = {
     status: "inactive",
@@ -51,10 +50,9 @@ export function associationMembershipOn(
   }
   const graduation = graduationOn && isRosterDate(graduationOn) ? graduationOn : null;
   // A snapshot establishes membership on this date without inventing an approval event.
-  type TimelineEvent = MembershipEvent | { on: string; type: "snapshot" | "month-end" };
+  type TimelineEvent = MembershipEvent | { on: string; type: "snapshot" };
   const events: TimelineEvent[] = [...history.events];
   if (confirmedRightsOn20261121) events.unshift({ on: CONFIRMATION_DATE, type: "snapshot" });
-  if (confirmedMonthEnd) events.push({ on: confirmedMonthEnd, type: "month-end" });
   if (confirmedRightsOn20261121 !== false) {
     period.status = "unknown";
     period.reason = "membership_unconfirmed";
@@ -79,8 +77,8 @@ export function associationMembershipOn(
       period.reason = "withdrawn";
       continue;
     }
-    if (event.type === "snapshot" || event.type === "month-end") {
-      if (event.type === "snapshot" && graduation && graduation <= CONFIRMATION_DATE) {
+    if (event.type === "snapshot") {
+      if (graduation && graduation <= CONFIRMATION_DATE) {
         period.firstAdmissionOn = graduation;
         if (!hasAdmission && isCalendarDay(graduation)) period.currentPeriodStart = graduation;
       }

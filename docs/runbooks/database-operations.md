@@ -62,7 +62,7 @@ psql -X --csv -v ON_ERROR_STOP=1 -v expected_database=heliumdb -f scripts/databa
 3. 쓰기 연결을 열어 대상과 미리보기가 여전히 일치하는지 확인한 뒤 승인된 범위만 트랜잭션으로 적용한다. 필요한 구조가 이미 갖춰져 있으면 DDL을 생략한다. Replit Publishing이 스키마 검토를 요구하면 실제 구조와 제안된 SQL을 대조한다.
 4. 새 읽기 전용 연결에서 구조·대상 건수·변경값과 보존 범위를 검증하고 연결을 닫는다. 스키마 작업은 카탈로그와 기준서를 갱신한다. 배포까지 승인된 경우 검증 후 [Replit 배포 절차](../../replit.md#배포)를 따른다.
 
-Publishing의 SQL은 테이블·제약·인덱스를 이전할 수 있다. 함수와 트리거는 별도로 대조한다. 연도별 회비 판정 자료를 운영에 넣기 전에는 직책의 근거·기간 검증과 탈퇴 시 개인 근거 정리에 필요한 두 트리거와 함수를 승인된 범위에서 준비한다. [환경별 객체](../reference/database-schema.md#비테이블-객체와-재검증) · [Replit의 게시 검토 절차](https://docs.replit.com/features/data-and-storage/publish-database-changes)
+Publishing의 SQL은 테이블·제약·인덱스를 이전할 수 있다. 함수와 트리거는 별도로 대조한다. 회비 반영 전에는 직책의 근거·기간 검증과 탈퇴 시 개인 근거 정리 트리거 및 함수가 개발·운영에서 일치하는지 확인한다. [환경별 객체](../reference/database-schema.md#비테이블-객체와-재검증) · [Replit의 게시 검토 절차](https://docs.replit.com/features/data-and-storage/publish-database-changes)
 
 ## 동문 기본명부 관리
 
@@ -135,16 +135,17 @@ node --import tsx scripts/record-alumni-death.ts --id "$ROSTER_ID" --apply "$PRE
 - 두 피벗을 점검할 때는 Replit 개발 워크스페이스에서 `node scripts/reconcile-dues-ledger.mjs`를 옵션 없이 실행한다. K2 피벗은 귀속연도별 금액·건수, Q1 피벗은 표시된 연도의 회원별 금액을 대조한다. 접힌 연도의 개인 상세는 미검사로 남긴다. 시트에서 기장을 마치고 DB 단계만 실패한 경우 동기화 명령부터 재개한다.
 - **관리자 → 회비수입**의 회원별 연간 납부액과 횟수는 동문 UUID와 귀속연도로 합산한다. 현재 명부 성명·졸업기수로 표시하고, 미배분액은 총액에 한 번 포함하며 회원 연결 해제분은 익명으로 집계한다. 2026년 입금은 `회비수입` AA2부터의 UUID별 금액·횟수와 대조한다. 권리회원 납부현황은 O열 UUID로 조회한 F·G·J열을 확인한다. 원장 기장 절차는 [일반회계 기장·검산 기준](../../.agents/skills/dgkma-bank-ledger/references/ledger-reconciliation.md)을 따른다.
 
+### 회비 원장의 운영 반영
+
+- Mac에서 `node scripts/sync-dues-development.mjs --production`으로 검산된 개발 자료와 운영 차이를 미리 본다. `--production --apply`는 개발 검산 후 운영에서 신규 입금과 확인된 분개 정정만 반영하고 새 연결에서 회원·귀속연도별 건수와 금액을 다시 확인한다. `--production --verify`는 양쪽을 읽기 전용으로 대조한다.
+- 최초 전환에는 `--production --initial-evidence`를 함께 쓴다. 보호 함수·트리거는 구조 단계에서 설치하고, 자료 단계에서는 빈 운영 근거 테이블에 요율·입회·직책 자료를 등록한다. 이미 채운 근거는 같은 내용인지 확인한다. 과거 확정 등급, 회원 계정과 게시판은 이전 대상에서 제외한다. 동일 기준일의 전 회원 납부·자격 대조를 마친 뒤 운영 코드를 게시한다.
+- 개인별 원장 연결이 해제되었거나 거래 증빙·회원 상태가 충돌하면 해당 쓰기를 중단하고 사무국에서 대조한다. 운영 자료와 명단을 리셋해 차이를 해소하지 않는다.
+
 ### 개발 권리회원 판정
 
-회비 원장 검산 후 Replit 개발 워크스페이스의 `heliumdb`에서 [판정 CLI](../../scripts/annual-dues-decisions.ts)를 사용한다. 연도별 판정 테이블은 개발 DB에 있다. 한국 날짜 기준으로 원장·요율·직책·입회 근거를 대조하며 확인되지 않은 자격은 별도로 집계한다.
+회비수입원장과 회원별 배분을 대조한 뒤, 실제 확인한 마지막 입금 일시를 한국 시간으로 기록한다. 예를 들어 12월 1일 정오 입금까지 대조했다면 ‘12월 1일 12시 00분 입금까지 검산 완료’로 표시한다. 원장에 날짜만 있으면 그 정밀도를 유지한다. 사무국은 월말 마감이나 월별 자격 명단 확정 작업을 수행하지 않는다.
 
-| 작업 | 기본 명령 |
-|---|---|
-| 원장을 확인한 마지막 날짜와 검산일 지정 | `node --import tsx scripts/annual-dues-decisions.ts --ledger-through YYYY-MM-DD --on YYYY-MM-DD` |
-| 종료된 월의 월말 자격 확정 미리보기 | `node --import tsx scripts/annual-dues-decisions.ts --month-end YYYY-MM-DD` |
-
-각 명령은 기본적으로 미리보기 후 롤백한다. 결과를 확인하고 반영할 때 같은 명령에 `--apply`를 붙인다. 월말 확정은 해당 월 마지막 날까지 원장을 검산한 뒤 수행한다. 변경된 월말 확정값에는 `--correction "정정 사유"`로 직전 판정을 연결한다. 다음 달 10일까지의 유예에는 같은 회원 기간의 월말 판정을 사용한다.
+현행 [개발 CLI](../../scripts/annual-dues-decisions.ts)의 `--ledger-through YYYY-MM-DD --on YYYY-MM-DD`는 각각 마지막 입금일과 검산한 날짜만 저장한다. Replit 개발 셸에서 `node --import tsx scripts/annual-dues-decisions.ts`에 두 인수를 전달하면 미리보기 후 롤백하고, `--apply`를 추가하면 반영한다. 같은 날 어느 입금까지 대조했는지는 이 기록으로 구분할 수 없다. 홈페이지 등급은 기장된 납부액으로 조회 때 계산한다. [권리회원 판정 설계](../product/annual-dues-database-design.md#판정과-홈페이지-표시)
 
 ## 게시판·사진첩 이전
 

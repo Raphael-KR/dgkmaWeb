@@ -176,7 +176,10 @@ export default function Home() {
                     </p>
                   </div>
                   {membership.reason === "grace-period" && (
-                    <p className="text-sm">전월 말 자격으로 이달 10일까지 권리가 유지됩니다.</p>
+                    <p className="text-sm">전월분까지 납부해 이달 10일까지 권리가 유지됩니다.</p>
+                  )}
+                  {membership.reason === "insufficient-payment" && (
+                    <p className="text-sm">회비 미납</p>
                   )}
                   <Button
                     variant="community"

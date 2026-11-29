@@ -4,6 +4,7 @@ import type { MembershipStatus } from "@shared/contracts";
 import { koreaCalendarDay } from "@shared/domain/korea-date";
 import {
   assessAnnualDues,
+  graceAssessmentDay,
   type AnnualEligibilityInput,
   type AnnualDuesSchedule,
 } from "./annual-eligibility";
@@ -21,6 +22,8 @@ type Rate = {
 };
 type Evidence = {
   id: string;
+  asOf: string;
+  paymentsThrough: string;
   status: string;
   graduation: string | null;
   joined: string | null;
@@ -35,7 +38,6 @@ type Evidence = {
   rates: Rate[];
   roles: { role: Role | "명예회원"; on: string; until: string | null }[];
   payments: { paidOn: string; amount: number; createdAt: string | null }[];
-  previous: { on: string; eligible: boolean } | null;
 };
 
 // One statement gives a consistent view of the registry, dated evidence and allocations.
@@ -43,21 +45,29 @@ export async function readAnnualMembership(
   database: Pool | PoolClient,
   ids: string[] | null,
   on = koreaCalendarDay(),
-  reviewedOn = on,
+  paymentsThrough = on,
 ) {
-  const year = Number(on.slice(0, 4));
+  const priorDay = graceAssessmentDay(on);
+  const days = priorDay ? [on, priorDay] : [on];
   const { rows } = await database.query<Evidence>(
     `
-    WITH rates AS (
-      SELECT DISTINCT ON (role) id, role, monthly, annual
-      FROM public.dues_rates WHERE year=$3 AND effective_on <= $2::date
-      ORDER BY role, effective_on DESC, version DESC
+    WITH periods AS (
+      SELECT as_of, extract(year FROM as_of)::int AS year,
+             LEAST($5::date, make_date(extract(year FROM as_of)::int,12,31)) AS paid_through
+      FROM unnest($3::date[]) AS days(as_of)
+    ), rates AS (
+      SELECT DISTINCT ON (p.as_of,r.role) p.as_of, r.id, r.role, r.monthly, r.annual
+      FROM periods p JOIN public.dues_rates r ON r.year=p.year AND r.effective_on <= p.as_of
+      ORDER BY p.as_of, r.role, r.effective_on DESC, r.version DESC
     ), ledger AS (
-      SELECT id, data_through FROM public.dues_source_reviews WHERE kind='ledger' AND year=$3
-        AND reviewed_on <= $5::date AND member_id IS NULL AND confirmed
-      ORDER BY reviewed_on DESC LIMIT 1
+      SELECT DISTINCT ON (p.as_of) p.as_of, r.id, r.data_through
+      FROM periods p JOIN public.dues_source_reviews r ON r.year=p.year
+      WHERE r.kind='ledger' AND r.reviewed_on <= $2::date AND r.member_id IS NULL AND r.confirmed
+      ORDER BY p.as_of, r.reviewed_on DESC, r.id DESC
     )
-    SELECT u.id, u.alumni_status AS status, u.graduation_date AS graduation,
+    SELECT u.id, to_char(p.as_of,'YYYY-MM-DD') AS "asOf",
+      to_char(p.paid_through,'YYYY-MM-DD') AS "paymentsThrough",
+      u.alumni_status AS status, u.graduation_date AS graduation,
       CASE WHEN u.alumni_status='사망' THEN substring(u.alumni_memo FROM
         '(?:^|[;|[:space:]])(?:본인[[:space:]]*)?(?:사망|별세)(?:일자|일)?[[:space:]]*[:：][[:space:]]*([0-9]{4}-[0-9]{2}-[0-9]{2})(?:$|[^0-9])') END AS "deceasedOn",
       to_char(u.joined_at AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD') AS joined,
@@ -70,32 +80,32 @@ export async function readAnnualMembership(
       EXISTS (SELECT 1 FROM public.dues_source_reviews WHERE member_id IS NULL AND kind='opening'
         AND confirmed AND reviewed_on=$4::date) AS "openingComplete",
       (SELECT CASE WHEN confirmed THEN id END FROM public.dues_source_reviews
-        WHERE (member_id=u.id OR member_id IS NULL AND kind='roles') AND year=$3
-          AND kind IN ('roles','opening') AND reviewed_on <= $2::date
+        WHERE (member_id=u.id OR member_id IS NULL AND kind='roles') AND year=p.year
+          AND kind IN ('roles','opening') AND reviewed_on <= p.as_of
         ORDER BY reviewed_on DESC, member_id NULLS LAST, id DESC LIMIT 1) AS "roleReview",
-      (SELECT id FROM ledger) AS "ledgerReview",
-      (SELECT to_char(data_through,'YYYY-MM-DD') FROM ledger) AS through,
+      ledger.id AS "ledgerReview", to_char(ledger.data_through,'YYYY-MM-DD') AS through,
       (SELECT to_char(max(reviewed_on),'YYYY-MM-DD') FROM public.dues_source_reviews
-        WHERE member_id=u.id AND kind='relink' AND year=$3 AND confirmed AND reviewed_on <= $2::date) AS "relinkedOn",
-      coalesce((SELECT jsonb_agg(to_jsonb(rates)) FROM rates),'[]') AS rates,
+        WHERE member_id=u.id AND kind='relink' AND year=p.year AND confirmed AND reviewed_on <= p.paid_through) AS "relinkedOn",
+      coalesce((SELECT jsonb_agg(to_jsonb(rates)-'as_of') FROM rates WHERE rates.as_of=p.as_of),'[]') AS rates,
       coalesce((SELECT jsonb_agg(jsonb_build_object('role',r.role,'on',coalesce(r.term_from,r.observed_on),
-        'until',r.term_to)) FROM public.dues_member_roles r WHERE r.member_id=u.id AND r.year=$3
-        AND coalesce(r.term_from,r.observed_on) <= $2::date),'[]') AS roles,
-      coalesce((SELECT jsonb_agg(jsonb_build_object('paidOn',r.received_on,'amount',p.amount,
-        'createdAt',p.created_at AT TIME ZONE 'UTC') ORDER BY r.received_on DESC,p.id DESC)
-        FROM public.payments p JOIN public.dues_receipts r ON r.id=p.dues_receipt_id
-        WHERE p.user_id=u.id AND p.year=$3 AND p.type='연회비' AND p.status='ledger_staged'
-          AND r.received_on <= LEAST($2::date,coalesce((SELECT data_through FROM ledger),$2::date))),'[]') AS payments,
-      (SELECT jsonb_build_object('on',d.as_of,'eligible',d.eligible) FROM public.dues_decisions d
-        WHERE d.member_id=u.id AND d.kind='month-end' AND d.is_current
-          AND d.as_of=date_trunc('month',$2::date)::date-1) AS previous
-    FROM public.users u WHERE ($1::uuid[] IS NULL OR u.id=ANY($1::uuid[]))`,
-    [ids, on, year, CONFIRMATION_DATE, reviewedOn],
+        'until',r.term_to)) FROM public.dues_member_roles r WHERE r.member_id=u.id AND r.year=p.year
+        AND coalesce(r.term_from,r.observed_on) <= p.as_of),'[]') AS roles,
+      coalesce((SELECT jsonb_agg(jsonb_build_object('paidOn',r.received_on,'amount',a.amount,
+        'createdAt',a.created_at AT TIME ZONE 'UTC') ORDER BY r.received_on DESC,a.id DESC)
+        FROM public.payments a JOIN public.dues_receipts r ON r.id=a.dues_receipt_id
+        WHERE a.user_id=u.id AND a.year=p.year AND a.type='연회비' AND a.status='ledger_staged'
+          AND r.received_on <= p.paid_through),'[]') AS payments
+    FROM public.users u CROSS JOIN periods p LEFT JOIN ledger ON ledger.as_of=p.as_of
+    WHERE ($1::uuid[] IS NULL OR u.id=ANY($1::uuid[]))`,
+    [ids, on, days, CONFIRMATION_DATE, paymentsThrough],
   );
-  return rows.map((row) => evaluateMember(row, on, year));
+  const prior = new Map(rows.filter((r) => r.asOf === priorDay).map((r) => [r.id, r]));
+  return rows.filter((r) => r.asOf === on).map((r) => evaluateMember(r, prior.get(r.id)));
 }
 
-export function evaluateMember(row: Evidence, on: string, year: number) {
+function eligibilityInput(row: Evidence): AnnualEligibilityInput {
+  const on = row.asOf;
+  const year = Number(on.slice(0, 4));
   const deathDate = row.status === "사망" ? z.string().date().safeParse(row.deceasedOn) : null;
   const events: AssociationMembershipHistory["events"][number][] = row.history.map((event) => ({
     type:
@@ -130,7 +140,7 @@ export function evaluateMember(row: Evidence, on: string, year: number) {
     rates: Object.fromEntries(row.rates.map((r) => [r.role, r])),
   };
   const honorary = row.roles.some((r) => r.role === "명예회원" && (!r.until || r.until >= on));
-  const input: AnnualEligibilityInput = {
+  return {
     on,
     membership: {
       graduationOn: row.graduation?.trim().replace(/\./g, "-").replace(/-$/, "") ?? null,
@@ -141,19 +151,25 @@ export function evaluateMember(row: Evidence, on: string, year: number) {
           : null,
       events,
     },
-    honoraryMemberOnDate:
-      row.roleReview || (row.previous?.eligible === true && on.slice(8) <= "10") ? honorary : null,
+    honoraryMemberOnDate: honorary || row.roleReview !== null ? honorary : null,
     schedule,
     roles: row.roleReview ? roles : null,
-    previousMonthEnd: row.previous,
-    payments: row.ledgerReview && !relinkPending ? row.payments.map((p) => ({ ...p, year })) : null,
+    paymentsThrough: row.paymentsThrough,
+    ledgerReviewed: row.ledgerReview !== null,
+    payments:
+      !relinkPending && (row.ledgerReview !== null || row.payments.length > 0)
+        ? row.payments.map((p) => ({ ...p, year }))
+        : null,
   };
-  const assessment = assessAnnualDues(input);
+}
+
+export function evaluateMember(row: Evidence, prior?: Evidence) {
+  const assessment = assessAnnualDues(eligibilityInput(row), prior && eligibilityInput(prior));
   const rateId = row.rates.find((r) => r.role === assessment.rate?.role)?.id ?? null;
   const last = row.payments[0];
   const status: MembershipStatus = {
-    on,
-    year,
+    on: row.asOf,
+    year: assessment.year,
     tier:
       assessment.eligible === true
         ? "권리회원"

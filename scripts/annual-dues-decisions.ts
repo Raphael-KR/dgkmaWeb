@@ -10,6 +10,7 @@ import { koreaCalendarDay } from "../shared/domain/korea-date";
 
 const source = "사무국 2026-11-21 확정본 및 연중 최고 직책 대조";
 const ledgerSource = "회비수입 원장·연도별 및 회원별 피벗 대조";
+const openingPaymentsThrough = "2026-11-20";
 const day = z.string().date();
 const roles = z.enum([
   "일반회원",
@@ -61,43 +62,16 @@ async function review(
   return Number(row.id);
 }
 
-async function saveDecision(
-  c: PoolClient,
-  m: Member,
-  kind: "opening" | "month-end",
-  correction?: string,
-) {
+async function saveOpeningDecision(c: PoolClient, m: Member) {
   const { status } = m;
-  if (status.eligible === null || !m.ledgerReview) return false;
-  const {
-    rows: [previous],
-  } = await c.query(
-    `SELECT id,version,eligible,reason,paid,payment_count,rate_id,member_review_id,ledger_review_id
-    FROM public.dues_decisions WHERE member_id=$1 AND as_of=$2 AND kind=$3 AND is_current FOR UPDATE`,
-    [m.id, status.on, kind],
-  );
-  if (
-    previous &&
-    previous.eligible === status.eligible &&
-    previous.reason === status.reason &&
-    previous.paid === status.paidAmount &&
-    previous.payment_count === m.paymentCount &&
-    previous.rate_id === m.rateId &&
-    previous.member_review_id === m.memberReview &&
-    previous.ledger_review_id === m.ledgerReview
-  )
-    return true;
-  if (previous && !correction)
-    throw new Error("기존 확정값과 차이가 있습니다. 정정 사유를 지정해야 새 버전을 남깁니다.");
-  if (previous)
-    await c.query("UPDATE public.dues_decisions SET is_current=false WHERE id=$1", [previous.id]);
+  if (status.eligible === null || !m.ledgerReview)
+    throw new Error("기준일 자격 또는 원장 검산 근거가 없습니다.");
   await c.query(
-    `INSERT INTO public.dues_decisions(member_id,as_of,kind,eligible,reason,paid,payment_count,rate_id,member_review_id,ledger_review_id,version,previous_id,correction_reason)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+    `INSERT INTO public.dues_decisions(member_id,as_of,kind,eligible,reason,paid,payment_count,rate_id,member_review_id,ledger_review_id)
+    VALUES($1,$2,'opening',$3,$4,$5,$6,$7,$8,$9)`,
     [
       m.id,
       status.on,
-      kind,
       status.eligible,
       status.reason,
       status.paidAmount,
@@ -105,12 +79,8 @@ async function saveDecision(
       m.rateId,
       m.memberReview,
       m.ledgerReview,
-      (previous?.version ?? 0) + 1,
-      previous?.id ?? null,
-      previous ? correction : null,
     ],
   );
-  return true;
 }
 
 async function seedOpening(c: PoolClient) {
@@ -151,7 +121,7 @@ async function seedOpening(c: PoolClient) {
     );
   }
   await review(c, 2026, CONFIRMATION_DATE, CONFIRMATION_DATE, "opening", null, source);
-  await review(c, 2026, CONFIRMATION_DATE, "2026-11-20", "ledger", null, ledgerSource);
+  await review(c, 2026, CONFIRMATION_DATE, openingPaymentsThrough, "ledger", null, ledgerSource);
   for (const e of entries) {
     const reviewed = await review(
       c,
@@ -169,7 +139,12 @@ async function seedOpening(c: PoolClient) {
         [e.id, role, CONFIRMATION_DATE, reviewed],
       );
   }
-  const results = await readAnnualMembership(c, [...byId.keys()], CONFIRMATION_DATE);
+  const results = await readAnnualMembership(
+    c,
+    [...byId.keys()],
+    CONFIRMATION_DATE,
+    openingPaymentsThrough,
+  );
   const compared: Record<string, { 충족: number; 미충족: number }> = {};
   let different = 0;
   for (const m of results) {
@@ -187,22 +162,20 @@ async function seedOpening(c: PoolClient) {
   console.log(JSON.stringify({ opening: results.length, different, compared }));
   if (different || results.length !== entries.length)
     throw new Error("기준일 명단과 개발 판정 대조가 일치하지 않습니다.");
-  for (const m of results) await saveDecision(c, m, "opening");
+  for (const m of results) await saveOpeningDecision(c, m);
 }
 
 async function run() {
   const { values } = parseArgs({
     options: {
       opening: { type: "boolean" },
-      "month-end": { type: "string" },
       "ledger-through": { type: "string" },
       on: { type: "string" },
       apply: { type: "boolean" },
-      correction: { type: "string" },
     },
   });
-  if ([values.opening, values["ledger-through"], values["month-end"]].filter(Boolean).length !== 1)
-    throw new Error("기준일, 원장 검산일 또는 월말 중 하나를 지정하세요.");
+  if (Boolean(values.opening) === Boolean(values["ledger-through"]))
+    throw new Error("기준일 명단 또는 원장 검산 범위 중 하나를 지정하세요.");
   if (
     process.env.REPL_ID !== "dc5e5541-525b-4ad6-b914-2d2db70cb4a9" ||
     process.env.REPLIT_DEPLOYMENT === "1" ||
@@ -234,37 +207,6 @@ async function run() {
         throw new Error("원장 확인 범위가 개발 입금 범위와 다릅니다.");
       await review(c, Number(through.slice(0, 4)), on, through, "ledger", null, ledgerSource);
       console.log(JSON.stringify({ reviewedOn: on, through }));
-    } else {
-      const end = day.parse(values["month-end"]);
-      const next = new Date(end + "T00:00:00Z");
-      next.setUTCDate(next.getUTCDate() + 1);
-      if (end >= today || next.getUTCDate() !== 1)
-        throw new Error("종료된 한국 월말 날짜가 필요합니다.");
-      // A month may only close after reconciliation through its final day.
-      const {
-        rows: [coverage],
-      } = await c.query(
-        `SELECT id FROM public.dues_source_reviews WHERE kind='ledger' AND confirmed
-        AND year=$1 AND data_through >= $2 AND reviewed_on <= $3 ORDER BY reviewed_on DESC LIMIT 1`,
-        [Number(end.slice(0, 4)), end, on],
-      );
-      if (!coverage) throw new Error("월말까지 원장 검산이 필요합니다.");
-      const { rows: scope } =
-        await c.query(`SELECT id FROM public.users WHERE joined_at IS NOT NULL OR is_verified OR membership_history <> '[]'::jsonb
-        UNION SELECT member_id FROM public.dues_source_reviews WHERE member_id IS NOT NULL`);
-      const result = await readAnnualMembership(
-        c,
-        scope.map((s) => s.id),
-        end,
-        on,
-      );
-      let confirmed = 0,
-        unknown = 0;
-      for (const m of result) {
-        if (await saveDecision(c, m, "month-end", values.correction?.trim())) confirmed++;
-        else unknown++;
-      }
-      console.log(JSON.stringify({ end, confirmed, unknown }));
     }
     await c.query(values.apply ? "COMMIT" : "ROLLBACK");
     console.log(values.apply ? "개발 확정값 반영" : "미리보기 완료");

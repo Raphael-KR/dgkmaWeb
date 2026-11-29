@@ -1,13 +1,6 @@
-import {
-  ANNUAL_DUES,
-  payments,
-  type Payment,
-  type InsertPayment,
-  type MembershipStatus,
-} from "@shared/schema";
+import { payments, type Payment, type InsertPayment, type MembershipStatus } from "@shared/schema";
 import { and, desc, eq, ne } from "drizzle-orm";
 import type { PaymentSummary } from "@shared/contracts";
-import { koreaCalendarDay } from "@shared/domain/korea-date";
 import { readAnnualMembership } from "./annual-membership";
 import { db, pool } from "../../db";
 import type { DuesStorageContract } from "./storage-contract";
@@ -49,33 +42,6 @@ export class DuesStorage implements DuesStorageContract {
   }
 
   async getMembershipStatus(userId: string): Promise<MembershipStatus> {
-    if (process.env.REPLIT_DEPLOYMENT === "1") {
-      // Production uses completed annual payments until the office ledger goes live there.
-      const on = koreaCalendarDay();
-      const year = Number(on.slice(0, 4));
-      const payments = await this.getPaymentsByUser(userId);
-      const completed = payments.filter(
-        (payment) =>
-          payment.year === year && payment.type === "연회비" && payment.status === "completed",
-      );
-      const paidAmount = completed.reduce((sum, payment) => sum + payment.amount, 0);
-      const isPaid = paidAmount >= ANNUAL_DUES;
-      return {
-        on,
-        year,
-        tier: isPaid ? "권리회원" : "일반회원",
-        eligible: isPaid,
-        reason: isPaid ? "annual-paid" : "insufficient-payment",
-        isPaid,
-        paidAmount,
-        annualDues: ANNUAL_DUES,
-        dataThrough: null,
-        lastPaidOn: null,
-        currentYearPayment: completed[0]
-          ? { createdAt: completed[0].createdAt?.toISOString() ?? null }
-          : null,
-      };
-    }
     const [member] = await readAnnualMembership(pool, [userId]);
     if (!member) throw new Error("회원 등급 조회 대상이 없습니다.");
     return member.status;
