@@ -24,6 +24,7 @@ async function readReview(path) {
 function remote(mode, input) {
   return new Promise((resolve, reject) => {
     // The private review (including its HMAC secret) stays on the Mac.
+    const runner = mode.startsWith("production-") ? "node --import tsx" : "node";
     const p = spawn(
       "ssh",
       [
@@ -39,7 +40,10 @@ function remote(mode, input) {
         "-p",
         "22",
         destination,
-        "cd /home/runner/workspace && node scripts/sync-dues-development.mjs --worker " + mode,
+        "cd /home/runner/workspace && " +
+          runner +
+          " scripts/sync-dues-development.mjs --worker " +
+          mode,
       ],
       { stdio: ["pipe", "pipe", "pipe"] },
     );
@@ -78,6 +82,8 @@ async function main() {
     options: {
       apply: { type: "boolean" },
       verify: { type: "boolean" },
+      production: { type: "boolean" },
+      "initial-evidence": { type: "boolean" },
       review: { type: "string" },
       worker: { type: "string" },
       help: { type: "boolean" },
@@ -85,20 +91,26 @@ async function main() {
   });
   if (values.help) {
     console.log(
-      "node scripts/sync-dues-development.mjs [--apply | --verify] [--review 비공개대조표]",
+      "node scripts/sync-dues-development.mjs [--apply | --verify] [--review 비공개대조표] [--production [--initial-evidence]]",
     );
     return;
   }
   if (values.worker) {
-    const { runWorker } = await import("./lib/dues-sync-development.mjs");
     const chunks = [];
     for await (const c of process.stdin) chunks.push(c);
     const raw = Buffer.concat(chunks).toString("utf8");
-    const result = await runWorker(values.worker, raw ? JSON.parse(raw) : {});
+    const data = raw ? JSON.parse(raw) : {};
+    const result = values.worker.startsWith("production-")
+      ? await (
+          await import("./lib/dues-production.mjs")
+        ).runProduction(values.worker.slice("production-".length), data)
+      : await (await import("./lib/dues-sync-development.mjs")).runWorker(values.worker, data);
     process.stdout.write(JSON.stringify(result));
     return;
   }
   if (values.apply && values.verify) throw new Error("적용과 조회 전용 검산 중 하나를 지정하세요.");
+  if (values["initial-evidence"] && !values.production)
+    throw new Error("--initial-evidence에는 --production이 필요합니다.");
   const review = await readReview(values.review);
   const snapshot = await remote("snapshot");
   const { receipts, totals, proofs, inferred, years } = prepareDues(snapshot, review);
@@ -136,6 +148,28 @@ async function main() {
       2,
     ),
   );
+  if (values.production) {
+    if (checked.mismatches || checked.added || checked.corrected) {
+      if (values.apply || values.verify) throw new Error("개발 원장 검산 차이가 있습니다.");
+      console.log(JSON.stringify({ production: "개발 원장 반영·검산 후 운영 미리보기 가능" }));
+      return;
+    }
+    const request = {
+      devVersion: checked.dbVersion,
+      totals,
+      initial: Boolean(values["initial-evidence"]),
+    };
+    const preview = await remote("production-preview", request);
+    console.log(JSON.stringify({ production: preview }));
+    if (values.apply) {
+      if (request.initial && !preview.protectedTarget) {
+        console.log(JSON.stringify({ production: await remote("production-structure", request) }));
+      }
+      console.log(JSON.stringify({ production: await remote("production-apply", request) }));
+    }
+    if (values.apply || values.verify)
+      console.log(JSON.stringify({ production: await remote("production-verify", request) }));
+  }
 }
 
 main().catch((e) => {

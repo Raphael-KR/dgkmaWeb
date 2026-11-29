@@ -6,7 +6,7 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 
 ## 기준 소스와 마지막 DB 관찰
 
-카탈로그 기준일은 **2026-11-29 KST**다. 표는 [스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 확인한 각 환경의 `public` 스키마를 나타낸다.
+카탈로그 기준일은 **2026-11-30 KST**다. 표는 [스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 확인한 각 환경의 `public` 스키마를 나타낸다.
 
 구조 정의는 [Drizzle 테이블 12개](../../server/db/schema/index.ts), [런타임 세션 테이블](../../server/index.ts), [회원 상태 제약과 트리거](../../scripts/lib/member-status-contract.sql), [회비 원장과 배분](../../scripts/lib/dues-ledger-contract.sql), [연도별 회비 판정 구조를 정의하는 개발용 SQL](../../scripts/add-annual-dues-development.sql)에 있다. `shared/schema.ts`는 Drizzle 정의와 타입을 다시 내보낸다.
 
@@ -16,10 +16,10 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 | tables / columns | 18 / 175 | 18 / 175 |
 | PK / FK / non-PK UNIQUE / CHECK | 18 / 18 / 13 / 42 | 18 / 18 / 13 / 42 |
 | indexes / sequences | 39 / 12 | 39 / 12 |
-| view / trigger / policy / routine / enum / domain | 0 / 4 / 0 / 5 / 0 / 0 | 0 / 2 / 0 / 3 / 0 / 0 |
+| view / trigger / policy / routine / enum / domain | 0 / 4 / 0 / 5 / 0 / 0 | 0 / 4 / 0 / 5 / 0 / 0 |
 | RLS | 모든 public 테이블 비활성 | 모든 public 테이블 비활성 |
 
-공통 테이블 18개의 컬럼 이름·타입·NULL 허용 여부·기본값, PK·FK·UNIQUE·CHECK, 인덱스 정의와 공통 함수 3개의 정의가 일치한다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
+공통 테이블 18개의 컬럼 이름·타입·NULL 허용 여부·기본값, PK·FK·UNIQUE·CHECK, 인덱스 정의와 공통 함수 5개의 정의가 일치한다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
 
 운영에는 Replit이 관리하는 `_system.replit_database_migrations_v1`이 별도로 있다. 컬럼 5개, PK 1개, 인덱스 2개이며 앱 테이블을 참조하는 FK는 없다. 개발의 사용자 테이블은 모두 `public`에 있다.
 
@@ -206,13 +206,13 @@ PK `dues_receipts_pkey(id)`가 원거래의 중복을 막는다. CHECK 5개가 �
 
 양쪽 DB에 PK `payments_pkey(id)`와 FK `payments_user_id_users_id_fk(user_id → users.id)`가 있다. `dues_receipt_id`는 `dues_receipts.id`를 참조하고 두 FK의 삭제·갱신 동작은 NO ACTION이다. `payments_dues_allocation_unique`가 원입금·배분 키 조합의 중복을 막는다. 두 제약에 각각 btree 인덱스가 있다.
 
-`payments_dues_allocation_check`는 일반 납부에서는 원장 연결 두 값을 모두 NULL로 두고 `ledger_staged` 상태를 제외한다. 원장 배분에는 두 값을 모두 지정하고, 상태 `ledger_staged`, 유형 `연회비`, 양의 금액과 귀속연도 1000~9999를 요구한다. 본인 납부 내역은 연결된 원장의 입금일과 개인 배분액을 표시한다. 개발 권리회원 판정은 검산된 배분과 실입금일을 사용한다.
+`payments_dues_allocation_check`는 일반 납부에서는 원장 연결 두 값을 모두 NULL로 두고 `ledger_staged` 상태를 제외한다. 원장 배분에는 두 값을 모두 지정하고, 상태 `ledger_staged`, 유형 `연회비`, 양의 금액과 귀속연도 1000~9999를 요구한다. 본인 납부 내역은 연결된 원장의 입금일과 개인 배분액을 표시한다. 홈페이지 권리회원 판정은 검산된 배분과 실입금일을 사용한다.
 
 회원 연결이 해제되면 `payments_clear_dues_source_labels`가 해당 배분의 `user_id` 변경 후 실행된다. 트리거 함수 `clear_dues_allocation_identity()`는 `redact_dues_source_labels(jsonb, uuid[])`를 사용해 원장의 해당 `allocationKey`에 연결된 `label`·`memberLabel`을 ‘연결 해제’로 바꾼다. 원장 재대조 때도 해제된 연결과 원래 이름 표기를 되살리지 않는다. [DB 운영 런북](../runbooks/database-operations.md#개발-회비수입원장-이관)
 
 ### 연도별 회비 자격
 
-개발 홈페이지는 아래 네 테이블로 연도별 자격을 판정한다. 운영에는 같은 테이블·제약·인덱스가 있으며 네 테이블은 비어 있다. 운영 홈페이지는 당해 연회비 5만 원 납부 완료 기준을 사용한다. [회비 판정 SQL](../../scripts/add-annual-dues-development.sql) · [회비 정책](../product/annual-dues-database-design.md)
+개발과 운영은 같은 구조를 쓴다. 당일 판정은 요율·직책·자료 확인 테이블과 원장의 회원별 배분을 읽는다. 운영 초기 등록에는 검산된 거래와 판정 근거를 이전한다. [회비 판정 SQL](../../scripts/add-annual-dues-development.sql) · [회비 정책](../product/annual-dues-database-design.md)
 
 | 테이블 | 컬럼 | 보관하는 근거 |
 |---|---|---|
@@ -221,7 +221,9 @@ PK `dues_receipts_pkey(id)`가 원거래의 중복을 막는다. CHECK 5개가 �
 | `dues_member_roles` | `id`, `member_id`, `year`, `role`, `observed_on`, `term_from`, `term_to`, `review_id` | 동문·연도·직책, 실제 임기가 확인된 경우의 효력 기간 또는 직책이 확인된 기준일, 자료 출처 |
 | `dues_decisions` | `id`, `member_id`, `as_of`, `kind`, `eligible`, `reason`, `paid`, `payment_count`, `rate_id`, `member_review_id`, `ledger_review_id`, `version`, `is_current`, `previous_id`, `correction_reason` | 동문별 기준일·월말 확정, 판정 사유·회비표·자료 확인 기록·당해 납부액, 정정 버전 |
 
-기준일 명단 등재와 권리 판정은 별개다. 월말 판정은 같은 회원 기간의 유예에 사용한다. 개발 DB는 탈퇴 시 개인별 과거 납부액을 복원할 수 있는 판정 연결을 정리한다. 운영에서 이 자료를 사용하기 전에 같은 정리 절차를 적용한다. [환경별 트리거](#비테이블-객체와-재검증)
+기준일 명단은 입회 근거다. 홈페이지는 1~10일의 권리 유지를 포함해 기장된 회원별 배분으로 자격을 계산한다. `dues_decisions`의 월말 구분은 기존 기록에 남을 수 있다. 원장 검산 범위인 `dues_source_reviews.data_through`는 날짜형이고, 원장에 시각이 있는 거래는 `dues_receipts.source_rows`의 `occurredAt`에 그 값을 보존한다. [판정 설계](../product/annual-dues-database-design.md)
+
+개발·운영 DB 모두 탈퇴 시 개인별 과거 납부액을 복원할 수 있는 판정 연결을 정리한다. [환경별 트리거](#비테이블-객체와-재검증)
 
 ### TABLE_ROW: alumni_database
 
@@ -399,7 +401,7 @@ PK `source_collection_rules_pkey(id)`; UNIQUE `source_collection_rules_domain_pa
 
 공통 serial 소유 시퀀스는 `categories`, `posts`, `comments`, `payments`, `alumni_database`, `alumni_name_aliases`, `pending_registrations`, `source_collection_rules`의 8개다. 두 환경 모두 회비 판정 테이블의 identity 시퀀스 4개를 포함해 12개를 사용한다.
 
-공통 루틴은 `record_membership_change()`, `clear_dues_allocation_identity()`, `redact_dues_source_labels(jsonb, uuid[])`다. 개발에는 직책의 근거와 임기 중복을 검사하는 트리거 `dues_role_period`와 함수 `check_dues_role_period()`, 탈퇴 시 개인별 판정 근거를 정리하는 트리거와 함수 `clear_withdrawn_dues_evidence`가 있다.
+두 환경에서 `record_membership_change()`, `clear_dues_allocation_identity()`, `redact_dues_source_labels(jsonb, uuid[])`를 사용한다. [회비 보호 SQL](../../scripts/lib/annual-dues-triggers.sql)에는 직책의 근거와 임기 중복을 검사하는 트리거 `dues_role_period`와 함수 `check_dues_role_period()`, 탈퇴 시 개인별 판정 근거를 정리하는 트리거와 함수 `clear_withdrawn_dues_evidence`가 있다.
 
 Drizzle 모델 외에 런타임 DDL이 `session`을, 전용 SQL이 회비 원장·납부 연결 컬럼·연도별 판정 테이블을 관리한다. [Drizzle 설정](../../drizzle.config.ts)의 `tablesFilter`는 `session`만 제외하므로 개발 DB 전체에 `db:push`를 실행하면 전용 SQL로 관리하는 객체가 삭제 후보에 포함될 수 있다.
 

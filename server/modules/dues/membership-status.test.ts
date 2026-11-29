@@ -4,9 +4,10 @@ import express from "express";
 import session from "express-session";
 import type { Payment } from "@shared/schema";
 import { ANNUAL_DUES } from "@shared/schema";
-import { koreaCalendarYear } from "@shared/domain/korea-date";
+import { koreaCalendarDay, koreaCalendarYear } from "@shared/domain/korea-date";
 import { registerRoutes } from "../../routes";
 import { DatabaseStorage, storage } from "../../storage";
+import { pool } from "../../db";
 import { evaluateMember } from "./annual-membership";
 
 type MembershipTestServer = Awaited<ReturnType<typeof startMembershipTestServer>>;
@@ -71,36 +72,22 @@ function payment(overrides: Partial<Payment> = {}): Payment {
   };
 }
 
-test("production membership uses only this year's completed annual dues", async (t) => {
+test("production and development use the same member's ledger assessment", async (t) => {
   const deployment = process.env.REPLIT_DEPLOYMENT;
   t.after(() => {
     if (deployment === undefined) delete process.env.REPLIT_DEPLOYMENT;
     else process.env.REPLIT_DEPLOYMENT = deployment;
   });
-  process.env.REPLIT_DEPLOYMENT = "1";
+  const evidence = ledgerEvidence(koreaCalendarDay());
+  evidence.payments[0].amount = ANNUAL_DUES - 1;
+  const expected = evaluateMember(evidence).status;
+  const query = t.mock.method(pool, "query", async () => ({ rows: [evidence] }));
   const subject = new DatabaseStorage();
-  const latest = payment({ id: 2, amount: 30_000 });
-  const older = payment({ amount: 20_000 });
-  t.mock.method(subject, "getPaymentsByUser", async () => [
-    latest,
-    older,
-    payment({ year: koreaCalendarYear() - 1 }),
-    payment({ type: "기타" }),
-    payment({ status: "pending" }),
-    payment({ status: "ledger_staged" }),
-  ]);
-
-  const paid = await subject.getMembershipStatus(latest.userId!);
-  assert.equal(paid.paidAmount, ANNUAL_DUES);
-  assert.equal(paid.tier, "권리회원");
-  assert.equal(paid.eligible, true);
-  assert.deepEqual(paid.currentYearPayment, { createdAt: latest.createdAt!.toISOString() });
-  assert.equal(paid.lastPaidOn, null);
-  older.amount -= 1;
-  const partial = await subject.getMembershipStatus(latest.userId!);
-  assert.equal(partial.paidAmount, ANNUAL_DUES - 1);
-  assert.equal(partial.tier, "일반회원");
-  assert.equal(partial.eligible, false);
+  for (const env of ["0", "1"]) {
+    process.env.REPLIT_DEPLOYMENT = env;
+    assert.deepEqual(await subject.getMembershipStatus(evidence.id), expected);
+  }
+  assert.equal(query.mock.callCount(), 2);
 });
 
 test("member payment history requires a session and reads only its own allocations", async (t) => {
@@ -201,10 +188,12 @@ test("membership status errors return the fixed response", async (t) => {
   }
 });
 
-function ledgerEvidence() {
+function ledgerEvidence(asOf = "2026-11-21", paymentsThrough = asOf) {
   const original = payment();
   return {
     id: original.userId!,
+    asOf,
+    paymentsThrough,
     status: "미가입",
     graduation: null,
     joined: null,
@@ -224,18 +213,17 @@ function ledgerEvidence() {
         createdAt: original.createdAt!.toISOString(),
       },
     ],
-    previous: null,
   };
 }
 
 test("monthly and annual qualification reflect the same member allocation independently", () => {
   const e = ledgerEvidence();
-  const status = evaluateMember(e, "2026-11-21", 2026).status;
+  const status = evaluateMember(e).status;
   assert.equal(status.eligible, true);
   assert.equal(status.isPaid, true);
   assert.deepEqual(status.currentYearPayment, { createdAt: e.payments[0].createdAt });
   e.payments[0].amount = ANNUAL_DUES - 1;
-  const monthly = evaluateMember(e, "2026-11-21", 2026).status;
+  const monthly = evaluateMember(e).status;
   assert.equal(monthly.eligible, true);
   assert.equal(monthly.isPaid, false);
   assert.equal(monthly.reason, "monthly-paid");
@@ -243,36 +231,75 @@ test("monthly and annual qualification reflect the same member allocation indepe
 
 test("zero payments and missing evidence are distinct", () => {
   const e = { ...ledgerEvidence(), payments: [] };
-  const confirmed = evaluateMember(e, "2026-11-21", 2026).status;
+  const confirmed = evaluateMember(e).status;
   assert.equal(confirmed.paidAmount, 0);
   assert.equal(confirmed.tier, "일반회원");
-  const missing = evaluateMember({ ...e, ledgerReview: null }, "2026-11-21", 2026).status;
+  const missing = evaluateMember({ ...e, ledgerReview: null }).status;
   assert.equal(missing.eligible, null);
   assert.equal(missing.tier, "등급 확인 필요");
   assert.equal(missing.paidAmount, null);
-  const outside = evaluateMember(
-    { ...ledgerEvidence(), opening: false, roleReview: null },
-    "2026-11-21",
-    2026,
-  ).status;
+  const outside = evaluateMember({ ...ledgerEvidence(), opening: false, roleReview: null }).status;
   assert.equal(outside.reason, "membership-unknown");
   assert.equal(outside.eligible, null);
   assert.equal(outside.paidAmount, ANNUAL_DUES);
 });
 
-test("year-boundary grace gives access without any new-year payment or rate", () => {
+test("dues deadline uses posted instalments through the 10th and the full current month from the 11th", () => {
+  const current = ledgerEvidence("2026-12-10");
+  const previous = ledgerEvidence("2026-11-30", current.asOf);
+  const monthly = current.rates[0].monthly;
+  const payments = [{ ...current.payments[0], amount: 11 * monthly, paidOn: current.asOf }];
+  const assessed = (day: string) =>
+    evaluateMember(
+      { ...current, asOf: day, paymentsThrough: day, payments },
+      { ...previous, paymentsThrough: day, payments },
+    ).status;
+  assert.equal(assessed("2026-12-10").reason, "grace-period");
+  assert.equal(assessed("2026-12-11").reason, "insufficient-payment");
+  payments.push({ ...payments[0], amount: monthly, paidOn: "2026-12-12" });
+  assert.equal(assessed("2026-12-11").eligible, false);
+  assert.equal(assessed("2026-12-12").reason, "monthly-paid");
+  payments[1].paidOn = "2026-12-10";
+  assert.equal(assessed("2026-12-10").reason, "monthly-paid");
+  assert.equal(assessed("2026-12-11").eligible, true);
+});
+
+test("a readmission starts a new period and can use reconnected payments of the same dues year", () => {
+  const current = ledgerEvidence("2026-12-10");
+  const previous = ledgerEvidence("2026-11-30", current.asOf);
+  const history = [
+    { type: "탈퇴원 접수", on: "2026-12-01" },
+    { type: "가입 확정", on: current.asOf },
+  ];
+  current.payments[0].amount = previous.payments[0].amount = current.rates[0].monthly * 11;
+  const rejoined = { ...current, history, relinkedOn: current.asOf };
+  assert.equal(
+    evaluateMember(rejoined, { ...previous, history }).status.reason,
+    "insufficient-payment",
+  );
+  rejoined.payments[0].amount += current.rates[0].monthly;
+  assert.equal(evaluateMember(rejoined, { ...previous, history }).status.reason, "monthly-paid");
+});
+
+test("year-boundary grace uses December dues without adding them to new-year payments", () => {
   const e = {
-    ...ledgerEvidence(),
+    ...ledgerEvidence("2027-01-10"),
     roleReview: null,
     ledgerReview: null,
     payments: [],
     rates: [],
-    previous: { on: "2026-12-31", eligible: true },
   };
-  const grace = evaluateMember(e, "2027-01-10", 2027).status;
+  const december = ledgerEvidence("2026-12-31");
+  const grace = evaluateMember(e, december).status;
   assert.equal(grace.reason, "grace-period");
   assert.equal(grace.eligible, true);
   assert.equal(grace.isPaid, false);
   assert.equal(grace.paidAmount, null);
-  assert.equal(evaluateMember(e, "2027-01-11", 2027).status.eligible, null);
+  assert.equal(evaluateMember({ ...e, asOf: "2027-01-11" }, december).status.eligible, null);
+  const january = { ...ledgerEvidence("2027-01-10"), payments: [] };
+  assert.equal(evaluateMember(january, december).status.paidAmount, 0);
+  assert.equal(
+    evaluateMember({ ...january, asOf: "2027-01-11" }, december).status.reason,
+    "insufficient-payment",
+  );
 });

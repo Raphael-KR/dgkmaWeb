@@ -21,8 +21,7 @@ export type { IStorage } from "./lib/storage-contract";
 // Preserve one receiver and the original prototype-method semantics: callers and
 // tests can replace methods on this facade without losing cross-method dispatch.
 // Delegating through separate domain instances or binding methods would capture
-// another receiver, so e.g. getMembershipStatus would bypass an overridden
-// getPaymentsByUser. Copying descriptors keeps shared `this`, method identity,
+// another receiver. Copying descriptors keeps shared `this`, method identity,
 // writability/configurability and non-enumerability, without domain constructors
 // or per-instance wrappers. Transactions remain wholly inside their domain method.
 export type DatabaseStorage = IStorage & RegistryStorage;
