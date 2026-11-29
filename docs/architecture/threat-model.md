@@ -1,8 +1,8 @@
 # Threat Model
 
-## Scope and evidence
+## Scope
 
-This is a source-based description of the current trust boundaries, aligned with `main d7184ca` on 2026-11-09. The upload/body sections include the uncommitted 2026-11-12 development changes described in the [general-file record](../history/general-files-2026-11-12.md). It is not a new security scan, production inspection, or real-account QA result. Product authority remains in [제품·개발 계획](../product/planning-proposal.md); environment and last release evidence are in [replit.md](../../replit.md#현재-적용-상태).
+This document describes the application's trust boundaries and the controls each component owns. [Product policy](../product/planning-proposal.md) defines access, and the [DB runbook](../runbooks/database-operations.md) defines database operations.
 
 The React/Vite and Node.js/Express application uses PostgreSQL/Drizzle and Kakao REST OAuth with server sessions. Public information pages are separate from member content and administrator workflows. Obituary, wedding, and clinic-opening notices share `posts` and `categories` with other posts.
 
@@ -11,7 +11,7 @@ The React/Vite and Node.js/Express application uses PostgreSQL/Drizzle and Kakao
 - **Accounts and sessions** — Kakao identities, OAuth state and termination markers, session cookies, membership and administrator status.
 - **Member and alumni data** — contact/membership attributes, generations, regions, pending registrations, directory records and name aliases.
 - **Content and payments** — Tiptap JSONB bodies, separate notice fact JSON, author-only source text/drafts, comments, attachments and payment records.
-- **Administrative source data** — Google Sheets managed alumni roster and its PostgreSQL runtime copy.
+- **Administrative source data** — UUID-linked alumni records and aliases in PostgreSQL, the secretariat’s dues ledger in Google Sheets, and the imported transactions and allocations.
 - **Collection rules** — public API/field-mapping JSONB in `source_collection_rules`, separate from posts and original notice content.
 - **Credentials and resources** — database/session, Kakao, Google, OpenAI and object-storage authority; outbound requests, LLM usage, browser/OCR capacity and storage.
 
@@ -25,15 +25,15 @@ Only the author may edit or delete a post, including an administrator's own post
 
 ### Content to storage and rendering
 
-`posts.content` is the single Tiptap JSONB body source; `posts.event_data` stores notice facts separately. The shared document schema validates allowed nodes, marks, attributes, size and links. The editor and renderer use the same supported formats. HTML/Markdown are converted input/output, not trusted raw HTML stored alongside another body source. Unsupported or lossy Markdown edits use the documented error/confirmation path. Existing image attachment arrays remain separate; inline images and general-file links use standard Tiptap nodes/marks in the body. File bytes remain in App Storage.
+`posts.content` stores the Tiptap JSONB body. `posts.event_data` stores notice facts separately. The shared schema validates nodes, marks, attributes, size and links for the editor and renderer. The rich-text editor converts supported HTML and Markdown on input. Inline images and general-file links refer to App Storage objects. Post attachment arrays are stored separately from the body.
 
-The uncommitted [editor extension change](../history/editor-extensions-2026-11-12.md) also admits standard task-list and YouTube nodes. Published checkboxes are read-only. Only validated YouTube video URLs and numeric display attributes reach the official iframe renderer; canonical watch URLs enforce the configured `youtube-nocookie.com` embed and disabled autoplay even for pasted embed HTML. Arbitrary iframe HTML, custom hosts, credentials and non-default ports remain unsupported. The browser contacts YouTube for playback; the application does not fetch video bytes or forward member sessions to YouTube.
+The official YouTube renderer accepts validated video URLs and numeric display attributes. A canonical watch URL enforces the configured `youtube-nocookie.com` embed and disabled autoplay even for pasted embed HTML. The browser contacts YouTube for playback. The application rejects arbitrary iframes, custom hosts, credentials and non-default ports and does not forward member sessions to YouTube.
 
 ### Application to PostgreSQL and identity providers
 
 Queries and mutations must remain parameterized and scoped to the actor, object and operation. Kakao OAuth uses environment-specific server credentials, a single-use state, session binding and session rotation. Unlink, local deletion and termination markers retain their race protections. Administrator recovery uses server-side numeric Kakao ID allowlists, never model output or browser roles.
 
-Google Sheets is the managed roster source; PostgreSQL is the login/registration runtime copy. Explicit administrator preview/apply, source fingerprints, an advisory lock and a transaction protect synchronization. Login requests do not query Sheets. DB target selection and change authority follow the [DB runbook](../runbooks/database-operations.md).
+Login, registration review and directory access use `users` and its UUID-linked name aliases. Roster registration and corrections follow the [DB runbook](../runbooks/database-operations.md). Sheet-based imports are separate administrative operations. Their preview, target checks and post-write verification belong to the corresponding procedure.
 
 ### Browser to application to object storage
 
@@ -41,7 +41,7 @@ The browser requests `/api/uploads/request-url`, then PUTs to the returned **app
 
 Uploads allow JPEG/PNG/WebP/GIF at most 5 MiB each and PDF/HWPX/DOCX/XLSX/PPTX/TXT/MD/CSV at most 10 MiB each. Posts allow at most 5 distinct general-file links within the existing 40 body/attachment references. The shared create/update contract enforces these counts; over-limit legacy posts may retain or reduce their existing references. The server checks extensions, binary signatures, bounded Office/HWPX structure metadata and text decoding. These checks are not a malware scan, complete document validation or image decoder validation. General files always download as attachments with their stored original name; their content is not rendered in the app. Downloads require an existing user, use `private, no-store`, and enforce object-path, response-type and `nosniff` handling. Attached objects (image arrays, body images and body file links) additionally require a readable referencing post; uploads not referenced by either a post or a comment retain the existing member-only preview boundary. Hiding an attachment's only readable post restricts that attachment too.
 
-Comment attachments use the same validated storage flow, with one image (5 MiB) or general file (10 MiB) per comment. The server reads trusted object metadata and checks attachment access before accepting a reference. Hidden comment bodies and attachments are redacted for viewers other than the comment author and administrators. Direct downloads must satisfy both parent-post and comment visibility. Hidden references must not fall through to the unattached-preview rule. Only authors edit/delete comments; administrators hide/restore, with revision checks for stale writes. Plain-text URLs are rendered as safe HTTP(S) links without interpreting HTML.
+Member-written comments accept one image (5 MiB) or general file (10 MiB) through the validated upload flow. Imported BAND comments can reference multiple images and videos. Playback requires access to the parent content. The server reads trusted object metadata and checks attachment access before accepting a reference. Hidden comment bodies and attachments are redacted for viewers other than the comment author and administrators. Direct downloads must satisfy both parent-post and comment visibility. Hidden references must not fall through to the unattached-preview rule. Only authors edit/delete comments; administrators hide/restore, with revision checks for stale writes. Plain-text URLs are rendered as safe HTTP(S) links without interpreting HTML.
 
 ### Application to public pages and collection workers
 
@@ -58,9 +58,9 @@ Only the server uses `OPENAI_API_KEY` for Responses API Structured Outputs with 
 ## Threats to preserve during changes
 
 - **Spoofing/elevation:** preserve authenticated actor checks, per-object author/administrator rules, OAuth state/session handling and environment-specific keys. Model guesses cannot grant identity or permission.
-- **Tampering:** validate body/fact JSON and safe links, revisions, signed previews, roster fingerprints and upload token/body agreement. Client fields cannot assign roles or another author's ownership.
+- **Tampering:** validate body/fact JSON and safe links, revisions, signed previews, UUID-linked roster changes and upload token/body agreement. Client fields cannot assign roles or another author's ownership.
 - **Information disclosure:** restrict source text/drafts, hidden content and attachments; expose only intended directory/payment fields. Do not record credentials, OAuth codes/tokens, roster rows or unnecessary notice content in logs/files.
-- **Resource exhaustion:** retain collection rate/concurrency/time/size limits and bounded uploads. Administrator sync remains authenticated and serialized. These controls do not establish a general per-user storage quota.
+- **Resource exhaustion:** retain collection rate/concurrency/time/size limits and bounded uploads. These controls do not establish a general per-user storage quota.
 
 ## Scan anchors
 
@@ -72,4 +72,4 @@ Only the server uses `OPENAI_API_KEY` for Responses API Structured Outputs with 
 - Body schema/conversion/rendering: `shared/contracts/post-document.ts`, `shared/editor/post-document.ts`, `client/src/components/post-body.tsx`.
 - Object storage: `server/integrations/object-storage/routes.ts`, `server/integrations/object-storage/objectStorage.ts`.
 
-`artifacts/mockup-sandbox` is design/development-only unless production reachability is demonstrated. Actual executed coverage and remaining browser/OCR/site-specific uncertainty belong to the [release history](../history/replit-2026-11-09.md), not this source review.
+`artifacts/mockup-sandbox` is a separate design and development service.

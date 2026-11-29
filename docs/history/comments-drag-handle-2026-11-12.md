@@ -8,7 +8,7 @@
 
 ## 결정과 구현
 
-기준은 [제품 정책](../product/planning-proposal.md#댓글-수정가리기첨부-2026-11-12), [DB 계약](../reference/database-schema.md#table_row-comments), [DB 런북](../runbooks/database-operations.md#개발-변경), [편집기 기준](../reference/post-editor.md)이다. 작업 시작 Git main은 `b4d55da121f579beba2cb2990e13b525732d3958`이며 기존 편집기·첨부 미커밋분을 보존한다.
+기준은 [제품 정책](../product/planning-proposal.md#댓글-수정가리기첨부), [DB 계약](../reference/database-schema.md#table_row-comments), [DB 런북](../runbooks/database-operations.md#개발-변경), [편집기 기준](../reference/post-editor.md)이다. 작업 시작 Git main은 `b4d55da121f579beba2cb2990e13b525732d3958`이며 기존 편집기·첨부 미커밋분을 보존한다.
 
 기존 댓글 라우트와 저장 메서드를 `server/modules/content/comment-*`로 분리해 facade에 연결했다. 본인 수정·삭제, 관리자 가리기·복원은 서버에서 판정하고 부모 게시글을 잠근 뒤 댓글 revision을 확인한다. 수정 시각만 별도로 갱신해 작성 순서와 가림 상태를 유지한다.
 

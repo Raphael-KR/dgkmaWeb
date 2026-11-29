@@ -16,9 +16,11 @@ export class KakaoOAuthConfigurationError extends Error {
 
 const KAKAO_BASE_SCOPE = "name,profile_image,account_email,birthday,phone_number";
 const KAKAO_PRODUCTION_SCOPE = `${KAKAO_BASE_SCOPE},plusfriends`;
+const DGKMA_DEV_DOMAIN =
+  /^dc5e5541-525b-4ad6-b914-2d2db70cb4a9-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.replit\.dev$/;
 const KAKAO_REDIRECT_URIS = {
   development:
-    "https://dc5e5541-525b-4ad6-b914-2d2db70cb4a9-00-flpzugprplfl.spock.replit.dev/kakao-callback",
+    "https://dc5e5541-525b-4ad6-b914-2d2db70cb4a9-00-9l7ud0m7ov7g.sisko.replit.dev/kakao-callback",
   production: "https://dgkma.org/kakao-callback",
 } as const;
 
@@ -40,7 +42,13 @@ export function resolveKakaoOAuthConfig(env: NodeJS.ProcessEnv = process.env): K
     .filter(([key]) => !values[key as keyof typeof values])
     .map(([, variableName]) => variableName);
 
-  if (values.redirectUri && values.redirectUri !== KAKAO_REDIRECT_URIS[environment]) {
+  const devDomain = env.REPLIT_DEV_DOMAIN;
+  const redirectMatches =
+    environment === "development" && devDomain !== undefined
+      ? DGKMA_DEV_DOMAIN.test(devDomain) &&
+        values.redirectUri === `https://${devDomain}/kakao-callback`
+      : values.redirectUri === KAKAO_REDIRECT_URIS[environment];
+  if (values.redirectUri && !redirectMatches) {
     missingVariables.push(names.redirectUri);
   }
 

@@ -1,10 +1,12 @@
 import type { ClientUser, User } from "@shared/schema";
+import { profileAcademicLabel } from "../../lib/member-labels";
 
 export function toClientUser(user: User): ClientUser {
   return {
     email: user.email ?? "",
     name: user.name,
     graduationYear: user.graduationYear,
+    academicLabel: profileAcademicLabel(user.generation, user.admissionDate),
     isVerified: user.isVerified,
     isAdmin: user.isAdmin,
     profileImage: user.profileImage,

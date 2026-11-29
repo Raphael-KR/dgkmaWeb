@@ -2,7 +2,7 @@
 
 - 상태: Accepted — 기존 사용자 확정 결정의 사후 기록
 - 기록일: 2026-11-09. 제품 기준서에 기록된 같은 날짜의 본문 정책을 근거로 한다.
-- 정본: [본문 서식 정책](../product/planning-proposal.md#게시글-본문-서식-2026-11-09), [편집기·업데이트 계약](../reference/post-editor.md)
+- 정본: [본문 서식 정책](../product/planning-proposal.md#게시글-본문-서식), [편집기·업데이트 계약](../reference/post-editor.md)
 
 ## 배경
 

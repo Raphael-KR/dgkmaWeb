@@ -51,7 +51,7 @@
 | 파일 | 목적·선택 조건 | 추가 부수 효과·한계 |
 |---|---|---|
 | [router](../../client/src/app/routing/router.test.ts) | 공개/회원/관리자 접근 분기·lazy route·오류 fallback 변경 | React 렌더링·파일 탐색. 실제 브라우저 클릭·CSS 확인 없음 |
-| [본문 인라인 문법](../../shared/editor/post-inline-marks.test.ts) | 승인된 Markdown 밑줄·기울임·굵게 해석과 JSON/본문 표시 계약 변경 | 기존 사용자 제시 예문 네 개 재사용, 공식 변환·정적 렌더링. 브라우저 키 입력·클립보드는 확인하지 않음 |
+| [본문 인라인 문법](../../shared/editor/post-inline-marks.test.ts) | 승인된 Markdown 밑줄·기울임·굵게 해석과 JSON/본문 표시 계약 변경 | 기존 예문으로 공식 변환·정적 렌더링을 실행. 브라우저 키 입력·클립보드는 확인하지 않음 |
 | [카테고리 정책](../../client/src/features/boards/__tests__/category-policy.test.ts) | 작성 가능 분류·카테고리 판정 변경 | 순수 정책 함수 |
 | [권한 HTTP](../../server/tests/route-security.test.ts), [관리자 예외](../../server/middleware/auth-middleware.test.ts) | endpoint 인증·회원 승인 상태 재확인·관리자 접근과 사용자 조회 예외 변경 | HTTP/미들웨어 대역. DB·실계정 접근 없음 |
 | [OAuth 설정](../../server/integrations/kakao/kakao-oauth-config.test.ts), [admin key 설정](../../server/integrations/kakao/kakao-admin-config.test.ts), [관리자 allowlist](../../server/integrations/kakao/kakao-admin-allowlist.test.ts) | 개발/운영 설정 선택·잘못된 키/ID 구성 처리 변경 | 제공된 환경값 대역. 실제 Secret 가용성 확인 아님 |
@@ -63,7 +63,7 @@
 | [가입 대기 DTO](../../client/src/features/admin/__tests__/admin-pending-registration-contract.test.ts), [가입 거절](../../server/modules/registry/admin-pending-rejection-routes.test.ts) | 관리자 응답 개인정보 범위·거부 보존·재심사·승인 취소·거부 신청 삭제/unlink 변경 | 클라이언트 폴더의 DTO 검사도 서버 HTTP 실행형 |
 | [명부 일치](../../server/modules/registry/alumni-match.test.ts) | 유일한 후보 판정 변경 | 메모리 대역 |
 | [최초 명부 가져오기](../../server/integrations/google-sheets.test.ts) | A:K 원본 열 처리·로그 노출 변경 | Sheets 대역 |
-| [회비 API](../../server/modules/dues/admin-payment-routes.test.ts), [회원 등급](../../server/modules/dues/membership-status.test.ts) | 관리자 결제 입력·완료 상태/연도 집계·응답 공개 범위 변경 | HTTP/저장소 대역. 현재 회비 판정을 검사하며 정책 변경 승인은 아님 |
+| [회비 API](../../server/modules/dues/admin-payment-routes.test.ts), [회원 등급](../../server/modules/dues/membership-status.test.ts) | 관리자 결제 입력, 직책별 월납·연납·월말 유예, 회원별 응답 범위 변경 | HTTP/저장소 대역. 현재 회비 판정을 검사하며 정책 변경 승인은 아님 |
 | [전화번호](../../server/lib/phone-normalization.test.ts), [한국 날짜](../../server/lib/korea-date.test.ts), [생일](../../server/tests/birthday.test.ts) | 신원 연결 정규화·KST 연도 경계·양력/음력 생일 계산 변경 | 로컬 함수·달력 라이브러리 |
 | [출처 정책](../../server/modules/events/event-source-policy.test.ts), [출처 읽기](../../server/modules/events/event-source-reader.test.ts), [부고 해석](../../server/modules/events/obituary-parser.test.ts) | URL 허용·본문 확보/실패·사용자 텍스트 보존·관계/이름 추출 변경 | 수집 대역·텍스트 파서. 실제 공개 링크·브라우저·OCR 확인 없음 |
 | [URL 정정·저장](../../server/modules/events/notice-edit.test.ts) | 부고·결혼·개원 URL 교체와 미리보기/저장 문안 변경 | 임시 esbuild 번들·파일 생성/정리, 프로세스 환경 대역, 실제 정적 작성기 실행. DB·수집·LLM은 대역 |
@@ -99,14 +99,4 @@
 
 별도 대장을 만들지 않고 기존 작업/릴리스 기록에 선택 검사·목적·선택/미선택 이유·실제 파일/명령·후보/입력 식별자·도구/설정·환경·실행일·결과·재사용 출처·남은 공백을 적는다. 통과·경고·실패·미실행·해당 없음을 구분한다. 적용되는 검사를 승인 부족으로 못 했다면 미실행이며, 관련 없는 검사는 해당 없음이다.
 
-필수 차단의 실패·미실행은 그 검사가 보호하는 배포 범위에 적용한다. 단순 형식/부가정보 경고를 기능 실패로 바꾸지 않는다. 검사 수량이나 과거 통과 건수를 현재 후보의 성공 근거로 쓰지 않는다. 현재 카탈로그는 미래 검사를 모두 예약하거나 새로운 자동 CI를 만드는 규칙이 아니다.
-
-## 과거 수행 기록
-
-2026-11-09까지 누적된 원문 기록과 통합 전 체크리스트는 [과거 walkthrough](../history/walkthrough-2026-11-09.md)에 보존한다. 그 문서의 `/events`, `/o`, 기타 유형, 상세 폼, 공개 게시글 API, 전체 회귀·실계정 QA 절차는 당시 구현의 기록이며 현재 작업 지시가 아니다.
-
-- [키·모델 실제 호출과 당시 부고 수집 실패](../history/walkthrough-2026-11-09.md#실제-모델과-부고-작성-점검-2026-11-09)
-- [이후 범용 API 발견·규칙 재사용](../history/replit-2026-11-09.md#개발-수집-적용-결과-2026-11-09)
-- [결혼·개원 보완의 정적 확인 범위](../history/replit-2026-11-09.md#적용-결과와-확인-범위)
-- [최신 URL 정정 릴리스](../history/replit-2026-11-09.md#url-정정-릴리스-완료-결과)
-- [DB 전환·보존 결과](../history/database-operations-2026-11-09.md), [구조 개편 이력](../history/structure-validation-2026-10-20.md)
+필수 차단의 실패·미실행은 그 검사가 보호하는 배포 범위에 적용한다. 단순 형식/부가정보 경고를 기능 실패로 바꾸지 않는다. 검사 수량이나 과거 통과 건수를 현재 후보의 성공 근거로 쓰지 않는다.

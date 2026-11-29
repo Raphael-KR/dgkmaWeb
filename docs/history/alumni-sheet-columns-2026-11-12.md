@@ -12,7 +12,7 @@
 
 현재 헤더는 학과·기수·성명·입학일자·졸업일자·핸드폰번호·그룹·상태·동문회직책·메모다. `통합주소록`은 첫 탭이며 10열·헤더 고정 1행으로 확인했다. 코드의 이전 `A:L`·12개 필수 헤더는 현재 시트와 맞지 않는다.
 
-[제품 정책](../product/planning-proposal.md#동문-명부), [운영 안내](../../replit.md#현재-동문-명부-연동), [DB 스키마](../reference/database-schema.md#table_row-alumni_database), [DB 런북](../runbooks/database-operations.md#google-sheets-명부-동기화)을 먼저 갱신했다. `address`·`phone`은 원본 파싱·비교·fingerprint·쓰기에서 제외하고 DB 컬럼·기존 값을 보존한다. `mobile`과 현재 회원 전화번호, 기존 권한·미리보기·적용 잠금·회원 연결은 유지한다.
+[제품 정책](../product/planning-proposal.md#동문-명부), [운영 안내](../../replit.md#현재-동문-명부-연동), [DB 스키마](../reference/database-schema.md#table_row-alumni_database), [DB 런북](../runbooks/database-operations.md)을 먼저 갱신했다. `address`·`phone`은 원본 파싱·비교·fingerprint·쓰기에서 제외하고 DB 컬럼·기존 값을 보존한다. `mobile`과 현재 회원 전화번호, 기존 권한·미리보기·적용 잠금·회원 연결은 유지한다.
 
 ## 구현·개발 적용과 확인 범위
 

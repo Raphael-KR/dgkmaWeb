@@ -14,6 +14,8 @@ const sessionUser: User = {
   email: "member@example.com",
   name: "김동문",
   graduationYear: 2005,
+  generation: null,
+  admissionDate: null,
   isVerified: true,
   isAdmin: false,
   kakaoSyncEnabled: true,

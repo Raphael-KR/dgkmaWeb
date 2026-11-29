@@ -8,7 +8,7 @@
 
 ## 시작과 범위
 
-2026-11-10 로컬 `main d7184ca5238e0cdc3e91515ac0616e3b33332f41`, 기존 미커밋 항목 187개와 파일 520개를 기준으로 시작했다. [앞선 책임 분리](content-responsibility-cleanup-2026-11-10.md)를 보존한다. [계획서](../product/planning-proposal.md#6-기존-기능의-보완과-정리)와 [구조 기준](../architecture/project-structure.md#개발-사본의-미커밋-변경)을 코드 변경 전에 갱신했다. 시작 기록은 적용·검사 완료를 뜻하지 않는다.
+2026-11-10 로컬 `main d7184ca5238e0cdc3e91515ac0616e3b33332f41`, 기존 미커밋 항목 187개와 파일 520개를 기준으로 시작했다. [앞선 책임 분리](content-responsibility-cleanup-2026-11-10.md)를 보존한다. [계획서](../product/planning-proposal.md#제품-목표와-운영-원칙)와 [구조 기준](../architecture/project-structure.md#개발-사본의-미커밋-변경)을 코드 변경 전에 갱신했다. 시작 기록은 적용·검사 완료를 뜻하지 않는다.
 
 ## 공통화한 코드·스타일
 

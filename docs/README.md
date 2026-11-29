@@ -1,6 +1,6 @@
 # 문서 안내
 
-프로젝트 소개는 루트 [README](../README.md), 개발 착수는 [개발 시작 안내](runbooks/development.md), 소스·개발·운영의 마지막 확인 상태는 [replit.md](../replit.md#현재-적용-상태)에서 확인한다. 아래는 문서별 책임을 찾는 색인이다. 결정 반영과 실행 순서는 [AGENTS.md](../AGENTS.md)를 따른다.
+프로젝트 소개는 루트 [README](../README.md), 개발 착수는 [개발 시작 안내](runbooks/development.md), 환경과 배포 절차는 [replit.md](../replit.md)에서 확인한다. 결정 반영과 실행 순서는 [AGENTS.md](../AGENTS.md)를 따른다.
 
 ## 목적별 위치
 
@@ -14,14 +14,14 @@
 | 수행 결과·당시 상태 | `history/` — [이력 색인](history/README.md) |
 | 과거 설계·구현 계획 원문 | `superpowers/` — [보관 계획 색인](superpowers/README.md) |
 
-루트 `replit.md`와 코드 폴더의 위치는 유지한다. 실행 도구는 [scripts 색인](../scripts/README.md), 초기 migration은 [migrations 안내](../migrations/README.md)에서 찾는다. [프로젝트 메모](../.agents/memory/MEMORY.md)는 구현 배경을 보충하며, [경사 스킬](../.agents/skills/dgkma-celebration-writer/SKILL.md)과 [부고 작성기 출처](../server/modules/events/writer/README.md)는 작성 규칙·원본의 근거를 관리한다.
+루트 `replit.md`와 코드 폴더의 위치는 유지한다. 실행 도구는 [scripts 색인](../scripts/README.md), 초기 migration 자료의 용도는 [migrations 안내](../migrations/README.md)에서 찾는다. [프로젝트 메모](../.agents/memory/MEMORY.md)는 구현 배경을 보충하며, [경사 스킬](../.agents/skills/dgkma-celebration-writer/SKILL.md)과 [부고 작성기 출처](../server/modules/events/writer/README.md)는 작성 규칙·원본의 근거를 관리한다.
 
 ## 정본·결정·이력 구분
 
 - 담당 기준 문서는 현재 정책·계약·절차를 관리한다. 같은 내용을 다른 문서에서 재정의하지 않고 해당 절로 연결한다. 새 사용자 결정은 기준서부터 반영한다.
 - ADR은 확정된 결정의 이유를 기록한다. 과거 결정을 기록한 날짜와 실제 결정·적용 시점을 구분하며, 구현 완료나 운영 반영을 ADR 상태로 대신하지 않는다.
 - 이력과 과거 계획의 명령·체크박스·당시 “현재” 표현은 새 실행 지시나 다음 개발 과제가 아니다. 적용 결과에는 환경·버전·관찰 시각을 함께 남긴다.
-- 전역 지침과 프로젝트 메모가 참조하는 `docs/database-schema.md`·`docs/database-operations.md`, 프로젝트 AGENTS가 연결하는 `roadmap.md`는 위치 안내로 유지한다. 새 참조는 정본 경로를 사용한다. 과거 원문의 경로 문자열은 당시 위치의 기록이다.
+- 전역 지침·공유 링크에서 쓰는 `docs/database-schema.md`, `docs/database-operations.md`, `roadmap.md`는 해당 정본으로 연결한다. 새 링크는 정본 경로를 쓴다.
 
 ## 문서 정리 기준
 

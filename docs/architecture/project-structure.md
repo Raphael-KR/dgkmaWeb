@@ -4,29 +4,9 @@ React/Vite + Express/Drizzle/PostgreSQL의 **단일 배포 modular monolith**를
 기능 소유 위치와 URL·공개 범위의 변경은 구분하며, URL·권한은 확정된 제품 정책을 따른다.
 제품 정책은 [제품·개발 계획](../product/planning-proposal.md), 환경은 루트 [replit.md](../../replit.md), DB는 [스키마](../reference/database-schema.md)·[운영 런북](../runbooks/database-operations.md)이 기준이다. 문서 위치는 [목적별 안내](../README.md), DB 실행 파일의 분류는 [스크립트 색인](../reference/database-scripts.md)을 따른다. 코드 폴더와 실행 파일 경로는 유지한다.
 
-## 문서 범위와 적용 상태
-
-이 문서는 PR #29에서 main `997bc7ba891ab6a21bac6889b26db93464704f72`에 통합한 구조·보존 계약을 설명한다. 책임 분리·공통 모듈·CSS, 요청·캐시·첨부 처리와 미사용 경로 정리를 포함한다. 소유 위치는 [책임별 모듈 구성](#책임별-모듈-구성), 작업별 범위·검사 근거는 [이력 색인](../history/README.md)을 따른다.
-
-환경별 마지막 적용 상태는 [replit.md](../../replit.md#현재-적용-상태), Git 통합·배포·smoke는 [정리 릴리스 기록](../history/cleanup-release-2026-11-10.md)에서 구분한다. 과거 이동·점검 결과는 [구조 개편 이력](../history/structure-validation-2026-10-20.md)에 보존한다.
-
-2026-11-10 PR #30으로 관리자 기초 통계의 계약을 `shared/contracts/admin-statistics.ts`, 읽기 집계와 권한 보호 라우트를 `server/modules/statistics`, 조회 상태·기간 선택·결과 표시를 `features/admin`에 추가해 main과 Replit 운영에 반영했다. 정적 검사, Git·운영 적용과 미확인 실행 범위는 [통계 수행 기록](../history/admin-statistics-2026-11-10.md)을 따른다.
-
-후속 역사관 구현은 `shared/heritage/`의 공개 JSON·타입·메뉴와 `features/about/heritage/`의 공통 페이지·기록 표시·사진첩으로 분리했다. PR #31로 main에 통합하고 2026-11-11 Replit 운영에 반영했다. 아래 경로·소유 위치는 이 커밋된 소스를 포함한다. [콘텐츠 기준](../reference/heritage-content.md)과 [개발 기록](../history/heritage-2026-11-10.md)·[릴리스 기록](../history/heritage-release-2026-11-11.md)을 따른다.
-
-2026-11-11 공개홈 메뉴 개편의 범위도 아래에 반영한다. 공개 메뉴 세 개와 동문회 하위 여섯 메뉴, 중복 소개 페이지·`/history` 별칭 삭제를 PR #32로 main에 통합하고 `2.0.0`으로 운영에 반영했다. 개발 결과는 [공개홈 메뉴 개발 범위](../../replit.md#공개홈-메뉴-개편-개발-범위), Git·운영 적용은 [2.0.0 릴리스 기록](../history/release-2.0.0-2026-11-11.md)을 따른다.
-
-2026-11-11 필수 검사만 유지하는 후속 정리와 공통 스타일·회원 테마 분리를 PR #33으로 main에 통합하고 `2.0.1`로 운영에 반영했다. 정리 근거는 [추가 축소 기록](../history/essential-checks-2026-11-11.md), 실제 검사·Git·운영 확인 범위는 [2.0.1 릴리스 기록](../history/release-2.0.1-2026-11-11.md)을 따른다.
-
-소개 페이지 복원·본문 이동, 헤더 버튼 공통화와 사진첩 우선 배치를 PR #35로 main에 통합하고 `2.0.3`으로 운영에 반영했다. 아래 소유권·경로에는 공개홈과 소개 본문 분리, 동문회 하위 첫 메뉴인 소개를 포함한다. [개발 기록](../history/header-navigation-2026-11-11.md#소개-페이지-복원)과 [릴리스 기록](../history/release-2.0.3-2026-11-11.md)에서 소스·검사·운영 확인 범위를 구분한다.
-
 ## 코드 소유권
 
-편집기 파일·표·체크리스트·영상·블록 이동과 댓글 전용 모듈은 PR #36으로 main에 통합하고 `3.0.0`으로 운영에 반영했다. 후속 간소화는 체크리스트·Markdown 소스 모드·전용 복사 모듈을 제거하고 공통 인라인 마크 규칙을 추가했다. PR #39로 main에 통합해 `6.0.0` 운영에 반영했으며 아래 소유 위치는 이 소스를 포함한다. 현행 [편집기 기준](../reference/post-editor.md)과 [6.0.0 릴리스 기록](../history/release-6.0.0-2026-11-13.md)에서 정책·실제 검사·적용·미검증 범위를 구분한다.
-
-가입 심사 조회·명부 대조·상태 결정·재승인 모듈과 공통 회원 레이아웃·Avatar 변경은 PR #37으로 main에 통합하고 `4.0.0`으로 운영에 반영했다. 아래 API·저장소 경계는 이 소스를 포함한다. [4.0.0 릴리스 기록](../history/release-4.0.0-2026-11-12.md)에서 코드 적용과 실제 DB·실계정 미검증 범위를 구분한다.
-
-후속 인증 완료 상세 표시는 `approved-member-details.ts`에서 회원 정보·실제 연결 명부를 조회하고 관리자 전용 화면으로 제공한다. 개발은 대기·거부 후보와 연결 명부 모두 users의 10개 명부 필드를 표시한다. 이전 회원→심사 후보 투영은 제거했다. Google Sheets의 10개 컬럼 가져오기와 함께 PR #38으로 main에 통합하고 `5.0.0` 운영에 반영했다. 최초 [개발 기록](../history/approved-member-details-2026-11-12.md)과 [릴리스 기록](../history/release-5.0.0-2026-11-12.md)에서 실제 확인·미검증 범위를 구분한다.
+회원 심사의 `approved-member-details.ts`는 관리자에게 가입 정보와 같은 동문 UUID에 연결된 명부 필드를 제공한다. 편집·저장 모듈의 상세 계약은 [편집기 기준](../reference/post-editor.md), 역사관의 공개 기록과 회원 사진첩 구분은 [콘텐츠 기준](../reference/heritage-content.md)을 따른다.
 
 | 소유 위치 | 책임 |
 |---|---|
@@ -86,13 +66,13 @@ React/Vite + Express/Drizzle/PostgreSQL의 **단일 배포 modular monolith**를
 `/about/bylaws`, `/about/bylaws/regulations`,
 `/about/join`, `/about/dues`, `/about/condolence`, `/admin`, `/b`, `/directory`,
 `/profile`, `/search`, `/p/:id`, `/post/:id`, `/p/:id/edit`를 제공한다.
-통합 정책에 따라 `/b/write/:type`를 추가하고 `/o`, `/events`와 그 하위 경로는 제거한다.
+경조사 작성 경로는 `/b/write/:type`이다.
 
-- `/about`은 로그인 여부와 관계없이 기존 공개 홈 랜딩페이지를 직접 표시한다. `/heritage` 화면·라우트는 제거한다.
+- `/about`은 로그인 여부와 관계없이 공개 홈을 표시한다.
 - 공개 메뉴는 `동문회(/about) · 역사관(/about/heritage/albums) · 공지(/b)`다. 동문회 하위는 소개·임원명단·회칙·규정·회원가입·회비·경조사이며 PC·태블릿·모바일 모두 `app/layout/nav-items.ts`를 사용한다. 역사관 하위·내부 메뉴는 `shared/heritage/navigation.ts`의 사진첩 우선 순서를 공유하며 연혁 주소와 기록별 앵커는 유지한다. 공지의 회원 인증과 회원 메뉴는 유지한다.
 - `/about/intro`는 공개 소개 페이지이며 같은 목적지 정의를 하위 메뉴와 공개홈 바로가기에서 재사용한다. `shared/public-pages.ts`에 등록한 제목·설명이 서버 HTML과 클라이언트 SEO·사이트맵에 함께 적용된다. 소개 canonical은 자신의 경로를 사용하고 `/`·`/about`의 대표 주소 정책은 유지한다.
-- `/history` 별칭은 삭제 상태로 유지하고 리다이렉트 없이 기존 미등록 경로 처리를 따른다. 기존 내부 링크는 `/about/heritage`로 연결하며 공개 메타데이터·사이트맵에서 제외한다.
-- 역사관 하위 메뉴는 공통 정의를 사용하고 기존 `/about/presidents`를 포함한다. 사진첩의 `year`는 최근 5년·연도·전체 목록을 선택하고 `album`은 상세 앨범을 선택한다. canonical은 각 메뉴 경로를 사용한다. 2026-11-14 개발 변경에서 사진첩 목록·상세·원본은 회원 전용 API로 분리하고 검색 색인·사이트맵에서 제외한다. 이 변경의 소스·검사·자료 적용과 운영 미반영 상태는 [개발 기록](../history/member-albums-2026-11-14.md)을 따른다.
+- 역사관의 연혁 경로는 `/about/heritage`다. `/history`는 미등록 경로이며 공개 메타데이터와 사이트맵에서 제외한다.
+- 역사관 메뉴는 공통 정의를 사용하며 `/about/presidents`도 연결한다. 사진첩의 `year`는 최근 5년·연도·전체 목록을, `album`은 상세 앨범을 선택한다. 목록·상세·원본은 회원 전용이며 검색 색인·사이트맵에서 제외한다. canonical은 각 메뉴 경로를 사용한다.
 - `/info → /about`
 - `/executives`, `/officers → /about/executives`; `/bylaws → /about/bylaws`
 - 회원의 활동지역 미입력 시 `/onboarding/region` 이동, 관리자 진입 제한을 유지한다.
@@ -102,12 +82,13 @@ React/Vite + Express/Drizzle/PostgreSQL의 **단일 배포 modular monolith**를
 | 순서/소유자 | 경로와 계약 |
 |---|---|
 | identity | POST `/api/auth/logout`, GET `/api/auth/kakao/start`, POST `/api/auth/kakao/authorize`, POST `/api/users/activity-region`, GET `/api/auth/me`, PATCH/DELETE `/api/users/me` |
-| dues 회원상태 | GET `/api/membership/status` |
+| dues 회원상태 | GET `/api/membership/status`, GET `/api/membership/kakao-group` |
 | events | 인증된 `/api/posts/notices`: POST `/drafts/:type`, PATCH/DELETE `/:id`, POST `/:id/generate`(호출 제한), POST `/:id/publish`, POST `/:id/edit-preview`, PATCH `/:id/edit`. content보다 먼저 등록 |
-| content | 모든 `/api/posts`·`/api/categories`·`/api/comments`에 회원 인증. GET/POST `/api/categories`, GET/POST `/api/posts`, GET `/api/posts/search`·`/api/posts/hidden`을 동적 상세보다 먼저 등록. GET/PATCH/DELETE `/api/posts/:id`, PATCH `/api/posts/:id/visibility`, GET/POST `/api/posts/:postId/comments`, DELETE `/api/comments/:id` |
+| content | 모든 `/api/posts`·`/api/categories`·`/api/comments`에 회원 인증. GET/POST `/api/categories`, GET/POST `/api/posts`, GET `/api/posts/search`·`/api/posts/hidden`을 동적 상세보다 먼저 등록. GET/PATCH/DELETE `/api/posts/:id`, PATCH `/api/posts/:id/visibility`, GET/POST `/api/posts/:postId/comments`, PATCH/DELETE `/api/comments/:id`, PATCH `/api/comments/:id/visibility` |
 | registry | GET `/api/alumni` |
-| dues 납부 | GET `/api/payments/user/:userId`, POST `/api/payments` 관리자 보호 |
+| dues 납부 | GET `/api/payments/me`는 본인 내역을 조회한다. GET `/api/payments/user/:userId`, POST `/api/payments`, GET `/api/admin/dues/ledger`는 관리자 전용이다 |
 | statistics | GET `/api/admin/statistics?from=YYYY-MM-DD&to=YYYY-MM-DD`, 공통 관리자 guard를 라우트에 직접 적용. 현재 현황과 한국시간 기간별 게시글 건수만 반환, HTTP `no-store` |
+| heritage | GET `/api/heritage/albums`, GET `/api/heritage/photos/:id`로 회원에게 앨범 목록과 사진을 제공한다 |
 | registry 관리자 | `/api/admin` 관리자 middleware, GET `/pending-registrations?status=pending\|approved\|rejected`, PATCH/DELETE `/pending-registrations/:id`, POST `/members/:id/cancel-approval`, GET `/roster-count` (모두 `/api/admin` 접두사) |
 | object storage | PUT `/api/uploads/:uploadToken`, POST `/api/uploads/request-url`, GET `/objects/:objectPath(*)` |
 
@@ -126,7 +107,7 @@ React/Vite + Express/Drizzle/PostgreSQL의 **단일 배포 modular monolith**를
 - search: `["/api/posts/search", searchTerm]`, `["/api/alumni", searchTerm]`
 - directory: `["/api/alumni"]`
 - events: 작성자 초안은 직렬 요청과 revision으로 관리; 게시 후 공통 `refreshPosts()`로 목록·상세·검색 무효화 및 입력 초기화. 일반 글 게시·관리도 같은 갱신 경로를 사용한다.
-- profile: `["/api/payments/user", userId]`, `["/api/membership/status"]`; 활동 지역 변경 성공 시 `["/api/alumni"]`로 시작하는 명부 목록·검색 캐시를 제거해 새 열람 범위로 조회한다.
+- profile: `["/api/payments/me"]`, `["/api/membership/status"]`. 활동 지역 변경 성공 시 `["/api/alumni"]`로 시작하는 명부 목록·검색 캐시를 제거해 새 열람 범위로 조회한다.
 - admin: 가입 대기·거부는 `["/api/admin/pending-registrations", "review", status]`, 인증 완료는 `["/api/admin/pending-registrations", "member-details", "approved"]`를 사용해 이전 후보 응답 캐시와 회원 상세 응답을 구분한다. 상태 결정·재대조·새로고침에서 다시 읽는다. `["/api/admin/statistics", from, to]` 통계는 탭 진입·기간 변경·수동 새로고침에 조회하고 조회 시각을 표시한다. 승인/거절과 공통 게시글 갱신 후 통계 캐시도 무효화한다. 동문 데이터 탭은 `/api/admin/roster-count`에서 현재 명부 인원을 읽는다.
 - 로그아웃: 서버 세션 종료 성공 뒤 회원 상태·조회 캐시를 비운다. 실패 시 오류를 표시하고 재시도할 수 있게 한다.
 - 인가 흐름은 `/api/auth/kakao/start` → `/kakao-callback` → `/api/auth/kakao/authorize`다. 활동지역 저장은 `activityRegion`만 사용한다. 실제 소비자가 없는 callback 별칭·입력 별칭은 유지하지 않는다.
@@ -140,14 +121,14 @@ Vite 산출물은 `dist/public`, 서버 번들은 `dist/index.js`; `server/vite.
 동일 신원/전화번호 잠금, 명부 claim, OAuth generation 검증과 로그인 세션 회전을 유지한다.
 OAuth state 만료 기간은 `KAKAO_OAUTH_STATE_TTL_MS` 한 곳에 정의하고 실제 SQL과 검사 대역이 공유한다. 실제 발급 시각은 기존 DB 시각을 사용한다.
 회원 탈퇴는 외부 Kakao unlink 확인 후 로컬 정리하며 관련 세션·참조·종료 marker를 같은 트랜잭션에서 처리한다. 가입 거부는 신청을 보존하고 재심사는 대기로 되돌린다. 거부된 신청 삭제는 unlink 성공 뒤 신청만 삭제하며 기존 회원 자료를 보존한다. 승인 취소는 기존 회원·명부 연결을 보존하면서 승인을 해제하고 세션·진행 중 OAuth를 무효화한다. 승인 취소끼리는 공통 advisory lock과 현재 관리자 확인으로 교차 취소 경쟁을 막는다. `registration-decision-storage.ts`는 상태 전환, `registration-approval.ts`는 신규·기존 회원의 명부 재대조와 승인 트랜잭션을 담당한다. 앱 진입점은 `/api`·`/objects`의 회원 세션을 DB 승인 상태와 다시 대조하고 OAuth 로그인 완료도 같은 승인 상태를 확인한다. 명부 대조와 경조사 별칭 해석은 UUID가 같은 users 행을 기준으로 한다. 테스트는 실제 Google Sheets 적용이나 Kakao unlink를 하지 않는다.
-Object Storage의 세션 검증, MIME·크기 제한, non-image octet-stream/nosniff를 유지한다.
+Object Storage는 세션과 참조 자료의 열람 권한을 확인한다. 일반 첨부는 `application/octet-stream`과 `nosniff`로 다운로드한다. 이관 영상은 회원 전용 재생 경로를 사용한다.
 첨부 오류는 처리 단계·오류 종류·확인 가능한 HTTP 상태와 파일 형식 검사의 고정 원인 코드·허용 형식·크기/구조 판정 수치만 공통 로그 함수에 남긴다. 업로드 요청 로그에서는 서명 토큰 경로를 가린다. 원시 SDK 오류/응답·파일 경로·인증정보는 기록하지 않으며 로그 실패가 원래 오류 처리를 덮지 않게 한다.
 
 ## 본문·공통 표시
 
 본문 JSON 계약은 `shared/contracts/post-document.ts`, 공식 스키마·변환은 `shared/editor/post-document.ts`, 편집 UI·표시는 `client/src/components/post-body-editor.tsx`·`post-body.tsx`가 담당한다. 저장·권한·첨부는 feature와 서버 모듈에 둔다. 경조사 사실 JSON과 본문 JSON을 합치지 않는다. 사이트 이름·canonical은 `shared/site.ts`, 공개 페이지 SEO·사이트맵 목록은 `shared/public-pages.ts`, 메뉴는 `client/src/app/layout/nav-items.ts`의 공통 정의를 사용한다.
 
-회원 탐색은 `AppHeader`·`BottomNavigation`, 공개 서랍은 `PublicLayout`이 담당한다. 열기 경로 없는 회원 사이드 메뉴와 전용 상태·항목은 유지하지 않는다. 관리자 진입은 회원 홈에서 제공한다. 공개 문서의 `tp-prose`와 게시글의 `post-body`는 자체 CSS이며, 사용하는 클래스가 없는 루트 Typography 플러그인은 제거한다. sandbox의 별도 구성은 이 정리에 포함하지 않는다.
+회원 탐색은 `AppHeader`·`BottomNavigation`, 공개 메뉴 서랍은 `PublicLayout`이 담당한다. 관리자는 회원 홈이나 내 정보에서 관리자 패널로 이동한다. 공개 문서는 `tp-prose`, 게시글은 `post-body` CSS를 사용한다.
 
 공통 헤더·메뉴의 색상은 `client/src/index.css`의 역할별 CSS 변수로 관리한다. 공개 화면은 주황색 기본값을 사용하고, `AppShell`의 기존 회원 화면 판정에만 `theme-member`를 적용해 노란색으로 바꾼다. 회원 테마에서 공개 `/about` 화면으로 이동하면 이 범위가 해제되므로 공개 헤더·푸터와 모바일 메뉴도 공개 색을 사용한다. 공통 로고·이름·레이아웃을 복제하거나 로그인 상태만으로 공개 페이지의 색을 바꾸지 않는다.
 
@@ -163,8 +144,6 @@ Object Storage의 세션 검증, MIME·크기 제한, non-image octet-stream/nos
 
 ## 책임별 모듈 구성
 
-아래는 통합된 코드의 소유 위치와 보존 계약이다. 앞선 작업 기록이 참조하는 기존 절 앵커는 유지한다.
-
 | 위치 | 책임과 보존 계약 |
 |---|---|
 | `server/modules/identity/` | `routes.ts` 등록, `kakao-authorization.ts` OAuth 상태·진행, `kakao-profile.ts` provider 응답, `kakao-login.ts` 회원 매칭·가입 대기, `kakao-login-session.ts` 회원 동기화·세션 확정, `profile-routes.ts` 본인 정보·탈퇴, `session.ts` 세션 지원. state 소비·세션 저장·unlink 순서를 유지한다 |
@@ -176,7 +155,7 @@ Object Storage의 세션 검증, MIME·크기 제한, non-image octet-stream/nos
 | `server/modules/events/` | `notice-extraction-contract.ts`는 AI 추출 지침·요청 JSON Schema·응답 형태, `notice-extraction.ts`는 요청·응답 해석과 정적 추출을 소유한다. `routes.ts`의 초안·생성·게시와 `notice-edit.ts`의 서명 미리보기·수정 순서, URL 우선순위·회원 판정·제한시간을 유지한다 |
 | `integrations/public-sources/` | 저장 규칙 → HTML·스크립트 → 익명 API 재호출 → 브라우저 순서. 요청별 예산·관찰·진단 상태를 공유하고 URL 검사·격리·개인정보 경계를 유지한다 |
 | `features/legal/` | 약관·개인정보 원문과 각 페이지 SEO를 소유한다. `legal-page.tsx`는 제목·개정일·본문을 받아 기존 PublicLayout·Card·뒤로가기 동작과 스타일을 공유한다 |
-| `scripts/lib/browser-cdp.mjs` | 오래된 탭 복구 검사의 CDP 연결·명령·평가·대기. 모바일 비교 도구 폐기에 따라 복구 도구가 사용하는 인수만 유지한다 |
+| `scripts/lib/browser-cdp.mjs` | 오래된 브라우저 탭의 복구 검사에서 쓰는 CDP 연결·명령·평가·대기 |
 
 댓글 계약은 `shared/contracts/comments.ts`, 라우트·저장·첨부 확인은 `server/modules/content/comment-*`에 분리한다. `CommentStorage`도 기존 facade에 연결하며 부모 게시글 잠금 뒤 댓글 잠금·revision 검사를 적용한다. 화면은 `comment-composer`·`comment-item`·`comment-text`·`comment-attachment`로 구성하며 본문 Tiptap과 분리된 일반 텍스트를 유지한다. 공식 Drag Handle은 `components/post-editor/editor-drag-handle.tsx`에서 기존 편집기에 연결한다.
 
@@ -191,9 +170,9 @@ Object Storage의 세션 검증, MIME·크기 제한, non-image octet-stream/nos
 | 인증·가입 | `resolveSessionSecret()`은 호출 시 환경을 읽고 세션·신원 해시가 공유한다. 신원 종류 구분·이메일 정규화·HMAC을 유지한다. 기존/신규 회원의 세션 확정과 충돌의 가입 심사, 승인·거부 보존·재심사, unlink 후 신청만 삭제하는 경로와 회원 탈퇴를 구분한다 |
 | 경조사 | 회원 판정·필수 사실·필드별 출처·정적 문안·서명 미리보기는 각 책임 모듈에 둔다. `readGipoomNotice`는 공개 자료 검증과 작성기 선택을 담당한다. 공통 사실 JSON과 개별 파서의 내부 반환형을 혼동하지 않는다 |
 | 스타일 | 공통 UI와 `client/src/index.css`, 편집·표시의 `post-content.css`를 재사용한다. 공개 테마 클래스는 `tp-bg-brand`·`tp-text-body`·`tp-text-accent`처럼 역할로 이름을 정하고 CSS 선언과 소비자를 함께 관리한다. Tailwind 기본 유틸리티를 중복 CSS로 만들지 않는다. 화면 고유 콘텐츠·공개 규정 원문·provider 규격·공식 UI를 값이 같다는 이유만으로 합치지 않는다 |
-| 정적 보호 검사 | 브라우저의 서버/DB 참조·개인정보 로그와 DB 운영/보존 설정만 확인한다. UI 문구·CSS·함수 이름/나열 순서·소스 선언 모양을 고정하는 검사는 제거한다. 실행형 검사가 보호하는 동작을 정규식으로 중복 확인하지 않는다 |
+| 정적 보호 검사 | 브라우저의 서버/DB 참조·개인정보 로그와 DB 운영·보존 설정을 확인한다. UI 문구나 소스 선언 순서를 고정하지 않으며 실행형 검사와 목적이 겹치지 않도록 한다 |
 
-세부 입력·게시 정책은 [제품 기준](../product/planning-proposal.md), 본문 확장·변환은 [편집기 기준](../reference/post-editor.md), 업로드·수집 실행 경계는 [위협 모델](threat-model.md)을 따른다. 개별 미사용 필드·분기를 제거한 이유와 당시 확인 범위는 [정리 이력](../history/README.md#코드공통화와-미사용-정리)에 보존한다.
+세부 입력·게시 정책은 [제품 기준](../product/planning-proposal.md), 본문 확장·변환은 [편집기 기준](../reference/post-editor.md), 업로드·수집 실행 경계는 [위협 모델](threat-model.md)을 따른다.
 
 ## 파일명·테스트 규칙과 명령
 
@@ -201,7 +180,7 @@ Object Storage의 세션 검증, MIME·크기 제한, non-image octet-stream/nos
 - 로그인 복귀 경로의 저장 키와 소비는 `features/auth/lib/return-path.ts`에서 공유한다. 기존 상대 경로 판정·기본 홈·저장 항목 제거 순서와 저장소 오류 시 흐름을 유지한다.
 - 큰 OAuth 라우트 검사는 `identity/testing/`의 공통 대역과 주제별 등록 함수로 나누고 기존 `.test.ts` 진입점에서 원래 순서대로 등록한다. 인증·세션·권한·개인정보 계약과 실행 격리 단위를 유지한다. 검사 수나 중복 assertion 자체를 고정하지 않는다.
 - 신규 파일은 `kebab-case.ts(x)`. 기존 생성 UI와 `queryClient.ts` 같은 공용 호환 파일은 일괄 이름 변경하지 않는다.
-- 순수 로직/서버 테스트는 구현 옆 `*.test.ts`, 클라이언트 동작은 기능의 `__tests__`, 전역 보안·저장소 facade 계약은 `server/tests`에 둔다. UI source-contract 파일은 제거했다. `security-source-contract.test.ts`는 Drizzle session 제외와 결제 익명 보존 설정만 읽고 앱/DB를 실행하지 않는다.
+- 순수 로직/서버 테스트는 구현 옆 `*.test.ts`, 클라이언트 동작은 기능의 `__tests__`, 전역 보안·저장소 facade 계약은 `server/tests`에 둔다. `security-source-contract.test.ts`는 Drizzle session 제외와 결제 익명 보존 설정만 읽고 앱/DB를 실행하지 않는다.
 - `scripts/run-tests.mjs`는 client/src, server, shared를 재귀 탐색한다.
   `artifacts/mockup-sandbox`는 별도 package/lock/toolchain을 유지하며 루트 앱 테스트·타입·빌드에 섞지 않는다.
 - 검사별 명령·목적·실행 조건·환경·부수 효과와 결과 재사용은 [검사 카탈로그](../runbooks/feature-checks.md)를 따른다. 공통 필수 검사에 영향받는 선택 검사를 더하며 파일 탐색 목록을 전체 실행 지시로 사용하지 않는다.
@@ -210,7 +189,7 @@ Object Storage의 세션 검증, MIME·크기 제한, non-image octet-stream/nos
 동적으로 계산한 import 문자열, DI의 의미적 의존성, HTTP 권한을 증명하지 않는다.
 개발 직후에는 필요한 정적 검사만 수행한다. 릴리스 후보에는 코드·문서와 [불필요·중복·과잉 검사](../../replit.md#불필요중복과잉-검사-정리)를 정리한 뒤 카탈로그의 적용 조건으로 검사를 선택한다. 결과는 최종 소스·검사 기준과 연결하고 실행 권한은 [릴리스 규칙](../../replit.md#릴리스-전-정리와-검증)을 따른다. 스키마·실데이터 변경은 정적 검사에 포함하지 않는다.
 
-## 보존 파일과 제거된 경로
+## 보존 파일과 호환 경로
 
 | 대상 | 현재 유지 근거 |
 |---|---|
@@ -220,7 +199,3 @@ Object Storage의 세션 검증, MIME·크기 제한, non-image octet-stream/nos
 | `attached_assets/`·`client/public/` | 공통 로고·공개 홈 등 실제 사용 자산. 별도 요청 없이 정리하지 않음 |
 | `artifacts/mockup-sandbox` | 목업 0개여도 사용 중인 Replit 설계 미리보기 서비스. 별도 package/lock/toolchain·실행 구성 유지 |
 | 작성기 원본·DB SQL/migration·ADR·릴리스 기록 | 출처·변환·결정·운영 결과의 근거. 새 실행 지시와 구분 |
-
-레거시 부고·경조사 전용 화면과 `/o`·`/events`, 회원 전용 heritage 목업은 통합 정책에 따라 제거됐다. 옛 경로 호환을 다시 추가하지 않는다. 사용하지 않는 UI·의존성·내부 필드의 개별 삭제 목록은 [정리 이력](../history/README.md#코드공통화와-미사용-정리)에서 확인한다.
-
-구조 개편 당시 이동과 검사 결과는 [2026-10-20 기록](../history/structure-validation-2026-10-20.md), 이후 실제 배포 범위는 [릴리스 기록](../history/replit-2026-11-09.md)을 따른다.

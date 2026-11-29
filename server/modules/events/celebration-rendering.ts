@@ -1,6 +1,6 @@
 import type { NoticeData, NoticeFacts } from "@shared/contracts/notices";
 import type { IStorage } from "../../lib/storage-contract";
-import { admissionYearLabel, graduationClassLabel } from "./member-labels";
+import { admissionYearLabel, graduationClassLabel } from "../../lib/member-labels";
 import { normalizeMemberName } from "./event-member-policy";
 
 type Person = {
@@ -85,12 +85,12 @@ async function childPerson(
   const alumni = matches[0];
   const account = alumni.hasAccount ? await storage.getUser(alumni.id) : undefined;
   const user = account?.isVerified ? account : undefined;
-  const membership = user ? await storage.getMembershipStatus(user.id) : undefined;
+  const membership = await storage.getMembershipStatus(alumni.id);
   return {
     name: alumni.name,
     admission: admissionYearLabel(alumni.admissionDate)?.replace(/학번$/, "") || null,
     graduation: graduationClassLabel(alumni.generation)?.replace(/기$/, "") || null,
-    memberType: user ? (membership?.tier === "권리회원" ? "권리회원" : "회원") : "동문",
+    memberType: membership.eligible ? "권리회원" : user ? "회원" : "동문",
     title: providedTitle(f.childTitle, input),
   };
 }

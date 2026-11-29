@@ -40,6 +40,7 @@ export type ClientUser = {
   email: string;
   name: string;
   graduationYear: number | null;
+  academicLabel: string | null;
   isVerified: boolean | null;
   isAdmin: boolean | null;
   profileImage: string | null;
@@ -91,6 +92,7 @@ export type PaymentSummary = {
   type: string;
   amount: number;
   status: string | null;
+  receivedOn: string | null;
   createdAt: string | null;
 };
 
@@ -204,13 +206,19 @@ export const activityRegionSchema = z.enum(REGION_OPTIONS);
 
 // 연회비 기준액(원). 권리회원 판정 안내 및 미납 표시에 사용.
 export const ANNUAL_DUES = 50000;
-export type MembershipTier = "권리회원" | "일반회원";
+export type MembershipTier = "권리회원" | "일반회원" | "등급 확인 필요";
 export type MembershipStatus = {
   year: number;
+  on: string;
   tier: MembershipTier;
+  eligible: boolean | null;
+  reason: string;
+  // Annual payment in full. Access is determined by eligible, including monthly dues and grace.
   isPaid: boolean;
-  paidAmount: number;
-  annualDues: number;
+  paidAmount: number | null;
+  annualDues: number | null;
+  lastPaidOn: string | null;
+  dataThrough: string | null;
   currentYearPayment: { createdAt: string | null } | null;
 };
 

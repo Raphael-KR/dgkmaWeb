@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { useForm } from "react-hook-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -6,6 +6,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
@@ -37,24 +38,23 @@ function toFormValues(user: ClientUser): FormValues {
 }
 
 export function ProfileEditDialog({
-  open,
-  onOpenChange,
+  children,
   user,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  children: ReactElement;
   user: ClientUser;
 }) {
+  const [open, setOpen] = useState(false);
   const { setUser } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
   const form = useForm<FormValues>({ defaultValues: toFormValues(user) });
+  const { reset } = form;
 
   useEffect(() => {
-    if (open) form.reset(toFormValues(user));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, user]);
+    if (open) reset(toFormValues(user));
+  }, [open, user, reset]);
 
   const mutation = useMutation({
     mutationFn: async (values: FormValues) => {
@@ -74,7 +74,7 @@ export function ProfileEditDialog({
       setUser(updated);
       queryClient.invalidateQueries({ queryKey: ["/api/membership/status"] });
       toast({ title: "프로필이 저장되었습니다" });
-      onOpenChange(false);
+      setOpen(false);
     },
     onError: (e) => {
       toast({
@@ -86,13 +86,12 @@ export function ProfileEditDialog({
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>프로필 수정</DialogTitle>
-          <DialogDescription>
-            이름·졸업년도·연락처 등 인증 정보는 변경할 수 없습니다.
-          </DialogDescription>
+          <DialogDescription>활동지역과 소속·직함을 수정할 수 있습니다.</DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit((v) => mutation.mutate(v))} className="space-y-4">
@@ -101,7 +100,7 @@ export function ProfileEditDialog({
               name="activityRegion"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>활동 지역</FormLabel>
+                  <FormLabel>활동지역</FormLabel>
                   <Select value={field.value} onValueChange={field.onChange}>
                     <FormControl>
                       <SelectTrigger data-testid="select-activity-region">
@@ -138,7 +137,7 @@ export function ProfileEditDialog({
             />
 
             <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
                 취소
               </Button>
               <Button type="submit" disabled={mutation.isPending} data-testid="button-save-profile">

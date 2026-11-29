@@ -14,7 +14,7 @@ import { QueryError } from "@/components/query-error";
 import { HeartHandshake, Users, Calendar } from "lucide-react";
 import { MembershipBadge } from "@/components/membership-badge";
 import { KAKAO_CHANNEL_URL } from "@/lib/config";
-import { ANNUAL_DUES, type MembershipStatus, type PostWithCategory } from "@shared/contracts";
+import { type MembershipStatus, type PostWithCategory } from "@shared/contracts";
 import { isBirthdayToday } from "@shared/birthday";
 import { PostExcerpt } from "@/components/post-body";
 import { PostDate } from "@/components/post-metadata";
@@ -52,6 +52,8 @@ export default function Home() {
   } = useQuery<MembershipStatus>({
     queryKey: ["/api/membership/status"],
     enabled: !!user,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
 
   if (isLoading) {
@@ -75,9 +77,6 @@ export default function Home() {
       </div>
     );
   }
-
-  const currentYear = membership?.year ?? new Date().getFullYear();
-  const currentYearPayment = membership?.isPaid ? membership.currentYearPayment : null;
 
   return (
     <div className="member-screen">
@@ -161,38 +160,24 @@ export default function Home() {
                 <div className="flex justify-center py-6">
                   <LoadingSpinner />
                 </div>
-              ) : currentYearPayment ? (
-                <div className="space-y-3">
-                  <div className="dues-payment-row">
-                    <div>
-                      <p className="font-medium text-gray-800">{currentYear}년 연회비</p>
-                      <p className="text-sm text-gray-600">납부완료</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-bold text-green-600">
-                        {membership.paidAmount.toLocaleString()}원
-                      </p>
-                      {currentYearPayment.createdAt && (
-                        <p className="text-xs text-gray-500">
-                          {new Date(currentYearPayment.createdAt).toLocaleDateString()}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="dues-unpaid-panel flex items-center justify-between">
+                  <div className="dues-payment-row flex-wrap gap-2">
                     <div>
-                      <p className="font-medium text-gray-800">{currentYear}년 연회비 미납</p>
-                      <p className="text-sm text-gray-600">회비를 납부하시면 권리회원이 됩니다.</p>
+                      <p className="font-medium">{membership.year}년 귀속 연회비 납부액</p>
+                      {membership.lastPaidOn && (
+                        <p className="text-sm text-gray-600">최근 입금일 {membership.lastPaidOn}</p>
+                      )}
                     </div>
-                    <div className="text-right">
-                      <p className="font-bold text-yellow-600">
-                        {(membership?.annualDues ?? ANNUAL_DUES).toLocaleString()}원
-                      </p>
-                    </div>
+                    <p className="font-bold tabular-nums">
+                      {membership.paidAmount === null
+                        ? "확인 필요"
+                        : membership.paidAmount.toLocaleString("ko-KR") + "원"}
+                    </p>
                   </div>
+                  {membership.reason === "grace-period" && (
+                    <p className="text-sm">전월 말 자격으로 이달 10일까지 권리가 유지됩니다.</p>
+                  )}
                   <Button
                     variant="community"
                     className="w-full font-bold"

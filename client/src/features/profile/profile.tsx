@@ -1,6 +1,5 @@
-import { formatJoinedDate } from "@/lib/utils";
+import { formatKoreanDate } from "@/lib/utils";
 import { APP_VERSION } from "@/lib/config";
-import { apiRequest } from "@/lib/queryClient";
 import { SITE_SHORT_NAME } from "@shared/site";
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -9,23 +8,21 @@ import { useAuth } from "@/features/auth";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { QueryError } from "@/components/query-error";
-import { LogOut, Edit, Settings, Shield, Receipt } from "lucide-react";
+import { LogOut, Edit, Settings, Shield } from "lucide-react";
 import { MembershipBadge } from "@/components/membership-badge";
 import { ProfileEditDialog } from "./components/profile-edit-dialog";
 import { SettingsDialog } from "./components/settings-dialog";
 import { DeleteAccountDialog } from "./components/delete-account-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import type { MembershipStatus, PaymentSummary } from "@shared/contracts";
+import type { MembershipStatus } from "@shared/contracts";
+import { PaymentSection } from "./components/payment-section";
 
 export default function Profile() {
   const { user, logout } = useAuth();
 
   const [location, setLocation] = useLocation();
-  const [editOpen, setEditOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
 
@@ -35,21 +32,6 @@ export default function Profile() {
   };
 
   const {
-    data: payments = [],
-    isLoading: paymentsLoading,
-    isError: paymentsError,
-  } = useQuery<PaymentSummary[]>({
-    queryKey: ["/api/payments/me"],
-    queryFn: async ({ signal }) => {
-      const response = await apiRequest("GET", "/api/payments/me", undefined, {
-        signal,
-      });
-      return response.json();
-    },
-    enabled: !!user,
-  });
-
-  const {
     data: membership,
     isError: membershipError,
     isFetching: membershipFetching,
@@ -57,6 +39,8 @@ export default function Profile() {
   } = useQuery<MembershipStatus>({
     queryKey: ["/api/membership/status"],
     enabled: !!user,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
 
   // 페이지 로드 시 스크롤 처리
@@ -80,9 +64,6 @@ export default function Profile() {
     return null;
   }
 
-  const currentYear = membership?.year ?? new Date().getFullYear();
-  // 당해년도 연회비 완납 여부는 membership API 결과만 사용(완료된 연회비 합계 기준).
-  const currentYearPayment = membership?.isPaid ? membership.currentYearPayment : null;
   const birthdayLabel =
     user.birthday && user.birthdayType
       ? `${user.birthday.slice(0, 2)}월 ${user.birthday.slice(2, 4)}일 (${
@@ -100,23 +81,51 @@ export default function Profile() {
             {/* Profile Card */}
             <Card className="min-w-0 shadow-sm md:col-start-1 md:row-start-1">
               <CardHeader className="text-center">
-                <Avatar className="w-20 h-20 mx-auto mb-4">
-                  {user.profileImage && (
-                    <AvatarImage src={user.profileImage} alt={`${user.name} 프로필 사진`} />
-                  )}
-                  <AvatarFallback className="kakao font-bold text-2xl">
-                    {user.name?.charAt(0) || "?"}
-                  </AvatarFallback>
-                </Avatar>
+                <ProfileEditDialog user={user}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="relative mx-auto mb-4 h-20 w-20 rounded-full"
+                    aria-label="프로필 수정"
+                    title="프로필 수정"
+                    data-testid="button-edit-profile"
+                  >
+                    <Avatar className="h-full w-full">
+                      {user.profileImage && <AvatarImage src={user.profileImage} alt="" />}
+                      <AvatarFallback className="kakao text-2xl font-bold">
+                        {user.name?.charAt(0) || "?"}
+                      </AvatarFallback>
+                    </Avatar>
+                    <span className="absolute bottom-0 right-0 rounded-full border bg-background p-1 text-foreground shadow-sm">
+                      <Edit aria-hidden="true" />
+                    </span>
+                  </Button>
+                </ProfileEditDialog>
                 <CardTitle className="break-words text-xl">{user.name}</CardTitle>
-                {user.affiliation && (
-                  <p className="text-gray-600 [overflow-wrap:anywhere]">{user.affiliation}</p>
-                )}
-                <p className="text-gray-600">
-                  {user.graduationYear ? `${user.graduationYear}년 졸업` : "졸업년도 미확인"}
-                </p>
+                <p className="text-muted-foreground">{user.academicLabel || "학적 정보 미등록"}</p>
+                <dl className="space-y-1 text-sm">
+                  <div className="flex flex-wrap justify-center gap-x-2">
+                    <dt className="text-muted-foreground">활동지역</dt>
+                    <dd>{user.activityRegion || "미등록"}</dd>
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-x-2">
+                    <dt className="text-muted-foreground">소속·직함</dt>
+                    <dd className="min-w-0 [overflow-wrap:anywhere]">
+                      {user.affiliation || "미등록"}
+                    </dd>
+                  </div>
+                </dl>
                 <div className="flex items-center justify-center gap-2 flex-wrap">
-                  {!membershipError && membership && <MembershipBadge tier={membership.tier} />}
+                  {membershipError ? (
+                    <QueryError
+                      message="회원 등급을 불러오지 못했습니다."
+                      onRetry={() => void refetchMembership()}
+                      retrying={membershipFetching}
+                    />
+                  ) : (
+                    membership && <MembershipBadge tier={membership.tier} />
+                  )}
                 </div>
               </CardHeader>
             </Card>
@@ -145,134 +154,16 @@ export default function Profile() {
                 )}
                 <div>
                   <p className="text-sm text-gray-600 mb-1">가입일</p>
-                  <p className="font-medium">{formatJoinedDate(user.joinedAt)}</p>
+                  <p className="font-medium">{formatKoreanDate(user.joinedAt)}</p>
                 </div>
               </CardContent>
             </Card>
 
-            {/* Payment Status */}
-            <Card
-              className="min-w-0 site-scroll-target shadow-sm md:col-start-2 md:row-span-2 md:row-start-2"
-              id="payment-section"
-            >
-              <CardHeader>
-                <CardTitle className="text-lg">회비 관리</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {/* Current Year Payment Status */}
-                <div className="mb-4">
-                  <p className="text-sm text-gray-600 mb-3">{currentYear}년 연회비</p>
-                  {membershipError ? (
-                    <QueryError
-                      message="회비 납부 상태를 불러오지 못했습니다."
-                      onRetry={() => void refetchMembership()}
-                      retrying={membershipFetching}
-                    />
-                  ) : !membership ? (
-                    <div className="flex justify-center py-4">
-                      <LoadingSpinner />
-                    </div>
-                  ) : currentYearPayment ? (
-                    <div className="dues-payment-row">
-                      <div>
-                        <p className="font-bold text-green-800">납부완료</p>
-                        {currentYearPayment.createdAt && (
-                          <p className="text-xs text-green-600">
-                            {new Date(currentYearPayment.createdAt).toLocaleDateString()} 납부
-                          </p>
-                        )}
-                      </div>
-                      <div className="text-right">
-                        <p className="font-bold text-green-600">
-                          {membership.paidAmount.toLocaleString()}원
-                        </p>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      <div className="dues-unpaid-panel">
-                        <p className="font-bold text-yellow-800 text-sm">미납</p>
-                        <p className="text-xs text-yellow-600">
-                          {currentYear}년 연회비를 납부해 주세요.
-                        </p>
-                      </div>
-                      <Button
-                        className="w-full kakao "
-                        size="sm"
-                        onClick={() => setLocation("/about/dues")}
-                        data-testid="button-dues-guide"
-                      >
-                        <Receipt className="mr-2" size={14} />
-                        회비 납부 안내 보기
-                      </Button>
-                    </div>
-                  )}
-                </div>
-
-                <Separator className="my-4" />
-
-                {/* Payment History Summary */}
-                <div>
-                  <p className="text-sm text-gray-600 mb-3">납부 내역</p>
-                  {paymentsLoading ? (
-                    <div className="flex justify-center py-3">
-                      <LoadingSpinner />
-                    </div>
-                  ) : paymentsError ? (
-                    <p role="alert" className="py-3 text-sm text-destructive">
-                      납부 내역을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.
-                    </p>
-                  ) : payments?.length === 0 ? (
-                    <p className="text-center text-gray-500 py-3 text-sm">납부 내역이 없습니다.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {payments?.slice(0, 3).map((payment) => (
-                        <div
-                          key={payment.id}
-                          className="flex items-center justify-between p-2 border rounded text-sm"
-                        >
-                          <div>
-                            <p className="font-medium">
-                              {payment.year}년 {payment.type}
-                            </p>
-                            <p className="text-xs text-gray-600">
-                              {new Date(payment.createdAt || "").toLocaleDateString()}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="font-bold">{payment.amount.toLocaleString()}원</p>
-                            <Badge
-                              variant={payment.status === "completed" ? "default" : "secondary"}
-                              className="text-xs"
-                            >
-                              {payment.status === "completed" ? "완료" : "대기"}
-                            </Badge>
-                          </div>
-                        </div>
-                      ))}
-                      {payments?.length > 3 && (
-                        <p className="text-center text-xs text-gray-500 pt-2">
-                          총 {payments.length}건의 납부 내역
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+            <PaymentSection />
 
             {/* Actions */}
             <Card className="min-w-0 shadow-sm md:col-start-1 md:row-start-2">
               <CardContent className="p-4 space-y-2">
-                <Button
-                  variant="ghost"
-                  className="w-full justify-start"
-                  onClick={() => setEditOpen(true)}
-                  data-testid="button-edit-profile"
-                >
-                  <Edit className="mr-3" size={20} />
-                  프로필 수정
-                </Button>
                 <Button
                   variant="ghost"
                   className="w-full justify-start"
@@ -321,7 +212,6 @@ export default function Profile() {
         </div>
       </div>
 
-      <ProfileEditDialog open={editOpen} onOpenChange={setEditOpen} user={user} />
       <SettingsDialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}

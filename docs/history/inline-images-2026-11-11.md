@@ -8,7 +8,7 @@
 
 ## 결정과 보존
 
-[제품 기준](../product/planning-proposal.md#게시글-본문-서식-2026-11-09), [편집기 계약](../reference/post-editor.md), [DB JSON 계약](../reference/database-schema.md#본문-tiptap-jsonb-계약)과 운영 문서에 범위를 먼저 반영한 뒤 구현했다. 공식 확장은 포크하거나 수정하지 않고 공개 API로 연결했다. 저장·회원 판정·업로드는 서비스 계층에서 처리한다.
+[제품 기준](../product/planning-proposal.md#게시글-본문-서식), [편집기 계약](../reference/post-editor.md), [DB JSON 계약](../reference/database-schema.md#본문-tiptap-jsonb-계약)과 운영 문서에 범위를 먼저 반영한 뒤 구현했다. 공식 확장은 포크하거나 수정하지 않고 공개 API로 연결했다. 저장·회원 판정·업로드는 서비스 계층에서 처리한다.
 
 본문 이미지는 content JSONB 안에만 위치와 `/objects/` 경로를 저장한다. 별도 첨부 `image_urls`와 과거 본문은 유지한다. 11월 11일 구현 당시에는 본문과 첨부 합계 20개·기존 초과 첨부 유지/축소 예외, 파일 형식·10MB, 가린 글 권한을 함께 적용했다. 제한의 후속 변경은 아래 11월 12일 기록을 따른다. 이미지 파일을 클립보드로 제공하지 않는 외부 HTML 주소를 대신 수집하지 않는다.
 

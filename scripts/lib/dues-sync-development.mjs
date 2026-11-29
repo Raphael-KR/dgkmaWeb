@@ -1,0 +1,306 @@
+import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { developmentClient, sameReceipt } from "./dues-db-preview.mjs";
+import { bankKey, memberIdentity, uniqueRosterId } from "./dues-sync-plan.mjs";
+import { readDuesSheets } from "./dues-sheets.mjs";
+
+const hash = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
+
+async function readRoster(client, names) {
+  const { rows } = await client.query(
+    "SELECT id,alumni_name AS name,generation,department,alumni_status AS state " +
+      "FROM public.users WHERE alumni_name=ANY($1::text[])",
+    [names],
+  );
+  return rows;
+}
+
+async function readState(client) {
+  const { rows: receipts } = await client.query(
+    "SELECT id, to_char(received_on,'YYYY-MM-DD') AS \"receivedOn\", " +
+      'bank_amount AS "bankAmount", amount, unallocated_year AS "unallocatedYear", source_rows AS "sourceRows" ' +
+      "FROM public.dues_receipts ORDER BY id",
+  );
+  const { rows: payments } = await client.query(
+    'SELECT dues_receipt_id AS "receiptKey", dues_allocation_key AS "allocationKey", ' +
+      'user_id AS "userId", year, amount, type, status, receipt_url IS NOT NULL AS "attached" FROM public.payments ' +
+      "WHERE dues_receipt_id IS NOT NULL ORDER BY dues_receipt_id, dues_allocation_key",
+  );
+  const byId = new Map(receipts.map((r) => [r.id, { ...r, payments: new Map() }]));
+  for (const p of payments) byId.get(p.receiptKey).payments.set(p.allocationKey, p);
+  return {
+    byId,
+    version: hash([receipts, payments]),
+    detached: payments.filter((p) => !p.userId).map((p) => p.allocationKey),
+  };
+}
+
+function anchor(old) {
+  const clock = new Set(old.sourceRows.map(bankKey));
+  const balances = [...new Set(old.sourceRows.map((r) => r.balance).filter((v) => v !== null))];
+  return {
+    id: old.id,
+    key: clock.size === 1 ? clock.values().next().value : null,
+    gross: old.bankAmount,
+    balances,
+  };
+}
+
+function classify(state, receipts) {
+  const keys = new Set(receipts.map((r) => r.receiptKey));
+  if (!keys.size || keys.size !== receipts.length) throw new Error("빈 원장 또는 중복 원입금");
+  for (const old of state.byId.values()) {
+    if (!keys.has(old.id))
+      throw new Error(
+        "기존 원입금 누락. 거래일 " + old.receivedOn + ", 은행 금액 " + old.bankAmount + "원",
+      );
+  }
+  const added = [],
+    corrected = [];
+  for (const r of receipts) {
+    const old = state.byId.get(r.receiptKey);
+    if (!old) added.push(r);
+    else if (!sameReceipt(r, old, old.payments)) corrected.push(r);
+  }
+  return { added, corrected };
+}
+
+function confirmBank(changes, state, bank, proofs) {
+  const bankByKey = new Map(bank.map((e) => [e.key, e]));
+  const tuple = (v) => v.map((p) => JSON.stringify(p)).sort();
+  for (const r of [...changes.added, ...changes.corrected]) {
+    const key = bankKey(r.sourceRows[0]),
+      entry = bankByKey.get(key),
+      old = state.byId.get(r.receiptKey);
+    const location = " (" + r.receivedOn + ", " + r.bankAmount + "원)";
+    const parts = r.sourceRows.map((s) => [s.label, s.year, s.amount]);
+    if (
+      !proofs[r.receiptKey]?.length ||
+      !entry ||
+      entry.gross !== r.bankAmount ||
+      !r.sourceRows.every(
+        (s) => bankKey(s) === key && (s.balance === null || s.balance === entry.balance),
+      ) ||
+      !isDeepStrictEqual(tuple(entry.parts), tuple(parts))
+    )
+      throw new Error("연도 장부 원입금·분개 대조 필요" + location);
+    if (!old) continue;
+    const was = anchor(old);
+    if (
+      was.key !== key ||
+      was.gross !== entry.gross ||
+      was.balances.some((v) => v !== entry.balance)
+    )
+      throw new Error("기존 DB 원거래와 은행 근거가 다릅니다" + location);
+    const next = new Map(r.allocations.map((a) => [a.allocationKey, a]));
+    for (const p of old.payments.values()) {
+      const n = next.get(p.allocationKey);
+      if (
+        !p.userId ||
+        p.type !== "연회비" ||
+        p.status !== "ledger_staged" ||
+        (p.attached && (!n || n.userId !== p.userId || n.year !== p.year || n.amount !== p.amount))
+      )
+        throw new Error("연결 해제 또는 개별 증빙을 보존할 정정 검토 필요" + location);
+    }
+  }
+}
+
+async function eligible(client, changes, state) {
+  const allocations = [...changes.added, ...changes.corrected].flatMap((r) =>
+    r.allocations.filter((a) => {
+      const p = state.byId.get(r.receiptKey)?.payments.get(a.allocationKey);
+      return !p || p.userId !== a.userId || p.year !== a.year || p.amount !== a.amount;
+    }),
+  );
+  if (!allocations.length) return;
+  const ids = [...new Set(allocations.map((a) => a.userId))];
+  const { rows } = await client.query(
+    "SELECT id FROM public.users WHERE id=ANY($1::uuid[]) AND " +
+      "coalesce(alumni_status,'') NOT IN ('동문회 탈퇴자','사망')",
+    [ids],
+  );
+  if (rows.length !== ids.length) throw new Error("배분 대상의 동문 ID·상태를 재확인하세요.");
+  const { rows: legacy } = await client.query(
+    "SELECT user_id AS id, year FROM public.payments " +
+      "WHERE dues_receipt_id IS NULL AND user_id=ANY($1::uuid[]) AND status='completed' AND type='연회비'",
+    [ids],
+  );
+  const periods = new Set(allocations.map((a) => a.userId + "/" + a.year));
+  if (legacy.some((p) => periods.has(p.id + "/" + p.year)))
+    throw new Error("수동 납부와 중복될 회원·연도가 있습니다.");
+}
+
+async function applyChanges(client, changes) {
+  for (const r of changes.added) {
+    await client.query(
+      "INSERT INTO public.dues_receipts(id,received_on,bank_amount,amount,unallocated_year,source_rows) " +
+        "VALUES($1,$2,$3,$4,$5,$6::jsonb)",
+      [
+        r.receiptKey,
+        r.receivedOn,
+        r.bankAmount,
+        r.amount,
+        r.unallocatedYear,
+        JSON.stringify(r.sourceRows),
+      ],
+    );
+  }
+  for (const r of changes.corrected) {
+    await client.query(
+      "UPDATE public.dues_receipts SET amount=$2,unallocated_year=$3,source_rows=$4::jsonb WHERE id=$1",
+      [r.receiptKey, r.amount, r.unallocatedYear, JSON.stringify(r.sourceRows)],
+    );
+    await client.query(
+      "DELETE FROM public.payments WHERE dues_receipt_id=$1 AND NOT (dues_allocation_key=ANY($2::uuid[]))",
+      [r.receiptKey, r.allocations.map((a) => a.allocationKey)],
+    );
+  }
+  for (const r of [...changes.added, ...changes.corrected]) {
+    await client.query(
+      "INSERT INTO public.payments(dues_receipt_id,dues_allocation_key,user_id,year,amount,type,status) " +
+        "SELECT $1,a.\"allocationKey\",a.\"userId\",a.year,a.amount,'연회비','ledger_staged' FROM jsonb_to_recordset($2::jsonb) " +
+        'AS a("allocationKey" uuid,"userId" uuid,year integer,amount integer) ' +
+        "ON CONFLICT(dues_receipt_id,dues_allocation_key) DO UPDATE SET user_id=excluded.user_id,year=excluded.year,amount=excluded.amount " +
+        "WHERE (payments.user_id,payments.year,payments.amount) IS DISTINCT FROM (excluded.user_id,excluded.year,excluded.amount)",
+      [r.receiptKey, JSON.stringify(r.allocations)],
+    );
+  }
+}
+
+async function reconcileMembers(client, wanted) {
+  // Mirror member payment history, including separately entered completed annual dues.
+  const { rows } = await client.query(
+    "WITH entries(member,year,amount) AS (" +
+      "SELECT coalesce(user_id::text,'detached'),year,amount FROM public.payments WHERE type='연회비' " +
+      "AND (dues_receipt_id IS NOT NULL OR status='completed') UNION ALL " +
+      "SELECT 'unallocated',unallocated_year,amount FROM public.dues_receipts WHERE unallocated_year IS NOT NULL) " +
+      "SELECT member,year,count(*)::int AS count,sum(amount) AS amount FROM entries GROUP BY member,year",
+  );
+  const actual = new Map(
+    rows.map((r) => [r.member + "/" + r.year, { count: r.count, amount: Number(r.amount) }]),
+  );
+  const keys = new Set([...Object.keys(wanted), ...actual.keys()]);
+  let mismatches = 0;
+  const years = new Map();
+  for (const key of keys) {
+    const value = actual.get(key);
+    if (!isDeepStrictEqual(wanted[key], value)) mismatches++;
+    if (!value) continue;
+    const [member, y] = key.split("/");
+    const year = Number(y),
+      bucket = ["detached", "unallocated"].includes(member) ? member : "members";
+    if (!years.has(year))
+      years.set(year, {
+        year,
+        memberCount: 0,
+        members: { count: 0, amount: 0 },
+        unallocated: { count: 0, amount: 0 },
+        detached: { count: 0, amount: 0 },
+      });
+    const b = years.get(year);
+    if (bucket === "members") b.memberCount++;
+    b[bucket].count += value.count;
+    b[bucket].amount += value.amount;
+  }
+  return { mismatches, years: [...years.values()].sort((a, b) => a.year - b.year) };
+}
+
+export async function runWorker(mode, input) {
+  if (!["snapshot", "preview", "apply", "verify"].includes(mode))
+    throw new Error("개발 DB 실행 모드를 확인하세요.");
+  const { grid, bank, unidentified } = await readDuesSheets(true);
+  const sourceVersion = hash([grid.map((r) => [r.slice(0, 14), r.slice(16, 26)]), bank]);
+  if (mode !== "snapshot" && sourceVersion !== input.sourceVersion)
+    throw new Error("대조 도중 구글 장부가 바뀌었습니다. 현재 원장으로 다시 실행하세요.");
+  const write = mode === "apply";
+  const client = developmentClient({ write });
+  try {
+    await client.connect();
+    await client.query(write ? "BEGIN" : "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const target = (await client.query("SELECT current_database() AS db,current_user AS role"))
+      .rows[0];
+    if (target.db !== "heliumdb" || target.role !== process.env.PGUSER)
+      throw new Error("Replit 개발 DB 확인 실패");
+    if (write) {
+      // Same lock order as the original import and withdrawal paths.
+      if (Object.keys(input.inferred).length)
+        await client.query("LOCK TABLE public.users IN SHARE ROW EXCLUSIVE MODE");
+      const ids = [...new Set(input.receipts.flatMap((r) => r.allocations.map((a) => a.userId)))];
+      await client.query(
+        "SELECT id FROM public.users WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE",
+        [ids],
+      );
+      await client.query(
+        "LOCK TABLE public.dues_receipts,public.payments IN SHARE ROW EXCLUSIVE MODE",
+      );
+    }
+    const state = await readState(client);
+    if (mode === "snapshot") {
+      const names = [...new Set(grid.map((r) => memberIdentity(r[4])?.name).filter(Boolean))];
+      const roster = await readRoster(client, names);
+      await client.query("COMMIT");
+      return {
+        grid,
+        bank,
+        sourceVersion,
+        dbVersion: state.version,
+        anchors: [...state.byId.values()].map(anchor),
+        detached: state.detached,
+        roster,
+      };
+    }
+    if (mode !== "verify" && input.dbVersion !== state.version)
+      throw new Error("대조 후 개발 DB가 바뀌었습니다. 다시 실행하세요.");
+    const inferred = Object.entries(input.inferred);
+    if (inferred.length) {
+      const roster = await readRoster(
+        client,
+        inferred.map(([label]) => memberIdentity(label).name),
+      );
+      for (const [label, id] of inferred) {
+        const identity = memberIdentity(label);
+        if (
+          uniqueRosterId(
+            identity,
+            roster.filter((r) => r.name === identity.name),
+          ) !== id
+        )
+          throw new Error("새로 연결한 회원의 명부 기수·이름이 달라졌습니다. 다시 대조하세요.");
+      }
+    }
+    const changes = classify(state, input.receipts);
+    confirmBank(changes, state, bank, input.proofs);
+    await eligible(client, changes, state);
+    if (write) await applyChanges(client, changes);
+    const added = changes.added.length,
+      corrected = changes.corrected.length;
+    const members = await reconcileMembers(client, input.totals);
+    if (mode !== "preview") {
+      const pending =
+        write && (added || corrected) ? classify(await readState(client), input.receipts) : changes;
+      if (pending.added.length || pending.corrected.length || members.mismatches)
+        throw new Error(
+          "재검산 차이: 원입금 " +
+            (pending.added.length + pending.corrected.length) +
+            "건, 회원·연도 " +
+            members.mismatches +
+            "건",
+        );
+    }
+    await client.query("COMMIT");
+    return {
+      added,
+      corrected,
+      changedRows: [...changes.added, ...changes.corrected].map((r) => input.proofs[r.receiptKey]),
+      receipts: input.receipts.length,
+      unidentified,
+      ...members,
+    };
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    await client.end();
+  }
+}

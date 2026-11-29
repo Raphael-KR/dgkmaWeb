@@ -7,11 +7,13 @@ import {
   resolveKakaoOAuthConfig,
 } from "./kakao-oauth-config";
 
+const devDomain = "dc5e5541-525b-4ad6-b914-2d2db70cb4a9-00-9l7ud0m7ov7g.sisko.replit.dev";
+const devRedirectUri = `https://${devDomain}/kakao-callback`;
 const completeEnv = {
+  REPLIT_DEV_DOMAIN: devDomain,
   KAKAO_DEV_REST_API_KEY: "dev-rest",
   KAKAO_DEV_CLIENT_SECRET: "dev-secret",
-  KAKAO_DEV_REDIRECT_URI:
-    "https://dc5e5541-525b-4ad6-b914-2d2db70cb4a9-00-flpzugprplfl.spock.replit.dev/kakao-callback",
+  KAKAO_DEV_REDIRECT_URI: devRedirectUri,
   KAKAO_PROD_REST_API_KEY: "prod-rest",
   KAKAO_PROD_CLIENT_SECRET: "prod-secret",
   KAKAO_PROD_REDIRECT_URI: "https://dgkma.org/kakao-callback",
@@ -23,9 +25,35 @@ test("development configuration is the default", () => {
     environment: "development",
     restApiKey: "dev-rest",
     clientSecret: "dev-secret",
-    redirectUri:
-      "https://dc5e5541-525b-4ad6-b914-2d2db70cb4a9-00-flpzugprplfl.spock.replit.dev/kakao-callback",
+    redirectUri: devRedirectUri,
   });
+});
+
+test("a development callback on the previous workspace host is rejected", () => {
+  assert.throws(
+    () =>
+      resolveKakaoOAuthConfig({
+        ...completeEnv,
+        KAKAO_DEV_REDIRECT_URI:
+          "https://dc5e5541-525b-4ad6-b914-2d2db70cb4a9-00-flpzugprplfl.spock.replit.dev/kakao-callback",
+      }),
+    (error) =>
+      error instanceof KakaoOAuthConfigurationError &&
+      error.missingVariables.length === 1 &&
+      error.missingVariables[0] === "KAKAO_DEV_REDIRECT_URI",
+  );
+});
+
+test("a production host cannot serve as the development callback", () => {
+  assert.throws(
+    () =>
+      resolveKakaoOAuthConfig({
+        ...completeEnv,
+        REPLIT_DEV_DOMAIN: "dgkma.org",
+        KAKAO_DEV_REDIRECT_URI: completeEnv.KAKAO_PROD_REDIRECT_URI,
+      }),
+    KakaoOAuthConfigurationError,
+  );
 });
 
 test("production configuration requires REPLIT_DEPLOYMENT=1", () => {
@@ -66,10 +94,7 @@ test("development authorization excludes the production-only channel scope", () 
   assert.equal(authorizeUrl.origin, "https://kauth.kakao.com");
   assert.equal(authorizeUrl.pathname, "/oauth/authorize");
   assert.equal(authorizeUrl.searchParams.get("client_id"), "dev-rest");
-  assert.equal(
-    authorizeUrl.searchParams.get("redirect_uri"),
-    "https://dc5e5541-525b-4ad6-b914-2d2db70cb4a9-00-flpzugprplfl.spock.replit.dev/kakao-callback",
-  );
+  assert.equal(authorizeUrl.searchParams.get("redirect_uri"), devRedirectUri);
   assert.equal(authorizeUrl.searchParams.get("response_type"), "code");
   assert.equal(authorizeUrl.searchParams.get("state"), state);
   assert.equal(authorizeUrl.searchParams.has("client_secret"), false);
@@ -86,10 +111,7 @@ test("development authorization excludes the production-only channel scope", () 
   const tokenBody = buildKakaoTokenBody(config, "authorization-code");
   assert.equal(tokenBody.get("client_id"), "dev-rest");
   assert.equal(tokenBody.get("client_secret"), "dev-secret");
-  assert.equal(
-    tokenBody.get("redirect_uri"),
-    "https://dc5e5541-525b-4ad6-b914-2d2db70cb4a9-00-flpzugprplfl.spock.replit.dev/kakao-callback",
-  );
+  assert.equal(tokenBody.get("redirect_uri"), devRedirectUri);
   assert.equal(tokenBody.get("code"), "authorization-code");
 });
 

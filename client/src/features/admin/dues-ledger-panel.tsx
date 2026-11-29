@@ -7,6 +7,10 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 
 const won = new Intl.NumberFormat("ko-KR");
 
+function paymentSummary(amount: number, count: number): string {
+  return `${won.format(amount)}원 (${count.toLocaleString("ko-KR")}건)`;
+}
+
 function LedgerTable({
   caption,
   columns,
@@ -16,7 +20,7 @@ function LedgerTable({
   caption: string;
   columns: string[];
   children: ReactNode;
-  totals?: number[];
+  totals?: string[];
 }) {
   return (
     <div className="max-h-96 overflow-auto rounded-md border">
@@ -36,8 +40,8 @@ function LedgerTable({
           <tfoot className="border-t font-medium">
             <tr>
               <th scope="row">전체 합계</th>
-              {totals.map((amount, index) => (
-                <td key={columns[index + 1]}>{won.format(amount)}</td>
+              {totals.map((total, index) => (
+                <td key={columns[index + 1]}>{total}</td>
               ))}
             </tr>
           </tfoot>
@@ -86,8 +90,8 @@ export function DuesLedgerPanel() {
     );
   }
 
-  const yearAmounts = report.years.map(({ amount }) => amount);
-  const totalAmount = yearAmounts.reduce((sum, amount) => sum + amount, 0);
+  const totalAmount = report.years.reduce((sum, year) => sum + year.amount, 0);
+  const totalCount = report.years.reduce((sum, year) => sum + year.count, 0);
   return (
     <div className="min-w-0 space-y-4">
       <Card>
@@ -124,19 +128,33 @@ export function DuesLedgerPanel() {
         </CardHeader>
         <CardContent>
           <LedgerTable
-            caption="회원별·연도별 납부액(원)"
-            columns={["회원", ...report.years.map(({ year }) => `${year}년`), "합계(원)"]}
-            totals={[...yearAmounts, totalAmount]}
+            caption="회원별·귀속연도별 납부액과 납부 횟수"
+            columns={[
+              "명부 성명 · 졸업기수",
+              ...report.years.map(({ year }) => `${year}년`),
+              "합계",
+            ]}
+            totals={[
+              ...report.years.map(({ amount, count }) => paymentSummary(amount, count)),
+              paymentSummary(totalAmount, totalCount),
+            ]}
           >
             {report.members.map((member, index) => (
-              <tr key={index}>
+              <tr key={index} className={member.unassigned ? "bg-muted/50" : undefined}>
                 <th scope="row" className="font-normal">
-                  {member.label}
+                  {member.unassigned ? `${member.label} 합계` : member.label}
+                  {!member.unassigned && (
+                    <span className="ml-2 text-muted-foreground">
+                      {member.generation || "기수 미등록"}
+                    </span>
+                  )}
                 </th>
                 {report.years.map(({ year }) => (
-                  <td key={year}>{won.format(member.amounts[year] ?? 0)}</td>
+                  <td key={year}>
+                    {paymentSummary(member.amounts[year] ?? 0, member.counts[year] ?? 0)}
+                  </td>
                 ))}
-                <td>{won.format(member.total)}</td>
+                <td>{paymentSummary(member.total, member.count)}</td>
               </tr>
             ))}
           </LedgerTable>

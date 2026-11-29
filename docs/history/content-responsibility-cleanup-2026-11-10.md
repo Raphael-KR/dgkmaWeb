@@ -10,7 +10,7 @@
 
 2026-11-10 로컬 `main d7184ca5238e0cdc3e91515ac0616e3b33332f41`에서 시작했다. 기존 미커밋 항목 168개와 Git에 표시되는 기존 파일 502개의 상태를 보존했다. 앞선 인증·명부·관리자 책임 분리는 [별도 기록](responsibility-cleanup-2026-11-10.md)이다.
 
-[제품 계획](../product/planning-proposal.md#6-기존-기능의-보완과-정리), [구조 기준](../architecture/project-structure.md#개발-사본의-미커밋-변경), [Replit 운영 기준](../../replit.md)을 코드 변경 전에 갱신했다. 이 시작 기록은 구현·적용·검사 완료를 뜻하지 않는다.
+[제품 계획](../product/planning-proposal.md#제품-목표와-운영-원칙), [구조 기준](../architecture/project-structure.md#개발-사본의-미커밋-변경), [Replit 운영 기준](../../replit.md)을 코드 변경 전에 갱신했다. 이 시작 기록은 구현·적용·검사 완료를 뜻하지 않는다.
 
 ## 개발 사본 반영
 

@@ -88,7 +88,7 @@ description: "dgkmaWeb의 릴리스 규칙에 따라 변경 코드·문서의 �
 
 1. 새 배포 성공과 요청된 운영 smoke를 확인한 뒤, Git 게시가 승인된 릴리스의 `vX.Y.Z` annotated tag를 **실제 배포 소스와 tree가 일치한 main 후보 커밋**에 붙인다. 기존 같은 이름의 태그는 대상을 확인하고 강제로 이동·덮어쓰지 않는다.
 2. 해당 릴리스 태그만 push하고 GitHub·로컬·Replit에서 같은 커밋을 가리키는지 확인한다. 보존 태그를 일괄 push하지 않는다. GitHub Releases 게시글은 요청된 경우에만 작성한다.
-3. `CHANGELOG.md` 후보 제목을 실제 성공일의 `X.Y.Z — YYYY-MM-DD`로 바꾼다. KST 일시와 버전·태그·후보 SHA/tree·PR·Replit 게시 커밋·deployment ID·검사/미실행 범위·DB/Secret 변경 여부를 `docs/history/`에 기록하고 `replit.md`의 현재 적용 상태를 갱신한다. Secret 값은 기록하지 않는다.
+3. `CHANGELOG.md` 후보 제목을 실제 성공일의 `X.Y.Z — YYYY-MM-DD`로 바꾼다. KST 일시와 버전·태그·후보 SHA/tree·PR·Replit 게시 커밋·deployment ID·검사/미실행 범위·DB/Secret 변경 여부를 `docs/history/`에 기록한다. 환경·명령·확인 절차가 바뀔 때만 `replit.md`를 갱신한다. Secret 값은 기록하지 않는다.
 4. 완료 기록은 앱 산출물에 영향 없는 문서 전용 후속 커밋으로 GitHub main에 반영하고 아래 Git 마무리를 수행한다. 이 커밋을 위해 다시 배포하거나 태그를 옮기지 않는다. 최신 main과 실제 운영 후보 SHA가 다르면 각각 보고한다.
 5. 실패한 단계만 미완료로 남기고 가능한 독립 작업은 계속한다. 배포 전 실패한 후보는 같은 소스·버전으로 재시도할 수 있다. 운영 반영 후 코드·의존성·배포 설정 등 앱 산출물에 영향을 주는 변경은 **새 버전의 후보 준비 → 필요한 검사 → Git 통합·Replit 동기화 → 배포**로 돌아간다. 승인 범위 밖이거나 배포하지 못한 변경은 미배포·미완료로 보고한다. 같은 소스나 Secret 설정만 바뀐 재배포는 기준서의 재배포 규칙을 따른다. 자동 롤백은 하지 않는다.
 
