@@ -66,6 +66,9 @@ function entries(block, type, from, to) {
     try {
       if (type === 'bank') { // IBK A:M, including the sequence in A
         const debit = won(cells[2], { blankIsZero: true }), credit = won(cells[3], { blankIsZero: true });
+        // IBK emits a zero-value account-opening marker as a dated row; it is not a cash movement.
+        if (debit === 0 && credit === 0 && won(cells[4]) === 0 &&
+            !String(cells[5] ?? '').trim() && !String(cells[8] ?? '').trim() && String(cells[9] ?? '').trim() === '신규') continue;
         if (debit < 0 || credit < 0 || (debit > 0) === (credit > 0)) throw new Error('입출금');
         found.push({ row, at, amount: credit - debit, balance: won(cells[4]), description:cells[5], bankMemo:cells[8] });
       } else { // Annual B:I; E is empty for split details
@@ -76,7 +79,8 @@ function entries(block, type, from, to) {
           if (splitTime !== at && account) issues.push(row + '행 잔액 누락 또는 분개 상세 확인');
           continue;
         }
-        if (!account) { issues.push(row + '행 계좌 미표기'); continue; }
+      if (/이월/.test(String(kind))) continue;
+      if (!account) { issues.push(row + '행 계좌 미표기'); continue; }
         splitTime = String(kind).trim() === '분개' ? at : null;
         if (!['수입','지출','분개','통장이전'].includes(String(kind).trim())) throw new Error('거래 구분');
         found.push({ row, at, amount: won(amount), balance: won(balance) });
@@ -88,7 +92,11 @@ function entries(block, type, from, to) {
   return { found, issues };
 }
 
-const keyOf = r => JSON.stringify([r.at, r.amount, r.balance]);
+export const keyOf = r => JSON.stringify([timestamp(r.at), r.amount, r.balance]);
+
+export function ledgerEntries(input, type, from, to) {
+  return entries(sheetBlock(input, type === 'bank' ? 'A' : 'B'), type, from, to);
+}
 
 function differences(expected, actual) {
   const groups = new Map();
@@ -121,9 +129,15 @@ export function compareBooks({ inquiry, bank, annual, checkpoint, settlement }) 
   if (expected.length !== inquiry.count) issues.push('은행 거래 건수 불일치');
   if (checkpoint && !expected.some(r => keyOf(r) === keyOf(checkpoint))) issues.push('검산 기준 거래가 은행 조회에 없습니다.');
   const compare = (block, type) => {
-    const real = entries(sheetBlock(block, type === 'bank' ? 'A' : 'B'), type, from, to);
+    const real = ledgerEntries(block, type, from, to);
     issues.push(...real.issues.map(s => type + ' ' + s));
-    return differences(expected, real.found);
+    let relevant = real.found;
+    if (inquiry.throughCheckpoint) {
+      const anchors = relevant.filter(r => keyOf(r) === keyOf(checkpoint));
+      if (anchors.length !== 1) issues.push(type + ' 검산 기준 거래의 시트 출현 횟수 ' + anchors.length);
+      else relevant = relevant.filter(r => r.row >= anchors[0].row);
+    }
+    return differences(expected, relevant);
   };
   const bankResult = compare(bank, 'bank'), annualResult = compare(annual, 'annual');
   let totals = null;

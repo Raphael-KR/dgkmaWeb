@@ -79,3 +79,49 @@ export async function enterAccountPassword(page, keyCenters) {
     output.fill(0);
   }
 }
+
+// keyCenters contains the current visible keypad's ten buttons in numeric order.
+export async function enterBusinessNumber(page, keyCenters) {
+  const { accountNumber, businessNumberLast7 } = readAccountDetails();
+  const keypad = await page.evaluate(({ origin, path, account }) => {
+    if (location.origin !== origin || location.pathname !== path) return null;
+    const accountInput = document.getElementById('in_cus_acn');
+    const input = document.getElementById('rnno');
+    const image = document.querySelector('#rnno_layout img[id="imgSingle"]');
+    if (accountInput?.value.replace(/[^0-9]/g, '') !== account || input?.value !== '' || !image) return null;
+    const { left, right, top, bottom } = image.getBoundingClientRect();
+    if (right <= left || bottom <= top || getComputedStyle(image).visibility !== 'visible') return null;
+    return { left, right, top, bottom };
+  }, { origin: bankOrigin, path: inquiryPath, account: accountNumber });
+  if (!keypad) throw new Error('일반회계 계좌의 기업은행 빠른조회 화면에서 사업자번호 칸을 비우고 키패드를 열어 주세요.');
+  if (!Array.isArray(keyCenters) || keyCenters.length !== 10) throw new Error('현재 화면의 숫자 0부터 9까지의 버튼 중심을 확인하세요.');
+  const seen = new Set();
+  for (const point of keyCenters) {
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+        point.x <= keypad.left || point.x >= keypad.right || point.y <= keypad.top || point.y >= keypad.bottom) {
+      throw new Error('버튼 중심이 현재 사업자번호 키패드 영역과 일치하지 않습니다.');
+    }
+    seen.add([point.x, point.y].join(','));
+  }
+  if (seen.size !== 10) throw new Error('같은 버튼 위치가 두 번 지정되었습니다.');
+
+  const digits = Buffer.from(businessNumberLast7, 'ascii');
+  if (digits.length !== 7 || digits.some(byte => byte < 48 || byte > 57)) {
+    digits.fill(0);
+    throw new Error('사업자번호 뒷자리 설정 형식이 잘못되었습니다.');
+  }
+  try {
+    for (const [index, byte] of digits.entries()) {
+      const { x, y } = keyCenters[byte - 48];
+      try {
+        await page.mouse.click(x, y, { label: '은행 가상키보드 입력' });
+        await page.waitForFunction(length => document.getElementById('rnno')?.value.length === length,
+          index + 1, { timeout: 3000 });
+      } catch {
+        throw new Error('사업자번호 키패드 입력 길이를 확인하지 못했습니다. 조회를 제출하기 전에 입력란을 확인하세요.');
+      }
+    }
+  } finally {
+    digits.fill(0);
+  }
+}
