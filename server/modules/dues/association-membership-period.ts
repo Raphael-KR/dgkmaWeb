@@ -1,15 +1,15 @@
 import { z } from "zod";
 
 type MembershipEvent = {
-  // Effective Korean calendar date. Supply events on the same day in occurrence order.
+  // Effective Korean calendar date; on the same day use occurrence order.
   on: string;
   type: "approved" | "withdrawn" | "deceased";
 };
 
 export type AssociationMembershipHistory = {
-  // Normalized roster value retaining its precision: YYYY, YYYY-MM or YYYY-MM-DD.
+  registeredOn: string | null;
+  // The roster may supply a year, a month or an exact graduation date.
   graduationOn: string | null;
-  confirmedRightsOn20261121: boolean | null;
   events: readonly MembershipEvent[];
 };
 
@@ -20,22 +20,17 @@ type MembershipPeriod = {
   reason: string;
 };
 
-export const CONFIRMATION_DATE = "2026-11-21";
-const LAST_GRADUATION_BASED_APPROVAL = "2026-12-31";
+const approvalBasedRegistrationFrom = "2027-01-01";
 const calendarDay = z.string().date();
-
-function isCalendarDay(day: string): boolean {
-  return calendarDay.safeParse(day).success;
-}
 
 function isRosterDate(value: string): boolean {
   if (/^\d{4}$/.test(value)) return true;
-  if (/^\d{4}-\d{2}$/.test(value)) return isCalendarDay(value + "-01");
-  return isCalendarDay(value);
+  if (/^\d{4}-\d{2}$/.test(value)) return calendarDay.safeParse(value + "-01").success;
+  return calendarDay.safeParse(value).success;
 }
 
 export function associationMembershipOn(
-  history: AssociationMembershipHistory,
+  { registeredOn, graduationOn, events }: AssociationMembershipHistory,
   on: string,
 ): MembershipPeriod {
   const period: MembershipPeriod = {
@@ -44,65 +39,52 @@ export function associationMembershipOn(
     firstAdmissionOn: null,
     reason: "not_admitted",
   };
-  const { graduationOn, confirmedRightsOn20261121 } = history;
-  if (!isCalendarDay(on) || history.events.some((event) => !isCalendarDay(event.on))) {
+  if (
+    !calendarDay.safeParse(on).success ||
+    (registeredOn !== null && !calendarDay.safeParse(registeredOn).success) ||
+    events.some((e) => !calendarDay.safeParse(e.on).success)
+  ) {
     return { ...period, status: "unknown", reason: "invalid_event_or_assessment_date" };
   }
-  const graduation = graduationOn && isRosterDate(graduationOn) ? graduationOn : null;
-  // A snapshot establishes membership on this date without inventing an approval event.
-  type TimelineEvent = MembershipEvent | { on: string; type: "snapshot" };
-  const events: TimelineEvent[] = [...history.events];
-  if (confirmedRightsOn20261121) events.unshift({ on: CONFIRMATION_DATE, type: "snapshot" });
-  if (confirmedRightsOn20261121 !== false) {
+
+  const existing = registeredOn !== null && registeredOn < approvalBasedRegistrationFrom;
+  if (existing && graduationOn && isRosterDate(graduationOn)) {
+    const dayAtRosterPrecision = on.slice(0, graduationOn.length);
+    if (dayAtRosterPrecision < graduationOn) return { ...period, reason: "before_graduation" };
+    period.firstAdmissionOn = graduationOn;
+    if (dayAtRosterPrecision === graduationOn && graduationOn.length < on.length) {
+      period.status = "unknown";
+      period.reason = "graduation_day_unknown";
+    } else {
+      period.status = "active";
+      period.currentPeriodStart = graduationOn;
+      period.reason = "graduated";
+    }
+  } else if (existing && registeredOn <= on) {
+    period.status = "active";
+    period.reason = "on_roster";
+  } else if (registeredOn === null || existing) {
     period.status = "unknown";
     period.reason = "membership_unconfirmed";
-    if (graduation && on.slice(0, graduation.length) < graduation) {
-      period.status = "inactive";
-      period.reason = "before_graduation";
-    }
   }
-  // Stable sort retains the source order on a single day. The snapshot cannot reopen a
-  // known withdrawal; readmission requires its own approval.
-  events.sort((left, right) => left.on.localeCompare(right.on));
-  let hasAdmission = false;
-  for (const event of events) {
+
+  let withdrawn = false;
+  for (const event of [...events].sort((a, b) => a.on.localeCompare(b.on))) {
     if (event.on > on) break;
     if (event.type === "deceased") {
       return { ...period, status: "inactive", currentPeriodStart: null, reason: "deceased" };
     }
     if (event.type === "withdrawn") {
-      hasAdmission = true;
+      withdrawn = true;
       period.status = "inactive";
       period.currentPeriodStart = null;
       period.reason = "withdrawn";
-      continue;
-    }
-    if (event.type === "snapshot") {
-      if (graduation && graduation <= CONFIRMATION_DATE) {
-        period.firstAdmissionOn = graduation;
-        if (!hasAdmission && isCalendarDay(graduation)) period.currentPeriodStart = graduation;
-      }
-      if (hasAdmission) continue;
-      period.reason = "confirmed_member";
-    } else {
-      if (period.status === "active") {
-        if (!period.firstAdmissionOn && event.on <= LAST_GRADUATION_BASED_APPROVAL) {
-          period.firstAdmissionOn = graduation && graduation <= event.on ? graduation : null;
-        }
-        continue;
-      }
-      if (!hasAdmission) {
-        if (event.on <= LAST_GRADUATION_BASED_APPROVAL || confirmedRightsOn20261121) {
-          period.firstAdmissionOn = graduation && graduation <= event.on ? graduation : null;
-        } else if (confirmedRightsOn20261121 === false) {
-          period.firstAdmissionOn = event.on;
-        }
-      }
+    } else if (period.status !== "active") {
+      if (!existing && registeredOn !== null && !withdrawn) period.firstAdmissionOn = event.on;
+      period.status = "active";
       period.currentPeriodStart = event.on;
-      period.reason = hasAdmission ? "readmitted" : "approved";
+      period.reason = withdrawn ? "readmitted" : "approved";
     }
-    hasAdmission = true;
-    period.status = "active";
   }
   return period;
 }

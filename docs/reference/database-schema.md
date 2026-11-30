@@ -84,7 +84,7 @@ erDiagram
 
 소속·직함은 `affiliation` 한 곳에 입력한다. 앞뒤 공백을 제거한 최대 100자이며 빈 입력은 NULL이다. `affiliation_title`은 현재 프로필 응답·수정에서 사용하지 않는다.
 
-`joined_at`은 홈페이지 가입 확정 시각이다. 명부 행 생성 시각은 `created_at`에 기록한다. 가입 확정 시각을 알 수 없으면 `joined_at`은 NULL이다.
+`joined_at`은 홈페이지 가입 확정 시각이다. 명부 행 생성 시각은 `created_at`에 기록한다. 한국 날짜로 2026년까지 등록한 동문은 `graduation_date`, 2027년 이후 신규 동문은 최초 승인 기록으로 최초 입회일을 산출한다. 가입 확정 시각을 알 수 없으면 `joined_at`은 NULL이다.
 
 `alumni_status`는 미가입·가입 대기·가입 완료·가입 거부·동문회 탈퇴자·사망 중 하나다. 사망은 최종 상태이며 가입 완료에는 승인된 카카오 계정이 필요하다. `users_alumni_status_check`, `users_approval_status_check`, `users_membership_history_check`가 상태·승인·이력 배열을 검사한다.
 
@@ -217,11 +217,11 @@ PK `dues_receipts_pkey(id)`가 원거래의 중복을 막는다. CHECK 5개가 �
 | 테이블 | 컬럼 | 보관하는 근거 |
 |---|---|---|
 | `dues_rates` | `id`, `year`, `role`, `version`, `effective_on`, `monthly`, `annual`, `source` | 회비연도·효력일·버전·직책별 월납 및 연납 기준과 규정 출처 |
-| `dues_source_reviews` | `id`, `year`, `reviewed_on`, `data_through`, `kind`, `member_id`, `confirmed`, `source` | 원장 대조일·범위와 검증 결과, 기준일 명단에 포함된 동문과 직책·명예회원 확인 여부 |
+| `dues_source_reviews` | `id`, `year`, `reviewed_on`, `data_through`, `kind`, `member_id`, `confirmed`, `source` | 원장 검산 범위, 연도별 직책·명예회원과 회비 재연결의 확인 근거. 과거 판정이 참조한 출처도 보관한다. |
 | `dues_member_roles` | `id`, `member_id`, `year`, `role`, `observed_on`, `term_from`, `term_to`, `review_id` | 동문·연도·직책, 실제 임기가 확인된 경우의 효력 기간 또는 직책이 확인된 기준일, 자료 출처 |
 | `dues_decisions` | `id`, `member_id`, `as_of`, `kind`, `eligible`, `reason`, `paid`, `payment_count`, `rate_id`, `member_review_id`, `ledger_review_id`, `version`, `is_current`, `previous_id`, `correction_reason` | 동문별 기준일·월말 확정, 판정 사유·회비표·자료 확인 기록·당해 납부액, 정정 버전 |
 
-기준일 명단은 입회 근거다. 홈페이지는 1~10일의 권리 유지를 포함해 기장된 회원별 배분으로 자격을 계산한다. `dues_decisions`의 월말 구분은 기존 기록에 남을 수 있다. 원장 검산 범위인 `dues_source_reviews.data_through`는 날짜형이고, 원장에 시각이 있는 거래는 `dues_receipts.source_rows`의 `occurredAt`에 그 값을 보존한다. [판정 설계](../product/annual-dues-database-design.md)
+홈페이지는 전체 `users.id`를 기준으로 회원 기간과 직책을 확인하고, 1~10일의 권리 유지를 포함해 해당 UUID에 기장된 회비로 자격을 계산한다. `dues_decisions`의 월말 구분은 기존 기록에 남을 수 있다. 원장 검산 범위인 `dues_source_reviews.data_through`는 날짜형이고, 원장에 시각이 있는 거래는 `dues_receipts.source_rows`의 `occurredAt`에 그 값을 보존한다. [판정 설계](../product/annual-dues-database-design.md)
 
 개발·운영 DB 모두 탈퇴 시 개인별 과거 납부액을 복원할 수 있는 판정 연결을 정리한다. [환경별 트리거](#비테이블-객체와-재검증)
 

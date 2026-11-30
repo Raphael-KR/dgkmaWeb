@@ -195,12 +195,11 @@ function ledgerEvidence(asOf = "2026-11-21", paymentsThrough = asOf) {
     asOf,
     paymentsThrough,
     status: "미가입",
-    graduation: null,
+    registeredOn: "2026-11-20",
+    graduation: "2007.02.15",
     joined: null,
     history: [],
-    opening: true,
-    openingComplete: true,
-    roleReview: 1,
+    rolesUnconfirmed: false,
     ledgerReview: 1,
     through: "2026-11-20",
     relinkedOn: null,
@@ -238,10 +237,40 @@ test("zero payments and missing evidence are distinct", () => {
   assert.equal(missing.eligible, null);
   assert.equal(missing.tier, "등급 확인 필요");
   assert.equal(missing.paidAmount, null);
-  const outside = evaluateMember({ ...ledgerEvidence(), opening: false, roleReview: null }).status;
-  assert.equal(outside.reason, "membership-unknown");
-  assert.equal(outside.eligible, null);
-  assert.equal(outside.paidAmount, ANNUAL_DUES);
+  assert.equal(
+    evaluateMember({ ...ledgerEvidence(), rolesUnconfirmed: true }).status.eligible,
+    null,
+  );
+});
+
+test("a roster UUID with dues qualifies before website signup, even if its graduation date is missing", () => {
+  const e = ledgerEvidence();
+  const paid = evaluateMember(e);
+  assert.equal(paid.status.reason, "annual-paid");
+  assert.equal(paid.assessment.membership.firstAdmissionOn, "2007-02-15");
+  const undated = evaluateMember({ ...e, graduation: null });
+  assert.equal(undated.status.eligible, true);
+  assert.equal(undated.assessment.membership.firstAdmissionOn, null);
+  assert.equal(
+    evaluateMember({ ...e, graduation: "2007" }).assessment.membership.firstAdmissionOn,
+    "2007",
+  );
+});
+
+test("the roster registration date determines the first admission rule across New Year", () => {
+  const e = ledgerEvidence("2027-01-11");
+  const joined = "2027-01-10";
+  const existing = evaluateMember({ ...e, registeredOn: "2026-12-31", joined });
+  assert.equal(existing.assessment.membership.firstAdmissionOn, "2007-02-15");
+  const newcomer = { ...e, registeredOn: "2027-01-01" };
+  assert.equal(evaluateMember(newcomer).status.reason, "inactive");
+  assert.equal(
+    evaluateMember({ ...newcomer, joined, asOf: "2027-01-01" }).status.reason,
+    "inactive",
+  );
+  const admitted = evaluateMember({ ...newcomer, joined });
+  assert.equal(admitted.assessment.membership.firstAdmissionOn, joined);
+  assert.equal(admitted.assessment.membership.currentPeriodStart, joined);
 });
 
 test("dues deadline uses posted instalments through the 10th and the full current month from the 11th", () => {
@@ -273,6 +302,17 @@ test("a readmission starts a new period and can use reconnected payments of the 
   ];
   current.payments[0].amount = previous.payments[0].amount = current.rates[0].monthly * 11;
   const rejoined = { ...current, history, relinkedOn: current.asOf };
+  const period = evaluateMember(rejoined).assessment.membership;
+  assert.equal(period.firstAdmissionOn, "2007-02-15");
+  assert.equal(period.currentPeriodStart, current.asOf);
+  assert.equal(evaluateMember({ ...rejoined, asOf: "2026-12-01" }).status.reason, "inactive");
+  const deceased = {
+    ...rejoined,
+    status: "사망",
+    deceasedOn: "2026-12-01",
+    history: [...history, { type: "사망 기록", on: current.asOf }],
+  };
+  assert.equal(evaluateMember(deceased).assessment.membership.reason, "deceased");
   assert.equal(
     evaluateMember(rejoined, { ...previous, history }).status.reason,
     "insufficient-payment",
@@ -284,7 +324,7 @@ test("a readmission starts a new period and can use reconnected payments of the 
 test("year-boundary grace uses December dues without adding them to new-year payments", () => {
   const e = {
     ...ledgerEvidence("2027-01-10"),
-    roleReview: null,
+    rolesUnconfirmed: true,
     ledgerReview: null,
     payments: [],
     rates: [],
