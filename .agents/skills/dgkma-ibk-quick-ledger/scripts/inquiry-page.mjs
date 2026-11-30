@@ -19,6 +19,22 @@ function matches(status, range) {
   return status.accountMatches && status.all && status.from === range.from && status.to === range.to;
 }
 
+async function openPassword(page) {
+  await page.click('#acnt_pwd', { label: '계좌비밀번호 키패드 열기' });
+  const imageVisible = () => {
+    const image = document.querySelector('#acnt_pwd_layout img[id="imgSingle"]');
+    return image?.complete && image.naturalWidth > 0 && image.getBoundingClientRect().width > 0;
+  };
+  try {
+    await page.waitForFunction(imageVisible, undefined, { timeout: 1200 });
+  } catch (error) {
+    if (!/timed out|timeout/i.test(error.message)) throw error;
+    await page.click('#in_cus_acn', { label: '계좌 입력란 선택' });
+    await page.click('#acnt_pwd', { label: '비밀번호 키패드 다시 열기' });
+    await page.waitForFunction(imageVisible, undefined, { timeout: 4000 });
+  }
+}
+
 export async function prepare(page, range) {
   await page.goto(inquiryUrl);
   await page.waitForSelector('#in_cus_acn', { state: 'visible' });
@@ -36,13 +52,28 @@ export async function prepare(page, range) {
     }
   }
   if (!matches(await formStatus(page), range)) throw new Error('은행이 표시한 계좌·전체 입출금·조회기간을 확인하세요.');
-  await page.click('#acnt_pwd', { label: '계좌비밀번호 키패드 열기' });
+  if (range.checkpoint) {
+    const id = await page.evaluate(() => {
+      const match = [...document.querySelectorAll('select')].filter(s => [...s.options].some(o => o.text.trim() === '최근일부터'));
+      return match.length === 1 ? match[0].id || match[0].name : '';
+    });
+    if (!/^[\w-]+$/.test(id)) throw new Error('은행 조회 정렬에서 최근일부터를 확인하세요.');
+    await page.selectOption('select:is(#' + id + ',[name="' + id + '"])', {label:'최근일부터'});
+  }
+  await openPassword(page);
 }
 
 // Read rendered result data and ordinary navigation controls. No input or request payload is returned.
-async function snapshotResult(page) {
-  return page.evaluate(() => {
+async function snapshotResult(page, scrollPosition = null) {
+  return page.evaluate(async position => {
     const grid = document.getElementById('grid_area-table');
+    const scrollbar = [...(grid?.querySelectorAll('div[onscroll]') ?? [])].find(el =>
+      el.getAttribute('onscroll').includes('Scrolled') && el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 2);
+    if (scrollbar && position != null) {
+      scrollbar.scrollTop = position;
+      scrollbar.dispatchEvent(new Event('scroll'));
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
     const visible = el => !!el?.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
     const read = sel => grid && visible(grid) ? [...grid.querySelectorAll(sel)].map(row =>
       [...row.children].map(cell => (cell.innerText ?? cell.textContent ?? '').trim())) : [];
@@ -53,6 +84,8 @@ async function snapshotResult(page) {
     };
     const current = labelValue(['현재잔액']), available = labelValue(['출금가능금액','출금가능액']);
     const resultText = grid?.innerText ?? '';
+    const transactionRowCount = rows.filter(row => row.some(value =>
+      /\d{4}[-./]\d{1,2}[-./]\d{1,2}\s+\d{1,2}:\d{2}:\d{2}/.test(value))).length;
     const text = document.body.innerText;
     const explicitEmpty = /(?:조회(?:된|한|할)?\s*)?(?:거래\s*)?(?:내역|결과)(?:이|가|은|는)?\s*없습니다|거래가 없습니다/.test(resultText) ||
       (current !== null && /(?:조회된|조회할)\s*(?:거래)?\s*(?:내역|결과)(?:이|가)\s*없습니다/.test(text));
@@ -77,8 +110,55 @@ async function snapshotResult(page) {
       el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(el).overflowY));
     return { headers, rows, current, available, explicitEmpty, totals, pageTotals,
       totalCount: counts.length && counts.every(n => n === counts[0]) ? counts[0] : null,
-      pageNo, nextEnabled, unknownPager: !!pager && !nextEnabled && numeric.some(n => !pageNo || n > pageNo), virtualScroll };
-  });
+      pageNo, nextEnabled, unknownPager: !!pager && !nextEnabled && numeric.some(n => !pageNo || n > pageNo), virtualScroll,
+      transactionRowCount,
+      scroll: scrollbar ? { top: scrollbar.scrollTop, max: scrollbar.scrollHeight - scrollbar.clientHeight, height: scrollbar.clientHeight } : null };
+  }, scrollPosition);
+}
+
+const rowKey = r => JSON.stringify([r.at, r.credit - r.debit, r.balance]);
+
+async function throughCheckpoint(page, range, queriedAt) {
+  const rows = [], issues = [];
+  let data = await snapshotResult(page, 0);
+  const first = data;
+  const cash = value => value == null ? null : won(value);
+  const target = JSON.stringify([range.checkpoint.at, range.checkpoint.amount, range.checkpoint.balance]);
+  let found = false;
+  if (data.pageNo > 1 || data.scroll?.top > 0) throw new Error('은행 결과의 첫 화면을 확인하세요.');
+  for (;;) {
+    const frame = data.explicitEmpty && !data.headers.length ? [] : parseGrid(data.headers, data.rows);
+    let overlap = Math.min(rows.length, frame.length);
+    while (overlap > 0 && !rows.slice(-overlap).every((row, i) => rowKey(row) === rowKey(frame[i]))) overlap--;
+    for (const row of frame.slice(overlap)) {
+      if (rows.length && rows.at(-1).at < row.at) throw new Error('은행 결과가 최근 거래부터 정렬되어 있는지 확인하세요.');
+      rows.push(row);
+      if (rowKey(row) === target) { found = true; break; }
+      if (row.at < range.checkpoint.at) break;
+    }
+    if (found || rows.at(-1)?.at < range.checkpoint.at) break;
+    if (data.scroll && data.scroll.top < data.scroll.max - 1) {
+      const position = Math.min(data.scroll.max, data.scroll.top + Math.max(1, Math.floor(data.scroll.height / 2)));
+      const next = await snapshotResult(page, position);
+      if (!next.scroll || next.scroll.top <= data.scroll.top) throw new Error('은행 스크롤 위치가 전진하지 않았습니다.');
+      data = next;
+      continue;
+    }
+    if (!data.nextEnabled || !await advance(page)) break;
+    const previous = JSON.stringify(data.rows);
+    await page.waitForFunction(before => {
+      const rows = [...document.querySelectorAll('#grid_area-table .GMDataRow')].map(r => [...r.children].map(c => c.innerText.trim()));
+      return rows.length > 0 && JSON.stringify(rows) !== before;
+    }, previous, {timeout: 6000});
+    data = await snapshotResult(page, 0);
+  }
+  if (!found) issues.push('은행 조회에서 마지막 검산 거래가 확인되지 않았습니다.');
+  const currentBalance = cash(first.current);
+  if (currentBalance == null && !first.totals && !first.pageTotals) issues.push('은행 결과에서 잔액 또는 소계를 확인할 수 없습니다.');
+  return {
+    ...report(range, rows, { observedAt: new Date().toISOString(), issues, currentBalance, availableBalance: cash(first.available) }),
+    throughCheckpoint: true, queriedAt,
+  };
 }
 
 export async function checkSubmit(page, range) {
@@ -88,6 +168,21 @@ export async function checkSubmit(page, range) {
   const existing = await snapshotResult(page);
   if (existing.rows.some(r => r.some(c => /\d{4}[-./]\d{1,2}[-./]\d{1,2}\s+\d{1,2}:/.test(c))) ||
       (existing.explicitEmpty && existing.current != null)) throw new Error('이미 은행 결과가 있습니다. read로 이어가세요.');
+}
+
+export async function completedResultPage(page, range) {
+  if (await page.url() !== inquiryUrl || !matches(await formStatus(page), range)) return false;
+  return page.evaluate(({ from, to }) => {
+    const text = document.getElementById('grid_area-table')?.innerText ?? '';
+    const hasHeader = /거래일[시자]/.test(text) && /출금금액/.test(text) && /입금금액/.test(text);
+    const times = [...text.matchAll(/\d{4}[-./]\d{1,2}[-./]\d{1,2}\s+\d{1,2}:\d{2}:\d{2}/g)].map(m => m[0]);
+    const hasRangeTransaction = times.some(value => {
+      const date = value.slice(0, 10).replaceAll('.', '-').replaceAll('/', '-');
+      return date >= from && date <= to;
+    });
+    const empty = /조회된.*없습니다|거래내역이 없습니다/.test(document.body.innerText);
+    return hasHeader && (hasRangeTransaction || empty);
+  }, { from: range.from, to: range.to });
 }
 
 async function advance(page) {
@@ -112,6 +207,7 @@ export async function collect(page, range, queriedAt) {
   if (url.origin !== new URL(inquiryUrl).origin || !url.pathname.startsWith('/uib/jsp/guest/qcs/')) throw new Error('기업은행 빠른조회 결과 화면을 확인하세요.');
   const state = await formStatus(page);
   if (state.from !== '--' && !matches(state, range)) throw new Error('현재 화면과 요청한 계좌·기간이 일치하지 않습니다.');
+  if (range.checkpoint) return throughCheckpoint(page, range, queriedAt);
   const transactions = [], issues = [], seen = new Set();
   let first, pageData = await snapshotResult(page), unprovenScroll = false, count = null;
   for (;;) {

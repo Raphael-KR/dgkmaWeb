@@ -3,10 +3,11 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from '
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { day } from '../../dgkma-bank-ledger/scripts/ibk-transactions.mjs';
+import { day, timestamp, won } from '../../dgkma-bank-ledger/scripts/ibk-transactions.mjs';
 import { compareBooks, readWindows } from '../../dgkma-bank-ledger/scripts/compare-ibk.mjs';
+import { checkpointFor, planLedger, verifyLedger } from './ledger-plan.mjs';
 
-const usage = 'inquiry.mjs prepare --from YYYY-MM-DD [--to YYYY-MM-DD] | submit/read --space N [--ledger] | ranges/compare < input.json';
+const usage = 'inquiry.mjs prepare-ledger < books.json | prepare --from YYYY-MM-DD | submit/read --space N [--ledger] | plan-ledger/verify-ledger/ranges/compare < input.json';
 const browserModule = new URL('./inquiry-page.mjs', import.meta.url).href;
 const stateDir = fileURLToPath(new URL('../../../../local-backups/.ibk-quick-inquiry/', import.meta.url));
 const marker = 'IBK_RESULT ';
@@ -37,7 +38,8 @@ const print = data => process.stdout.write(JSON.stringify(data) + '\n');
 
 function main() {
   const {values,positionals} = parseArgs({ allowPositionals:true, options:{
-    from:{type:'string'}, to:{type:'string'}, space:{type:'string'}, ledger:{type:'boolean'}, help:{type:'boolean',short:'h'},
+    from:{type:'string'}, to:{type:'string'}, space:{type:'string'}, ledger:{type:'boolean'}, checkpoint:{type:'string'},
+    'replace-existing':{type:'boolean'}, help:{type:'boolean',short:'h'},
   }});
   const [action] = positionals;
   if (values.help || !action) { console.log(usage); return; }
@@ -54,9 +56,26 @@ function main() {
     print(result); return;
   }
   if (values.ledger && process.stdout.isTTY) throw new Error('기장용 거래행은 로컬 처리기의 표준입력으로 연결하세요.');
-  if (action === 'prepare') {
-    if (!values.from) throw new Error('조회 시작일을 지정하세요. 기장은 마지막 검산 거래일부터 시작합니다.');
-    const range = { from:day(values.from), to:day(values.to ?? kstToday()) };
+  if (action === 'plan-ledger' || action === 'verify-ledger') {
+    const input = JSON.parse(readFileSync(0, 'utf8'));
+    const result = action === 'plan-ledger' ? planLedger(input) : verifyLedger(input);
+    print(result);
+    if (action === 'verify-ledger' && !result.complete) process.exitCode = 1;
+    return;
+  }
+  if (['prepare', 'prepare-ledger', 'prepare-verified'].includes(action)) {
+    const to = day(values.to ?? kstToday());
+    if (action === 'prepare-ledger' && (values.from || values.to)) throw new Error('기장 모드는 조회일을 직접 지정하지 않습니다.');
+    let checkpoint = null;
+    if (action === 'prepare-ledger') checkpoint = checkpointFor(JSON.parse(readFileSync(0, 'utf8')), to);
+    if (action === 'prepare-verified') {
+      if (!values.checkpoint || values.from || values.to) throw new Error(usage);
+      const point = JSON.parse(values.checkpoint);
+      const at = timestamp(point.at);
+      if (!at) throw new Error('검산 기준 거래일시를 확인하세요.');
+      checkpoint = {at, amount:won(point.amount), balance:won(point.balance)};
+    }
+    const range = checkpoint ? {from:checkpoint.at.slice(0, 10), to, checkpoint} : {from:day(values.from), to};
     if (range.from > range.to) throw new Error('조회 시작일이 종료일보다 늦습니다.');
     const ids = ego('const task=await taskSpace("동문회 기업은행 빠른조회");const page=(await task.pages())[0];if(!page)throw Error("작업 공간의 기존 탭을 확인하세요.");return {space:task.spaceId,page:page.label};',{});
     mkdirSync(stateDir,{recursive:true, mode:0o700});
@@ -64,10 +83,18 @@ function main() {
     const state = {...ids,range};
     if (existsSync(stateFile)) {
       const saved = JSON.parse(readFileSync(stateFile,'utf8'));
-      if (saved.range.from !== range.from || saved.range.to !== range.to || saved.page !== ids.page) {
+      if (JSON.stringify(saved.range) === JSON.stringify(range) && saved.page === ids.page) {
+        print({...saved,stage:'existing-session'}); return;
+      }
+      if (!values['replace-existing'] || saved.space !== ids.space || saved.page !== ids.page) {
         throw new Error('공간 ' + ids.space + '에 진행 중인 다른 조회가 있습니다. 기존 공간과 기간을 확인하세요.');
       }
-      print({...saved,stage:'existing-session'}); return;
+      const submitted = stateFile + '.submitted';
+      if (!existsSync(submitted)) throw new Error('이전 조회 제출 상태가 불명확해 같은 공간을 재사용할 수 없습니다.');
+      const completed = ego(attach + 'return await ui.completedResultPage(page,opts.range);', saved);
+      if (!completed) throw new Error('이전 조회 결과가 같은 공간에 정상 완료된 것을 확인하지 못했습니다. 기존 조회를 먼저 확인하세요.');
+      unlinkSync(submitted);
+      unlinkSync(stateFile);
     }
     writeFileSync(stateFile,JSON.stringify(state),{flag:'wx',mode:0o600});
     try { ego(attach + 'await ui.prepare(page,opts.range);return true;',state); }
@@ -80,6 +107,7 @@ function main() {
   if (String(state.space) !== values.space || !/^p\d+$/.test(state.page)) throw new Error('은행 작업 공간 식별자를 확인하세요.');
   const intent = stateFile + '.submitted';
   const submit = action === 'submit';
+  if (values.ledger && !state.range.checkpoint) throw new Error('기장용 조회는 prepare-ledger에서 시작하세요.');
   if (submit && existsSync(intent)) throw new Error('조회 제출 기록이 있습니다. 같은 공간에서 read를 사용하세요.');
   const args = {...state,intent,submit,ledger:!!values.ledger};
   const result = ego(attach + [
@@ -90,6 +118,7 @@ function main() {
     'if(receipt?.dialog)throw Error("은행의 조회 안내창을 확인하세요. 다시 제출하지 마세요.");}',
     'const submittedAt=fs.existsSync(opts.intent)?fs.readFileSync(opts.intent,"utf8"):null;',
     'const result=await ui.collect(page,opts.range,submittedAt??new Date().toISOString());',
+    'if(opts.range.checkpoint)result.checkpoint=opts.range.checkpoint;',
     'if(!opts.ledger)delete result.transactions;return result;',
   ].join(''),args);
   if (result.complete) {

@@ -7,17 +7,37 @@ description: dgkmaWeb 동문회 일반회계에서 송금 없이 기업은행 �
 
 기업은행의 로그인 없는 빠른조회에서 일반회계 계좌의 입출금을 확보한다. ‘장부 최신화’는 은행 원장과 연도별 장부의 증분·검산까지, ‘입금됐는지만 확인’은 은행 조회 결과 보고까지다. 송금 직후에는 [일반회계 통장 기장](../dgkma-bank-ledger/SKILL.md)에서 기존 로그인 세션과 출금 결과를 이어 쓴다.
 
-## 실행
+## 장부 최신화
+
+빠른조회 기장은 [연결 실행 코드](scripts/connected-ledger.js)로 시작한다. 조회 시작일을 직접 넣지 않는다. 실행 코드가 두 장부에서 직전 검산 거래의 일시·부호 있는 금액·잔액을 확인하고, 해당 거래의 날짜부터 조회한다. 이전 검산 지점을 전달할 수 있다. 전달한 값이나 이번 세션의 검산 기록이 없으면 두 장부의 최신 거래와 결산·잔액 차이가 모두 일치하는지 확인하고 그 거래를 은행에서 다시 대조한다. 기존 장부에 차이가 있으면 직전 검산 기록을 찾는다.
+
+두 장부에 접근할 수 있는 Google Sheets 연결의 `link_id`를 확인해 `sheetsLinkId`로 전달한다. 이후 호출에도 같은 연결을 사용한다.
+
+```javascript
+const path = ".agents/skills/dgkma-ibk-quick-ledger/scripts/connected-ledger.js";
+const source = await tools.exec_command({cmd:"cat " + path, max_output_tokens:12000});
+if (source.exit_code !== 0) throw new Error(source.output);
+const run = new Function("tools", "store", "load", source.output)(tools, store, load);
+text(await run({phase:"prepare", sheetsLinkId}));
+```
+
+1. 반환된 작업 공간에서 아래 가상키패드 절차에 따라 보안 입력을 마친다. 첫 클릭으로 열리지 않으면 계좌 입력란을 눌렀다가 비밀번호란을 다시 누른다. 바깥 요소의 크기 대신 실제 키패드 이미지와 화면의 숫자 배열을 확인한다.
+   같은 작업 공간에 다른 기간의 제출 기록이 남아 있으면 스크립트가 그 공간의 기존 조회 결과 표와 기간을 확인한 뒤에만 같은 페이지를 재준비한다. 제출 여부나 결과가 확인되지 않으면 상태 파일을 지우거나 새 공간을 만들지 말고 멈춘다.
+2. 같은 실행 코드에 `run({phase:"submit", space:작업공간번호, sheetsLinkId})`를 호출한다. 이미 조회를 눌렀으면 `phase:"read"`를 사용한다. 코드는 실제 스크롤바를 최신순으로 이동해 기준 거래까지 읽고, 시리얼 날짜와 표시 문자열을 초 단위로 정규화해 대조한다. 기준일의 앞선 거래가 화면 소계에 포함될 수 있으므로 증분만 읽은 경우 기준 거래와 최신 거래 사이의 연속 잔액으로 확인한다.
+3. 같은 호출에서 양쪽 시트의 쓰기 요청을 만들어 반영하고, 재조회해 거래·잔액·원장 합계·체크썸·피벗을 검산한다. 회비가 있으면 기본은 개발 DB에 반영해 검산한다. 운영 반영까지 작업 범위에 포함돼 있으면 `production:true`를 전달한다. 조회 이후 쓰기나 DB가 실패했으면 같은 세션에서 `phase:"resume"`으로 두 시트를 다시 읽고 남은 분량만 진행한다.
+4. 기수·성명·회비가 은행 적요에 명시되고 기존에 확인된 UUID가 유일할 때만 자동 귀속한다. 추가 근거로 확인된 거래는 `classifications`에 거래의 `at, amount, balance`와 `content, category, memo, uuid`를 전달할 수 있다. 근거가 부족한 건은 은행 사실을 기장하고 원장 행번호·일시·금액·적요를 보고한다. 과거 중간에 누락이 있거나 기존 분개와 충돌하는 건은 공통 기장 절차로 이어간다.
+
+## 조회 전용과 보안 입력
 
 프로젝트 루트에서 [빠른조회 CLI](scripts/inquiry.mjs)를 사용한다. `ego-browser skill`은 설치된 브라우저의 사용법을 제공한다. 명령은 실제 조회 화면을 조작하며, 계좌번호와 사업자등록번호 뒤 7자리는 이 스킬의 Git 제외 `.env.local`에서 읽는다.
 
-1. 단순 조회는 요청한 기간을 사용한다. 기장 요청은 [공통 증분·검산 절차](../dgkma-bank-ledger/references/ledger-reconciliation.md) 1절에 따라 마지막 검산 거래가 있는 날짜를 시작일로 쓴다. 시작일과 선택한 종료일을 `prepare`에 준다. 종료일의 기본값은 한국시간 오늘이다.
+1. 단순 조회는 요청한 기간을 `prepare`에 준다. 종료일의 기본값은 한국시간 오늘이다.
 
    ```sh
    node .agents/skills/dgkma-ibk-quick-ledger/scripts/inquiry.mjs prepare --from YYYY-MM-DD
    ```
 
-2. 출력된 `space`와 `page`에서 은행 가상키보드 입력을 마친다. 계좌번호·기간·전체 입출금 선택과 비밀번호 키패드 열기는 `prepare`가 수행한다. 두 키패드는 열릴 때마다 화면의 배열을 확인한다. 비밀번호는 열린 `#acnt_pwd_layout`의 0~9 버튼 중심을 뷰포트 CSS 픽셀 순서로 넘기면 [기존 입력 모듈](scripts/quick-inquiry.mjs)의 `enterAccountPassword(page, keyCenters)`가 키체인에서 읽어 로컬에서 누른다. `Enter`로 확정한 다음 `#rnno`를 열어 `#rnno_layout`의 이번 배열에 `readAccountDetails().businessNumberLast7`을 입력하고 `Enter`로 확정한다. 키패드의 같은 이미지 ID는 항상 현재 열린 패널 안에서 찾는다. 사용자가 은행 화면에서 두 칸을 직접 입력해도 같은 명령으로 이어진다. 인증 오류에는 자동 재입력을 하지 않는다.
+2. 출력된 `space`와 `page`에서 은행 가상키보드 입력을 마친다. 계좌번호·기간·전체 입출금 선택과 비밀번호 키패드 열기는 `prepare`가 수행한다. 두 키패드는 열릴 때마다 화면의 배열을 확인한다. 비밀번호는 열린 `#acnt_pwd_layout`의 0~9 버튼 중심을 뷰포트 CSS 픽셀 순서로 넘기면 [입력 모듈](scripts/quick-inquiry.mjs)의 `enterAccountPassword(page, keyCenters)`가 키체인에서 읽어 로컬에서 누른다. `#rnno`를 다시 열고 현재 `#rnno_layout`의 숫자 배열을 확인한 뒤, 같은 모듈의 `enterBusinessNumber(page, keyCenters)`가 `.env.local`에서 뒷 7자리를 읽어 로컬에서 입력한다. 두 함수는 입력값을 출력하지 않는다. 키패드의 같은 이미지 ID는 항상 현재 열린 패널 안에서 찾는다. 인증 오류에는 자동 재입력을 하지 않는다.
 
 3. `submit --space N`을 실행한다. CLI가 입력 완료·계좌·기간을 확인하고 한 번 제출한 뒤 결과를 읽는다. 이미 직접 조회를 눌렀거나 제출 응답이 불명확하면 `read --space N`으로 이어간다. 금액이나 건수를 확인하려는 요청에는 기본 요약만 쓴다. 성공하면 해당 작업 창을 정리한다.
 
@@ -25,9 +45,9 @@ description: dgkmaWeb 동문회 일반회계에서 송금 없이 기업은행 �
    node .agents/skills/dgkma-ibk-quick-ledger/scripts/inquiry.mjs submit --space N
    ```
 
-4. **기장 요청에서만** `submit` 또는 `read`에 `--ledger`를 추가해 `transactions`를 로컬 처리기에 넘긴다. 터미널이나 채팅에 원거래 전체를 출력하지 않는다. 은행이 표시한 날짜·잔액·입출금, 다음 페이지와 표시된 건수·합계를 검증한다. `complete: false`면 `issues`에 표시된 범위나 은행 화면을 확인한다. 남은 조회 범위를 확인하기 전에 장부의 조회 기준일을 올리지 않는다.
+4. 기장용 `--ledger` 결과는 연결 실행 코드가 받아 처리한다. 은행 원거래 전체를 터미널이나 채팅에 출력하지 않는다. `complete: false`면 해당 사유를 확인한다. 남은 조회 범위를 확인하기 전에 장부의 조회 기준일을 올리지 않는다.
 
-## 두 장부 대조
+## 수동 대조가 필요한 경우
 
 각 탭의 거래일시 B열을 Google Sheets로 함께 읽고 `ranges` 명령의 표준입력에 `{from,to,bankDates,annualDates}`로 넘긴다. `bankDates`와 `annualDates`에는 Google Sheets의 원본 범위 응답(`structuredContent`)을 쓸 수 있다. `ranges`가 해당 날짜를 찾아 앞뒤 한 행을 포함한 은행·연도 장부의 A1 범위를 돌려준다. 일치 날짜가 없는 탭은 `null`이며, 이때 해당 탭의 비교 입력은 빈 `values`다.
 
