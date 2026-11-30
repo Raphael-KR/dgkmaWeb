@@ -48,7 +48,9 @@ async function evidence(db) {
     rows: [result],
   } = await db.query(`SELECT
     (SELECT coalesce(jsonb_agg(to_jsonb(r)-'id' ORDER BY year,role,version),'[]') FROM public.dues_rates r) AS rates,
-    (SELECT coalesce(jsonb_agg(to_jsonb(r)-'id' ORDER BY year,reviewed_on,kind,member_id),'[]') FROM public.dues_source_reviews r) AS reviews,
+    (SELECT coalesce(jsonb_agg(to_jsonb(r)-'id' ORDER BY year,reviewed_on,kind,member_id),'[]')
+      FROM public.dues_source_reviews r WHERE r.kind IN ('ledger','roles','relink')
+      OR EXISTS (SELECT 1 FROM public.dues_member_roles mr WHERE mr.review_id=r.id)) AS reviews,
     (SELECT coalesce(jsonb_agg((to_jsonb(r)-'id'-'review_id') || jsonb_build_object(
       'reviewed_on',v.reviewed_on,'review_kind',v.kind,'review_member',v.member_id)
       ORDER BY r.year,r.member_id,r.role,r.observed_on),'[]')
@@ -220,8 +222,9 @@ export async function runProduction(mode, input) {
       const source = await evidence(dev),
         target = await evidence(prod);
       requireMatch(
-        source.rates.length && source.roles.length && source.reviews.length,
-        "개발 회비 판정 근거가 비어 있습니다.",
+        source.rates.some((rate) => rate.role === "일반회원") &&
+          source.reviews.some((review) => review.kind === "ledger" && review.confirmed),
+        "개발 일반회원 요율과 원장 검산 근거를 확인하세요.",
       );
       const identical = isDeepStrictEqual(source, target);
       const empty = Object.values(target).every((rows) => !rows.length);
@@ -238,7 +241,7 @@ export async function runProduction(mode, input) {
       );
       requireMatch(
         matched.rowCount === subjects.length,
-        "기준일 자료의 운영 동문 또는 탈퇴 이력을 확인하세요.",
+        "직책·회비 근거에 연결된 운영 동문과 탈퇴 이력을 확인하세요.",
       );
       if (write && !identical) await installEvidence(prod, source);
       referenceCounts = Object.fromEntries(

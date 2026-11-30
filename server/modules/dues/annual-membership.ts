@@ -8,14 +8,10 @@ import {
   type AnnualEligibilityInput,
   type AnnualDuesSchedule,
 } from "./annual-eligibility";
-import {
-  CONFIRMATION_DATE,
-  type AssociationMembershipHistory,
-} from "./association-membership-period";
+import type { AssociationMembershipHistory } from "./association-membership-period";
 
 type Role = NonNullable<AnnualEligibilityInput["roles"]>[number]["role"];
 type Rate = {
-  id: number;
   role: keyof AnnualDuesSchedule["rates"];
   monthly: number;
   annual: number;
@@ -25,13 +21,12 @@ type Evidence = {
   asOf: string;
   paymentsThrough: string;
   status: string;
+  registeredOn: string | null;
   graduation: string | null;
   joined: string | null;
   deceasedOn?: string | null;
   history: { type: string; on: string }[];
-  opening: boolean;
-  openingComplete: boolean;
-  roleReview: number | null;
+  rolesUnconfirmed: boolean;
   ledgerReview: number | null;
   through: string | null;
   relinkedOn: string | null;
@@ -53,10 +48,10 @@ export async function readAnnualMembership(
     `
     WITH periods AS (
       SELECT as_of, extract(year FROM as_of)::int AS year,
-             LEAST($5::date, make_date(extract(year FROM as_of)::int,12,31)) AS paid_through
+             LEAST($4::date, make_date(extract(year FROM as_of)::int,12,31)) AS paid_through
       FROM unnest($3::date[]) AS days(as_of)
     ), rates AS (
-      SELECT DISTINCT ON (p.as_of,r.role) p.as_of, r.id, r.role, r.monthly, r.annual
+      SELECT DISTINCT ON (p.as_of,r.role) p.as_of, r.role, r.monthly, r.annual
       FROM periods p JOIN public.dues_rates r ON r.year=p.year AND r.effective_on <= p.as_of
       ORDER BY p.as_of, r.role, r.effective_on DESC, r.version DESC
     ), ledger AS (
@@ -68,6 +63,7 @@ export async function readAnnualMembership(
     SELECT u.id, to_char(p.as_of,'YYYY-MM-DD') AS "asOf",
       to_char(p.paid_through,'YYYY-MM-DD') AS "paymentsThrough",
       u.alumni_status AS status, u.graduation_date AS graduation,
+      to_char(u.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD') AS "registeredOn",
       CASE WHEN u.alumni_status='사망' THEN substring(u.alumni_memo FROM
         '(?:^|[;|[:space:]])(?:본인[[:space:]]*)?(?:사망|별세)(?:일자|일)?[[:space:]]*[:：][[:space:]]*([0-9]{4}-[0-9]{2}-[0-9]{2})(?:$|[^0-9])') END AS "deceasedOn",
       to_char(u.joined_at AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD') AS joined,
@@ -75,14 +71,10 @@ export async function readAnnualMembership(
         to_char((e->>'at')::timestamptz AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD')) ORDER BY ord)
         FROM jsonb_array_elements(u.membership_history) WITH ORDINALITY v(e,ord)
         WHERE e->>'type' IN ('가입 확정','탈퇴원 접수','사망 기록')), '[]') AS history,
-      EXISTS (SELECT 1 FROM public.dues_source_reviews WHERE member_id=u.id AND kind='opening'
-        AND confirmed AND reviewed_on=$4::date) AS opening,
-      EXISTS (SELECT 1 FROM public.dues_source_reviews WHERE member_id IS NULL AND kind='opening'
-        AND confirmed AND reviewed_on=$4::date) AS "openingComplete",
-      (SELECT CASE WHEN confirmed THEN id END FROM public.dues_source_reviews
-        WHERE (member_id=u.id OR member_id IS NULL AND kind='roles') AND year=p.year
-          AND kind IN ('roles','opening') AND reviewed_on <= p.as_of
-        ORDER BY reviewed_on DESC, member_id NULLS LAST, id DESC LIMIT 1) AS "roleReview",
+      coalesce((SELECT NOT confirmed FROM public.dues_source_reviews
+        WHERE kind='roles' AND (member_id=u.id OR member_id IS NULL)
+          AND year=p.year AND reviewed_on <= p.as_of
+        ORDER BY reviewed_on DESC, member_id NULLS LAST, id DESC LIMIT 1),false) AS "rolesUnconfirmed",
       ledger.id AS "ledgerReview", to_char(ledger.data_through,'YYYY-MM-DD') AS through,
       (SELECT to_char(max(reviewed_on),'YYYY-MM-DD') FROM public.dues_source_reviews
         WHERE member_id=u.id AND kind='relink' AND year=p.year AND confirmed AND reviewed_on <= p.paid_through) AS "relinkedOn",
@@ -97,7 +89,7 @@ export async function readAnnualMembership(
           AND r.received_on <= p.paid_through),'[]') AS payments
     FROM public.users u CROSS JOIN periods p LEFT JOIN ledger ON ledger.as_of=p.as_of
     WHERE ($1::uuid[] IS NULL OR u.id=ANY($1::uuid[]))`,
-    [ids, on, days, CONFIRMATION_DATE, paymentsThrough],
+    [ids, on, days, paymentsThrough],
   );
   const prior = new Map(rows.filter((r) => r.asOf === priorDay).map((r) => [r.id, r]));
   return rows.filter((r) => r.asOf === on).map((r) => evaluateMember(r, prior.get(r.id)));
@@ -126,6 +118,13 @@ function eligibilityInput(row: Evidence): AnnualEligibilityInput {
     (deathDate?.success || on === koreaCalendarDay())
   )
     events.push({ type: "deceased", on: deathDate?.success ? deathDate.data : on });
+  if (
+    row.status === "동문회 탈퇴자" &&
+    on === koreaCalendarDay() &&
+    !events.some((e) => e.type === "withdrawn")
+  ) {
+    events.push({ type: "withdrawn", on });
+  }
   const lastWithdrawal = events
     .filter((e) => e.type === "withdrawn" && e.on <= on)
     .map((e) => e.on)
@@ -143,17 +142,13 @@ function eligibilityInput(row: Evidence): AnnualEligibilityInput {
   return {
     on,
     membership: {
+      registeredOn: row.registeredOn,
       graduationOn: row.graduation?.trim().replace(/\./g, "-").replace(/-$/, "") ?? null,
-      confirmedRightsOn20261121: row.opening
-        ? true
-        : row.openingComplete && on >= CONFIRMATION_DATE && !row.payments.length
-          ? false
-          : null,
       events,
     },
-    honoraryMemberOnDate: honorary || row.roleReview !== null ? honorary : null,
+    honoraryMemberOnDate: honorary ? true : row.rolesUnconfirmed ? null : false,
     schedule,
-    roles: row.roleReview ? roles : null,
+    roles: row.rolesUnconfirmed ? null : roles,
     paymentsThrough: row.paymentsThrough,
     ledgerReviewed: row.ledgerReview !== null,
     payments:
@@ -165,7 +160,6 @@ function eligibilityInput(row: Evidence): AnnualEligibilityInput {
 
 export function evaluateMember(row: Evidence, prior?: Evidence) {
   const assessment = assessAnnualDues(eligibilityInput(row), prior && eligibilityInput(prior));
-  const rateId = row.rates.find((r) => r.role === assessment.rate?.role)?.id ?? null;
   const last = row.payments[0];
   const status: MembershipStatus = {
     on: row.asOf,
@@ -192,9 +186,6 @@ export function evaluateMember(row: Evidence, prior?: Evidence) {
     id: row.id,
     status,
     assessment,
-    rateId,
-    ledgerReview: row.ledgerReview,
-    memberReview: row.roleReview,
     paymentCount: row.payments.length,
   };
 }
