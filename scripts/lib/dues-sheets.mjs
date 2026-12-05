@@ -161,7 +161,20 @@ function bankEntries(grid, year) {
     const fees = lines.filter((r) => r[5] === "회비수입");
     if (!fees.length || fees.some((r) => r[2] <= 0 || !/^\d{4}년도 회비$/.test(r[6]))) continue;
     const parts = fees.map((r) => [r[4], Number(r[6].slice(0, 4)), r[2]]);
-    entries.push({ key, statementKey, gross, balance, row: i + 2, parts });
+    const split = lines[0] !== grid[i];
+    const feeRows = lines.flatMap((r, offset) =>
+      r[5] === "회비수입" ? [{ row: i + 2 + offset + Number(split), memberId: r[12] || null }] : [],
+    );
+    entries.push({
+      key,
+      statementKey,
+      gross,
+      balance,
+      row: i + 2,
+      parts,
+      feeRows,
+      facultyPaid: split && /외래교수회/.test(String(grid[i][4] ?? "")),
+    });
   }
   return entries.filter((entry) => !repeated.has(entry.statementKey));
 }

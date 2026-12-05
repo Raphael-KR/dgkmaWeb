@@ -299,10 +299,34 @@ export async function runWorker(mode, input) {
             "건",
         );
     }
+    let onboarding, currentRights;
+    if (mode === "verify" && input.checkCurrent?.ids?.length) {
+      const memberChecks = await import("./rights-ledger-members.mjs");
+      currentRights = await memberChecks.currentRights(
+        client,
+        input.checkCurrent.ids,
+        input.checkCurrent.on,
+      );
+    }
+    if (mode === "verify" && input.onboarding) {
+      const { assessedBatch } = await import("./rights-ledger-members.mjs");
+      onboarding = await assessedBatch(client, input.onboarding, bank, input.receipts);
+      if (currentRights?.length) onboarding.currentRights = currentRights;
+    }
+    let pendingResults;
+    if (mode === "verify" && input.pendingWindows) {
+      const { assessedBatch } = await import("./rights-ledger-members.mjs");
+      pendingResults = [];
+      for (const window of input.pendingWindows)
+        pendingResults.push(await assessedBatch(client, window, bank, input.receipts));
+    }
     await client.query("COMMIT");
     return {
       added,
       corrected,
+      onboarding,
+      pendingResults,
+      currentRights,
       changedRows: [...changes.added, ...changes.corrected].map((r) => input.proofs[r.receiptKey]),
       receipts: input.receipts.length,
       unidentified,

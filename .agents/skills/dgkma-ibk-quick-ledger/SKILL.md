@@ -11,19 +11,19 @@ description: dgkmaWeb 동문회 일반회계에서 송금 없이 기업은행 �
 
 빠른조회 기장은 [연결 실행 코드](scripts/connected-ledger.js)로 시작한다. 조회 시작일을 직접 넣지 않는다. 실행 코드가 두 장부에서 직전 검산 거래의 일시·부호 있는 금액·잔액을 확인하고, 해당 거래의 날짜부터 조회한다. 이전 검산 지점을 전달할 수 있다. 전달한 값이나 이번 세션의 검산 기록이 없으면 두 장부의 최신 거래와 결산·잔액 차이가 모두 일치하는지 확인하고 그 거래를 은행에서 다시 대조한다. 기존 장부에 차이가 있으면 직전 검산 기록을 찾는다.
 
-두 장부에 접근할 수 있는 Google Sheets 연결의 `link_id`를 확인해 `sheetsLinkId`로 전달한다. 이후 호출에도 같은 연결을 사용한다.
+실행 코드는 Google Drive 도구의 계정 목록에서 연결된 동문회 계정을 찾아 두 장부에 사용한다. 계정 기준은 [공통 기장 절차](../dgkma-bank-ledger/references/ledger-reconciliation.md#대상-찾기)를 따른다.
 
 ```javascript
 const path = ".agents/skills/dgkma-ibk-quick-ledger/scripts/connected-ledger.js";
 const source = await tools.exec_command({cmd:"cat " + path, max_output_tokens:12000});
 if (source.exit_code !== 0) throw new Error(source.output);
 const run = new Function("tools", "store", "load", source.output)(tools, store, load);
-text(await run({phase:"prepare", sheetsLinkId}));
+text(await run({phase:"prepare"}));
 ```
 
 1. 반환된 작업 공간에서 아래 가상키패드 절차에 따라 보안 입력을 마친다. 첫 클릭으로 열리지 않으면 계좌 입력란을 눌렀다가 비밀번호란을 다시 누른다. 바깥 요소의 크기 대신 실제 키패드 이미지와 화면의 숫자 배열을 확인한다.
    같은 작업 공간에 다른 기간의 제출 기록이 남아 있으면 스크립트가 그 공간의 기존 조회 결과 표와 기간을 확인한 뒤에만 같은 페이지를 재준비한다. 제출 여부나 결과가 확인되지 않으면 상태 파일을 지우거나 새 공간을 만들지 말고 멈춘다.
-2. 같은 실행 코드에 `run({phase:"submit", space:작업공간번호, sheetsLinkId})`를 호출한다. 이미 조회를 눌렀으면 `phase:"read"`를 사용한다. 코드는 실제 스크롤바를 최신순으로 이동해 기준 거래까지 읽고, 시리얼 날짜와 표시 문자열을 초 단위로 정규화해 대조한다. 기준일의 앞선 거래가 화면 소계에 포함될 수 있으므로 증분만 읽은 경우 기준 거래와 최신 거래 사이의 연속 잔액으로 확인한다.
+2. 같은 실행 코드에 `run({phase:"submit", space:작업공간번호})`를 호출한다. 이미 조회를 눌렀으면 `phase:"read"`를 사용한다. 코드는 실제 스크롤바를 최신순으로 이동해 기준 거래까지 읽고, 시리얼 날짜와 표시 문자열을 초 단위로 정규화해 대조한다. 기준일의 앞선 거래가 화면 소계에 포함될 수 있으므로 증분만 읽은 경우 기준 거래와 최신 거래 사이의 연속 잔액으로 확인한다.
 3. 같은 호출에서 양쪽 시트의 쓰기 요청을 만들어 반영하고, 재조회해 거래·잔액·원장 합계·체크썸·피벗을 검산한다. 회비가 있으면 기본은 개발 DB에 반영해 검산한다. 운영 반영까지 작업 범위에 포함돼 있으면 `production:true`를 전달한다. 조회 이후 쓰기나 DB가 실패했으면 같은 세션에서 `phase:"resume"`으로 두 시트를 다시 읽고 남은 분량만 진행한다.
 4. 기수·성명·회비가 은행 적요에 명시되고 기존에 확인된 UUID가 유일할 때만 자동 귀속한다. 추가 근거로 확인된 거래는 `classifications`에 거래의 `at, amount, balance`와 `content, category, memo, uuid`를 전달할 수 있다. 근거가 부족한 건은 은행 사실을 기장하고 원장 행번호·일시·금액·적요를 보고한다. 과거 중간에 누락이 있거나 기존 분개와 충돌하는 건은 공통 기장 절차로 이어간다.
 
@@ -46,6 +46,20 @@ text(await run({phase:"prepare", sheetsLinkId}));
    ```
 
 4. 기장용 `--ledger` 결과는 연결 실행 코드가 받아 처리한다. 은행 원거래 전체를 터미널이나 채팅에 출력하지 않는다. `complete: false`면 해당 사유를 확인한다. 남은 조회 범위를 확인하기 전에 장부의 조회 기준일을 올리지 않는다.
+
+## 신규 권리회원 안내로 이어갈 때
+
+신규 회원 안내까지 요청받으면 `submit`, `read`, `resume` 또는 `audit` 호출에 `onboarding:true`를 넣는다. 연결 코드가 두 장부·개발 DB 검산 후 이번 전환자와 기존 미처리 명단을 함께 확인해 `onboardingPlan.planPath`를 반환한다. 검산 결과만 보관해 둔 경우에는 프로젝트 루트에서 `node scripts/rights-member-onboarding.mjs plan --ledger-result <결과 파일>`로 이어간다. [CLI 사용법](../../../docs/product/kakaotalk-friend-name-cli-prd.md#cli-실행과-재개)에 따라 수신자·문안·방을 확인한다. 해당 입금으로 회원 등급이 바뀐 분은 1:1 초대 안내로 납부 확인을 겸한다.
+
+이미 제출한 빠른조회 내역과 현재 장부·개발 DB를 읽기 전용으로 다시 검증할 때에는 같은 연결 실행 세션에서 `run({phase:"audit", space:작업공간번호})`를 호출한다. 대조 대상은 당시 기준 거래 다음부터 은행 조회의 마지막 거래까지다. 차이가 있으면 해당 결과의 검산을 보류한다.
+
+## 매일 오전 10시 앱에서 기장할 때
+
+앱이 [예약 검산 CLI](../../../scripts/ibk-daily-ledger.mjs)의 `begin`으로 받은 당일 `requestId`를 사용한다. 같은 요청에서 각 `run` 호출에 `dailyRequestId:requestId, onboarding:true, production:false`를 전달한다. `prepare` 결과의 공간에서 기존 보안 입력 절차를 따르고, 이미 제출했다면 `read`, 장부 작업이 중단됐다면 보관한 결과로 `resume`한다. 이미 검산한 요청은 재조회 없이 확인된 집계만 반환한다. 연결 코드는 예약 안내 계획을 `plan --kakao-mcp-only`로 작성한다. 이 계획은 카카오톡 MCP로 신원·방·기존 원본을 조회하고 새 카카오톡 작업을 수동 처리 대기로 남긴다.
+
+시트 쓰기 전에 이번 은행 조회시각, 검산 시작·마지막 거래와 장부별 증분 건수를 고정한다. 한쪽 장부만 쓴 채 중단되면 그 검산 시작 거래를 보존한다. 같은 날 같은 요청을 재개하며, 다음 날에도 미완료 구간을 먼저 대조한다. 앱은 `verify --request`로 이번 은행 조회, 두 장부와 개발 DB의 회원별 검산 결과, 그 결과에 연결된 안내 계획을 확인한 다음 기존 회원 안내를 실행한다. 미확인 거래의 행번호는 비공개 검산 자료에서 확인한다. 조회 요청을 접수했거나 이전 거래가 일치했다는 사실만으로 안내 단계를 시작할 수 없다. [예약 운영 절차](../../../docs/product/kakaotalk-friend-name-cli-prd.md#매일-오전-10시-처리)
+
+동국한의동문회 자동화 앱의 같은 오전 10시 실행이 이 검산 기록을 이어받아 [미결 거래 확인](../../../docs/runbooks/ledger-review.md)을 진행한다. 거래구분이 채워진 지출·환급과 회원별 분개 상세도 대상이다. 수동 기장에서도 불명확한 건은 같은 노션 체크리스트에 기록하고, 증빙 확인 뒤 남은 질문을 같은 대화에서 하루 한 번 모은다.
 
 ## 수동 대조가 필요한 경우
 
