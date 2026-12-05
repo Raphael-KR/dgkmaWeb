@@ -92,7 +92,7 @@ export function planLedger(input) {
   const firstAnnual = input.annual.firstRow + lastAnnualOffset + 1;
   const next = input.annual.values.slice(lastAnnualOffset + 1, lastAnnualOffset + 1 + annualRows.length);
   if (annualRows.length && (firstAnnual + annualRows.length - 1 > input.annualGridRows ||
-      !next.every(r => [...r.slice(0, 8), r[12]].every(c => c == null || c === '')) ||
+      !next.every(r => [...r.slice(0, 8), r[12], r[13]].every(c => c == null || c === '')) ||
       annualRows[0].at < timestamp(input.annual.values[lastAnnualOffset][0]))) {
     throw new Error('연도 장부의 시간순 기입 위치, 빈 입력 범위 또는 이월행을 확인하세요.');
   }

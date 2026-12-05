@@ -1,10 +1,39 @@
-// Evaluated by functions.exec with its connected Sheets tools and session storage.
-return async function run({phase, space, checkpoint, classifications, sheetsLinkId, production = false}) {
+// Evaluated by functions.exec with its tool catalog and session storage.
+function resolveLedgerSheetsLinkId() {
+  const email = 'alumni.dkom@gmail.com';
+  const metadataTool = ALL_TOOLS.find(tool =>
+    tool.name === 'mcp__codex_apps__google_drive_get_spreadsheet_metadata');
+  // The connector lists the available accounts as a JSON array in its tool declaration.
+  const accountList = metadataTool?.description.match(/^[ \t]*\/\/[ \t]*\[[ \t]*\r?\n[\s\S]*?^[ \t]*\/\/[ \t]*\][ \t]*\r?$/m)?.[0];
+  if (!accountList) throw new Error(`Google Drive 연결 목록을 확인할 수 없습니다 (도구 제공: ${Boolean(metadataTool)}).`);
+
+  let accounts;
+  try {
+    accounts = JSON.parse(accountList.replace(/^[ \t]*\/\/[ \t]*/gm, ''));
+  } catch {
+    throw new Error('Google Drive 도구의 연결 목록이 JSON 배열 형식이 아닙니다.');
+  }
+  const matching = accounts.filter(account => String(account?.profile_email ?? '').toLowerCase() === email);
+  if (matching.length !== 1) {
+    throw new Error(`Google Drive 동문회 계정 ${email} 연결을 한 개로 확인해야 합니다 (일치: ${matching.length}개).`);
+  }
+  const linkId = matching[0].link_id;
+  if (typeof linkId !== 'string' || !linkId.trim()) {
+    throw new Error(`Google Drive 동문회 계정 ${email}에 사용할 연결 ID가 없습니다.`);
+  }
+  return linkId;
+}
+
+return async function run({phase, space, checkpoint, classifications, production = false, onboarding = false, dailyRequestId}) {
+  const scheduled = dailyRequestId !== undefined;
+  if (scheduled && (production !== false || onboarding !== true || checkpoint !== undefined || classifications !== undefined ||
+      !['prepare','submit','read','resume'].includes(phase))) {
+    throw new Error('예약은 현재 은행 조회와 두 장부·개발 DB 검산만 실행합니다.');
+  }
   const root = '/Users/raphael/Playground/dgkmaWeb';
   const skill = '.agents/skills/dgkma-ibk-quick-ledger/scripts/';
   const shared = '.agents/skills/dgkma-bank-ledger/scripts/';
-  const account = sheetsLinkId;
-  if (typeof account !== 'string' || !account.trim()) throw new Error('회계 장부의 Google Sheets 연결을 지정하세요.');
+  const account = resolveLedgerSheetsLinkId();
   const ids = ['1d9C3cMd_0MomQtF5cfAk-9doVKRxsy8OKiO1MqvYqA0', '1aStEZeCSHIUqS4W81umlW8B3pMCJpx-u5Oe_IHcD49k'];
   const quote = s => "'" + String(s).replaceAll("'", "'\\''") + "'";
   const readCode = async path => {
@@ -12,9 +41,9 @@ return async function run({phase, space, checkpoint, classifications, sheetsLink
     if (result.exit_code !== 0 || result.output.startsWith('Warning: truncated')) throw new Error(path + ' 읽기 실패');
     return result.output.replace(/^import .*;\s*$/gm, '').replace(/^export /gm, '');
   };
-  const code = await Promise.all([shared + 'ibk-transactions.mjs', shared + 'compare-ibk.mjs', skill + 'ledger-plan.mjs'].map(readCode));
-  const {checkpointFor, planLedger, verifyLedger, timestamp} = new Function(
-    code.join('\n') + '\nreturn {checkpointFor, planLedger, verifyLedger, timestamp};',
+  const code = await Promise.all([shared + 'ibk-transactions.mjs', shared + 'compare-ibk.mjs', skill + 'ledger-plan.mjs', 'scripts/lib/rights-ledger-window.mjs'].map(readCode));
+  const {checkpointFor, planLedger, verifyLedger, compareBooks, timestamp, verifiedDuesWindow} = new Function(
+    code.join('\n') + '\nreturn {checkpointFor, planLedger, verifyLedger, compareBooks, timestamp, verifiedDuesWindow};',
   )();
   const bankSheet = 1769184386, annualSheet = 766788766;
   const packet = (r, what) => {
@@ -37,7 +66,7 @@ return async function run({phase, space, checkpoint, classifications, sheetsLink
     const [b, a] = bound;
     const [bank, annual, headers, head, settlement] = await Promise.all([
       ranges(ids[0], b.title, 'A4:M' + b.gridProperties.rowCount),
-      ranges(ids[1], a.title, 'B4:N' + a.gridProperties.rowCount),
+      ranges(ids[1], a.title, 'B4:' + (a.gridProperties.columnCount >= 15 ? 'O' : 'N') + a.gridProperties.rowCount),
       ranges(ids[0], b.title, 'A2:A2'),
       ranges(ids[1], a.title, 'H1:H1'),
       ranges(ids[1], a.title, 'J1:N30'),
@@ -66,55 +95,102 @@ return async function run({phase, space, checkpoint, classifications, sheetsLink
     if (r.output.startsWith('Warning: truncated')) throw new Error('실행 결과가 잘렸습니다. 같은 조회 결과를 다시 읽으세요.');
     return r.output;
   }
+  // Local receipt operations do not require the browser/DB privileges used by command().
+  async function dailyStep(action, evidence) {
+    const args = ['node','scripts/ibk-daily-ledger.mjs',action,'--request',dailyRequestId];
+    if (evidence) args.push('--evidence',JSON.stringify(evidence));
+    const result = await tools.exec_command({workdir:root,cmd:args.map(quote).join(' '),max_output_tokens:500});
+    if (result.exit_code !== 0) throw new Error('은행 예약 작업의 ' + action + ' 확인 실패');
+    return JSON.parse(result.output);
+  }
+  const job = scheduled ? await dailyStep('context') : null;
+  if (job?.status === 'verified') return {complete:true,phase:'검산 완료', ...job};
   const cli = skill + 'inquiry.mjs';
   if (phase === 'prepare') {
     const input = await readBooks();
     const to = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
-    const point = checkpointFor({...input, checkpoint:checkpoint ?? load('dgkma-ibk-last-verified')}, to);
-    const output = await command([cli,'prepare-verified','--checkpoint',JSON.stringify(point),'--replace-existing'], '검산 거래일부터 기업은행 빠른조회 화면을 준비합니다.');
-    return JSON.parse(output);
+    const point = checkpointFor({...input, checkpoint:scheduled ? job.checkpoint : checkpoint ?? load('dgkma-ibk-last-verified')}, to);
+    const freshness = scheduled ? ['--submitted-since',job.startedAt] : [];
+    const output = await command([cli,'prepare-verified','--checkpoint',JSON.stringify(point),'--replace-existing',...freshness], '검산 거래일부터 기업은행 빠른조회 화면을 준비합니다.');
+    const prepared = JSON.parse(output);
+    if (!scheduled) return prepared;
+    await dailyStep('bind',{space:String(prepared.space),from:point});
+    return {space:prepared.space,page:prepared.page,stage:prepared.stage};
   }
-  if (!['submit','read','resume'].includes(phase)) throw new Error('prepare, submit, read, resume 중 하나를 사용하세요.');
+  if (!['submit','read','resume','audit'].includes(phase)) throw new Error('prepare, submit, read, resume, audit 중 하나를 사용하세요.');
   if (!/^[1-9]\d*$/.test(String(space))) throw new Error('은행 작업 공간 번호를 확인하세요.');
-  const session = 'dgkma-quick-ledger-' + space;
+  if (scheduled && job.space !== String(space)) throw new Error('이번 예약에서 준비한 은행 작업 공간을 확인하세요.');
+  const session = 'dgkma-quick-ledger-' + space + (scheduled ? '-' + dailyRequestId : '');
   let state;
-  if (phase === 'resume') state = load(session);
+  if (phase === 'resume' || phase === 'audit') state = load(session);
   else {
-    const output = await command([cli, phase, '--space', String(space), '--ledger'], '기업은행에서 검산 거래까지 입출금을 읽습니다.', 25000);
+    const freshness = scheduled ? ['--submitted-since', job.startedAt] : [];
+    const output = await command([cli, phase, '--space', String(space), '--ledger', ...freshness], '기업은행에서 검산 거래까지 입출금을 읽습니다.', 25000);
     state = {inquiry:JSON.parse(output), duesChanged:false};
     store(session, state);
   }
   if (!state?.inquiry?.complete) throw new Error(JSON.stringify(state?.inquiry?.issues ?? ['보관된 조회 결과가 없습니다.']));
   const inquiry = state.inquiry;
   const input = await readBooks();
-  const plan = planLedger({...input, inquiry, checkpoint:inquiry.checkpoint, classifications});
+  const audit = phase === 'audit';
+  const plan = audit ? {added:{bank:0,annual:0},unclassified:[],bank:{requests:[]},annual:{requests:[]}} :
+    planLedger({...input, inquiry, checkpoint:inquiry.checkpoint, classifications});
   state.duesChanged ||= plan.duesChanged;
   const pending = new Map((state.unclassified ?? []).map(item => [item.row,item]));
   for (const item of plan.unclassified) pending.set(item.row,item);
   state.unclassified = [...pending.values()];
   store(session, state);
+  if (scheduled) {
+    await dailyStep('stage', {space:String(space), queriedAt:inquiry.queriedAt, from:inquiry.checkpoint, to:inquiry.last,
+      newCount:inquiry.transactions.length - 1, bankAdded:plan.added.bank, annualAdded:plan.added.annual});
+  }
   for (const part of [plan.bank, plan.annual]) {
     if (part.requests.length) packet(await tools.mcp__codex_apps__google_drive_batch_update_spreadsheet({
       ...part, link_id:account,
     }), '장부 쓰기');
   }
-  const updated = await readBooks();
-  const verified = verifyLedger({...updated, inquiry, checkpoint:inquiry.checkpoint});
+  const updated = audit ? input : await readBooks();
+  const verified = verifyLedger({...updated, inquiry, checkpoint:inquiry.checkpoint,
+    settlement:{...updated.settlement,opening:updated.openingBalance,closing:inquiry.last.balance}});
   const summary = {...verified, added:plan.added, queriedAt:inquiry.queriedAt, unclassified:state.unclassified};
-  if (!verified.complete) return {...summary, phase:'장부 재검산 필요'};
-  store('dgkma-ibk-last-verified', verified.checkpoint);
-  const confirmedDues = updated.annual.values.filter(r => r[5] === '회비수입' && r[7] === '기업' &&
-    r[12] && timestamp(r[0]) >= inquiry.checkpoint.at);
-  const newDues = confirmedDues.some(r => inquiry.transactions.slice(1).some(tx =>
-    tx.at === timestamp(r[0]) && tx.credit - tx.debit === r[2] && tx.balance === r[3]));
-  let db;
-  if (state.duesChanged || newDues) {
-    const flags = production ? ['--production','--apply'] : ['--apply'];
+  if (!verified.complete) return scheduled ? {complete:false,phase:'장부 재검산 필요'} : {...summary,phase:'장부 재검산 필요'};
+  const comparison = compareBooks({...updated,inquiry,checkpoint:inquiry.checkpoint});
+  const scope = verifiedDuesWindow(inquiry,verified,comparison,updated.annual,timestamp);
+  let db, ledgerResult;
+  if (state.duesChanged || scope.entries.length || onboarding) {
+    const duesToSync = state.duesChanged || scope.entries.length;
+    const flags = [...(production && duesToSync ? ['--production'] : []), audit || !duesToSync ? '--verify' : '--apply'];
     try {
-      db = await command(['scripts/sync-dues-development.mjs', ...flags], '새 회비를 홈페이지 DB에 반영하고 납부액과 횟수를 검산합니다.', 10000);
+      db = await command(['scripts/sync-dues-development.mjs', ...flags,'--onboarding-scope', JSON.stringify(scope)],
+        audit ? '기존 빠른조회 결과를 사용해 회원별 납부액·횟수와 전후 자격을 읽기 전용으로 검산합니다.' :
+        '새 회비를 홈페이지 DB에 반영하고 납부액과 횟수를 검산합니다.', 10000);
+      ledgerResult = JSON.parse(db.trim().split('\n').at(-1)).ledgerResult;
+      if (!ledgerResult) throw new Error('검산 결과 파일 경로가 없습니다.');
     } catch (error) {
+      if (scheduled) return {complete:false,phase:'장부 검산 완료, 개발 DB 검산 미완료'};
       return {...summary, complete:false, phase:'장부 검산 완료, 홈페이지 DB 검산 미완료', dbError:error.message};
     }
+  } else {
+    const out = await command(['scripts/rights-member-onboarding.mjs','empty-ledger','--scope',JSON.stringify(scope)],
+      '이번 검산에서 신규 회비 배분이 없음을 로컬에 기록합니다.');
+    ledgerResult = JSON.parse(out).ledgerResult;
   }
-  return {...summary, phase:'검산 완료', newTransactions:inquiry.transactions.length - 1, db};
+  if (!audit) store('dgkma-ibk-last-verified', verified.checkpoint);
+  const result = {...summary, phase:'검산 완료', newTransactions:inquiry.transactions.length - 1, db, ledgerResult};
+  if (onboarding) {
+    result.onboardingPlan = JSON.parse(await command(['scripts/rights-member-onboarding.mjs','plan',
+      '--ledger-result',ledgerResult,'--summary',...(scheduled ? ['--kakao-mcp-only'] : [])],
+    '검산 결과와 기존 미처리 명단으로 카카오톡 안내 계획을 준비합니다.'));
+  }
+  if (scheduled) {
+    const matchedRows = comparison.annual.matches.filter(match => match.transaction > 1).map(match => match.row);
+    const feeRows = scope.entries.flatMap(entry => entry.feeRows);
+    const unresolved = [...new Set([...matchedRows, ...feeRows, ...scope.unclassified.map(item => item.row)])].filter(row => {
+      const cells = updated.annual.values[row - updated.annual.firstRow];
+      return !cells?.[5] || (cells[5] === '회비수입' && !cells[12]) || scope.unclassified.some(item => item.row === row);
+    }).sort((a,b) => a-b);
+    const proof = await dailyStep('finish', {planHash:result.onboardingPlan.approval, unclassifiedRows:unresolved});
+    return {complete:true,phase:'검산 완료',...proof};
+  }
+  return result;
 };

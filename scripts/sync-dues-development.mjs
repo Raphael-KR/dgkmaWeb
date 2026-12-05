@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { prepareDues } from "./lib/dues-sync-plan.mjs";
+import { saveLedgerResult, validateWindow } from "./lib/rights-onboarding-files.mjs";
+import { pendingFor, pendingWindows, recordPending } from "./lib/rights-onboarding-pending.mjs";
 
 const reviewDir = fileURLToPath(
   new URL("../local-backups/community-dues-review/", import.meta.url),
@@ -24,7 +26,11 @@ async function readReview(path) {
 function remote(mode, input) {
   return new Promise((resolve, reject) => {
     // The private review (including its HMAC secret) stays on the Mac.
-    const runner = mode.startsWith("production-") ? "node --import tsx" : "node";
+    const runner =
+      mode.startsWith("production-") ||
+      (mode === "verify" && (input?.onboarding || input?.pendingWindows))
+        ? "node --import tsx"
+        : "node";
     const p = spawn(
       "ssh",
       [
@@ -86,6 +92,8 @@ async function main() {
       "initial-evidence": { type: "boolean" },
       review: { type: "string" },
       worker: { type: "string" },
+      "onboarding-scope": { type: "string" },
+      "verify-pending": { type: "string" },
       help: { type: "boolean" },
     },
   });
@@ -109,6 +117,27 @@ async function main() {
     return;
   }
   if (values.apply && values.verify) throw new Error("적용과 조회 전용 검산 중 하나를 지정하세요.");
+  const onboarding = values["onboarding-scope"]
+    ? JSON.parse(values["onboarding-scope"])
+    : undefined;
+  const pending = values["verify-pending"]
+    ? JSON.parse(await readFile(values["verify-pending"], "utf8"))
+    : null;
+  if (pending && (!values.verify || values.apply || values.production || onboarding))
+    throw new Error("미처리 명단은 개발 DB의 --verify 전용입니다.");
+  if (onboarding) {
+    validateWindow(onboarding);
+    if (!values.apply && !values.verify)
+      throw new Error("검산이 끝나야 신규 권리회원을 판정할 수 있습니다.");
+  }
+  const asOf = onboarding?.queriedAt ?? (pending ? new Date().toISOString() : null);
+  const checkOn =
+    asOf && new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date(asOf));
+  const checkIds = pending
+    ? pending.members.map((m) => m.id)
+    : onboarding
+      ? (await pendingFor(checkOn.slice(0, 4))).map((p) => p.member.id)
+      : [];
   if (values["initial-evidence"] && !values.production)
     throw new Error("--initial-evidence에는 --production이 필요합니다.");
   const review = await readReview(values.review);
@@ -121,6 +150,9 @@ async function main() {
     inferred,
     sourceVersion: snapshot.sourceVersion,
     dbVersion: snapshot.dbVersion,
+    onboarding,
+    pendingWindows: pending ? pendingWindows(pending) : undefined,
+    checkCurrent: checkIds.length ? { ids: checkIds, on: checkOn } : undefined,
   };
   const mode = values.apply ? "apply" : values.verify ? "verify" : "preview";
   const result = await remote(mode, input);
@@ -169,6 +201,22 @@ async function main() {
     }
     if (values.apply || values.verify)
       console.log(JSON.stringify({ production: await remote("production-verify", request) }));
+  }
+  if (onboarding) {
+    if (!checked.onboarding) throw new Error("개발 DB에서 기장 전후 회원 자격을 받지 못했습니다.");
+    const ledgerResult = await saveLedgerResult(onboarding, checked.onboarding, {
+      database: "heliumdb",
+      mismatches: checked.mismatches,
+      remaining: checked.added + checked.corrected,
+    });
+    console.log(JSON.stringify({ ledgerResult }));
+  }
+  if (pending) {
+    if (checked.mismatches || checked.added || checked.corrected || !checked.pendingResults)
+      throw new Error("회비수입과 개발 DB의 회원별 검산을 확인하세요.");
+    console.log(
+      JSON.stringify(await recordPending(pending, checked.pendingResults, checked.currentRights)),
+    );
   }
 }
 

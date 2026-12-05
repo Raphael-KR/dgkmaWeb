@@ -41,6 +41,7 @@ export async function readAnnualMembership(
   ids: string[] | null,
   on = koreaCalendarDay(),
   paymentsThrough = on,
+  excludedAllocations: readonly string[] = [],
 ) {
   const priorDay = graceAssessmentDay(on);
   const days = priorDay ? [on, priorDay] : [on];
@@ -86,10 +87,11 @@ export async function readAnnualMembership(
         'createdAt',a.created_at AT TIME ZONE 'UTC') ORDER BY r.received_on DESC,a.id DESC)
         FROM public.payments a JOIN public.dues_receipts r ON r.id=a.dues_receipt_id
         WHERE a.user_id=u.id AND a.year=p.year AND a.type='연회비' AND a.status='ledger_staged'
-          AND r.received_on <= p.paid_through),'[]') AS payments
+          AND r.received_on <= p.paid_through
+          AND NOT coalesce(a.dues_allocation_key=ANY($5::uuid[]),false)),'[]') AS payments
     FROM public.users u CROSS JOIN periods p LEFT JOIN ledger ON ledger.as_of=p.as_of
     WHERE ($1::uuid[] IS NULL OR u.id=ANY($1::uuid[]))`,
-    [ids, on, days, paymentsThrough],
+    [ids, on, days, paymentsThrough, excludedAllocations],
   );
   const prior = new Map(rows.filter((r) => r.asOf === priorDay).map((r) => [r.id, r]));
   return rows.filter((r) => r.asOf === on).map((r) => evaluateMember(r, prior.get(r.id)));

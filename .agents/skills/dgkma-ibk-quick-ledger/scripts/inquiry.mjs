@@ -39,7 +39,7 @@ const print = data => process.stdout.write(JSON.stringify(data) + '\n');
 function main() {
   const {values,positionals} = parseArgs({ allowPositionals:true, options:{
     from:{type:'string'}, to:{type:'string'}, space:{type:'string'}, ledger:{type:'boolean'}, checkpoint:{type:'string'},
-    'replace-existing':{type:'boolean'}, help:{type:'boolean',short:'h'},
+    'replace-existing':{type:'boolean'}, 'submitted-since':{type:'string'}, help:{type:'boolean',short:'h'},
   }});
   const [action] = positionals;
   if (values.help || !action) { console.log(usage); return; }
@@ -83,13 +83,19 @@ function main() {
     const state = {...ids,range};
     if (existsSync(stateFile)) {
       const saved = JSON.parse(readFileSync(stateFile,'utf8'));
-      if (JSON.stringify(saved.range) === JSON.stringify(range) && saved.page === ids.page) {
+      const submitted = stateFile + '.submitted';
+      const sameRange = JSON.stringify(saved.range) === JSON.stringify(range) && saved.page === ids.page;
+      const since = values['submitted-since'];
+      if (since !== undefined && !Number.isFinite(Date.parse(since))) throw new Error('예약 시작 시각을 확인하세요.');
+      const recorded = since && existsSync(submitted) ? Date.parse(readFileSync(submitted,'utf8')) : null;
+      if (recorded !== null && !Number.isFinite(recorded)) throw new Error('기존 조회 제출 시각을 확인할 수 없습니다.');
+      const stale = recorded !== null && recorded < Date.parse(since);
+      if (sameRange && !stale) {
         print({...saved,stage:'existing-session'}); return;
       }
       if (!values['replace-existing'] || saved.space !== ids.space || saved.page !== ids.page) {
         throw new Error('공간 ' + ids.space + '에 진행 중인 다른 조회가 있습니다. 기존 공간과 기간을 확인하세요.');
       }
-      const submitted = stateFile + '.submitted';
       if (!existsSync(submitted)) throw new Error('이전 조회 제출 상태가 불명확해 같은 공간을 재사용할 수 없습니다.');
       const completed = ego(attach + 'return await ui.completedResultPage(page,opts.range);', saved);
       if (!completed) throw new Error('이전 조회 결과가 같은 공간에 정상 완료된 것을 확인하지 못했습니다. 기존 조회를 먼저 확인하세요.');
@@ -109,6 +115,19 @@ function main() {
   const submit = action === 'submit';
   if (values.ledger && !state.range.checkpoint) throw new Error('기장용 조회는 prepare-ledger에서 시작하세요.');
   if (submit && existsSync(intent)) throw new Error('조회 제출 기록이 있습니다. 같은 공간에서 read를 사용하세요.');
+  const since = values['submitted-since'];
+  if (since !== undefined) {
+    const start = Date.parse(since);
+    if (!values.ledger || !Number.isFinite(start) || state.range.to !== kstToday() || start > Date.now()) {
+      throw new Error('예약 요청의 조회 기준일과 장부 범위를 확인하세요.');
+    }
+    if (!submit) {
+      const recorded = existsSync(intent) ? Date.parse(readFileSync(intent,'utf8')) : NaN;
+      if (!Number.isFinite(recorded) || recorded < start || recorded > Date.now()) {
+        throw new Error('이번 예약에서 제출한 시각을 확인할 수 없습니다. 기존 결과를 당일 조회로 쓸 수 없습니다.');
+      }
+    }
+  }
   const args = {...state,intent,submit,ledger:!!values.ledger};
   const result = ego(attach + [
     'const fs=await import("node:fs");',
