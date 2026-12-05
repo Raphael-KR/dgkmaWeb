@@ -236,7 +236,7 @@ export async function runDaily({ lockFd, blockWrites }) {
         });
       }
       report.held += result.held.length;
-      if (result.welcomeIssue || result.held.length || result.members.some((m) => m.issue))
+      if (result.welcomeIssue || result.held.length)
         report.status = "partial";
       for (const check of result.welcomeChecks) {
         if (check.status !== "verified" || welcomed.has(check.hash)) continue;
