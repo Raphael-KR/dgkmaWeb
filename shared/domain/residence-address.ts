@@ -67,5 +67,7 @@ export function regionFromResidenceAddress(address: string): Province | "해외"
   return null;
 }
 
+export const MAX_RESIDENCE_ADDRESS_LENGTH = 300;
+
 export const residenceAddressHint =
   "국내는 시·도부터, 해외는 국가명부터 상세 주소까지 입력해 주세요.";

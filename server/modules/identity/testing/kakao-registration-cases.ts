@@ -26,11 +26,60 @@ import {
 } from "./kakao-oauth-fixtures";
 
 export function registerKakaoRegistrationCases() {
+  test("a missing required birth consent is requested once without asking for shipping", async () => {
+    const profile = {
+      ...newKakaoUserInfo,
+      kakao_account: { ...newKakaoUserInfo.kakao_account, birthyear_needs_agreement: true },
+    };
+    const server = await startServer({
+      getKakaoOAuthConfig: () => ({ ...config, birthDateScopeEnabled: true }),
+      kakaoFetch: async (url) => {
+        const response = String(url).includes("/oauth/token")
+          ? { access_token: "test-access-token" }
+          : profile;
+        return new Response(JSON.stringify(response));
+      },
+      kakaoAuthStorage: kakaoAuthStorageDouble(),
+    });
+    try {
+      const first = await exchangeKakaoAuthorization(server.baseUrl);
+      assert.equal(first.status, 202);
+      assert.deepEqual(await first.json(), { requiresBirthConsent: true });
+      const retry = await fetch(`${server.baseUrl}/api/auth/kakao/start?consent=birth`, {
+        redirect: "manual",
+      });
+      assert.equal(retry.status, 302);
+      const location = new URL(retry.headers.get("location") ?? "");
+      assert.equal(location.searchParams.get("scope"), "birthyear,birthday");
+      assert.ok(config.registrationTerms);
+      assert.equal(
+        location.searchParams.get("service_terms"),
+        Object.values(config.registrationTerms).join(","),
+      );
+      const cookie = retry.headers.get("set-cookie");
+      const state = location.searchParams.get("state");
+      assert.ok(cookie && state);
+      const declined = await exchangeKakaoAuthorization(
+        server.baseUrl,
+        { code: "test-code" },
+        { cookie, state },
+      );
+      assert.equal(declined.status, 403);
+      assert.equal((await declined.json()).requiresBirthConsent, undefined);
+    } finally {
+      await server.close();
+    }
+  });
+
   test("Kakao identity does not record an application until the applicant submits it", async () => {
     const submissions: unknown[] = [];
+    const responses = kakaoResponses();
     const server = await startServer({
-      getKakaoOAuthConfig: () => config,
-      kakaoFetch: kakaoResponses(),
+      getKakaoOAuthConfig: () => ({ ...config, birthDateScopeEnabled: true }),
+      kakaoFetch: async (url) => {
+        assert.ok(!String(url).includes("/shipping_address"));
+        return responses();
+      },
       kakaoAuthStorage: kakaoAuthStorageDouble({
         findAlumniByName: async () => [alumniRecord],
         createUserWithAlumniClaim: async (_user, _name, _phone, _startedAt, application) => {
@@ -42,7 +91,10 @@ export function registerKakaoRegistrationCases() {
     try {
       const identity = await exchangeKakaoAuthorization(server.baseUrl);
       assert.equal(identity.status, 202);
-      assert.equal((await identity.clone().json()).requiresApplication, true);
+      const first = await identity.clone().json();
+      assert.equal(first.requiresApplication, true);
+      assert.equal(first.suggestion?.suggestedAddress, undefined);
+      assert.equal(first.suggestion?.suggestedBirthDate, undefined);
       assert.deepEqual(submissions, []);
 
       const cookie = identity.headers.get("set-cookie");
@@ -74,7 +126,7 @@ export function registerKakaoRegistrationCases() {
     }
   });
 
-  test("an applicant can edit a suggested shipping address before the one application is submitted", async () => {
+  test("an applicant confirms the suggested solar birth date and enters their own address", async () => {
     const updatedAddress = "부산 해운대구 센텀로 1";
     const userInfo = {
       ...newKakaoUserInfo,
@@ -96,20 +148,9 @@ export function registerKakaoRegistrationCases() {
     const server = await startServer({
       getKakaoOAuthConfig: () => ({
         ...config,
-        shippingAddressEnabled: true,
         birthDateScopeEnabled: true,
       }),
-      kakaoFetch: async (url) => {
-        if (!String(url).endsWith("/shipping_address")) return responses();
-        return Response.json({
-          user_id: newKakaoUserInfo.id,
-          shipping_address: {
-            is_default: true,
-            base_address: registrationDetails.residenceAddress,
-            receiver_name: "판교",
-          },
-        });
-      },
+      kakaoFetch: responses,
       kakaoAuthStorage: kakaoAuthStorageDouble({
         findAlumniByName: async () => [alumniRecord],
         createUserWithAlumniClaim: async (_user, _name, _phone, _startedAt, application) => {
@@ -128,7 +169,6 @@ export function registerKakaoRegistrationCases() {
       assert.equal(identity.status, 202);
       assert.deepEqual((await identity.json()).suggestion, {
         suggestedBirthDate: registrationDetails.birthDate,
-        suggestedAddress: registrationDetails.residenceAddress,
       });
       assert.deepEqual(branches, []);
       const cookie = identity.headers.get("set-cookie");
@@ -168,7 +208,7 @@ export function registerKakaoRegistrationCases() {
     const responses = kakaoResponses();
     let shippingRequests = 0;
     const server = await startServer({
-      getKakaoOAuthConfig: () => ({ ...config, shippingAddressEnabled: true }),
+      getKakaoOAuthConfig: () => ({ ...config, birthDateScopeEnabled: true }),
       kakaoFetch: async (url) => {
         if (String(url).endsWith("/shipping_address")) shippingRequests++;
         return responses();

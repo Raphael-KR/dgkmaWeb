@@ -10,7 +10,6 @@ import type { RouteContext } from "../../lib/route-context";
 import { buildKakaoTokenBody } from "../../integrations/kakao/kakao-oauth-config";
 import {
   readAgreedKakaoTerms,
-  readDefaultKakaoAddress,
   requestKakaoToken,
   requestKakaoUser,
 } from "../../integrations/kakao/kakao-client";
@@ -41,7 +40,12 @@ function readBirthday(value: unknown, type: KakaoLoginProfile["birthdayType"]): 
   return day <= lastDay ? value : null;
 }
 
-export async function readKakaoProfile(code: string, res: Response, context: RouteContext) {
+export async function readKakaoProfile(
+  code: string,
+  res: Response,
+  context: RouteContext,
+  birthConsentRequested: boolean,
+) {
   const { getKakaoOAuthConfig, kakaoFetch } = context;
   const config = getKakaoOAuthConfig();
   const params = buildKakaoTokenBody(config, code);
@@ -112,6 +116,19 @@ export async function readKakaoProfile(code: string, res: Response, context: Rou
   }
   const photoNeedsAgreement = account.profile_image_needs_agreement === true;
   const birthdayNeedsAgreement = account.birthday_needs_agreement === true;
+  if (
+    config.birthDateScopeEnabled &&
+    (birthdayNeedsAgreement || account.birthyear_needs_agreement === true)
+  ) {
+    if (birthConsentRequested) {
+      res.status(403).json({
+        message: "회원 신상신고를 위해 카카오에서 출생연도와 생일 제공에 동의해 주세요.",
+      });
+    } else {
+      res.status(202).json({ requiresBirthConsent: true });
+    }
+    return;
+  }
   const photo = photoSchema.safeParse(account.profile?.profile_image_url);
   const profileImage = !photoNeedsAgreement && photo.success ? photo.data : null;
   const calendar = account.birthday_type;
@@ -161,12 +178,8 @@ export async function readKakaoProfile(code: string, res: Response, context: Rou
     birthdayNeedsAgreement,
     ...(serviceTerms && { serviceTerms }),
   };
-  // This closure and the access token live only for the current OAuth request.
-  const suggestDetails = async (): Promise<RegistrationSuggestion> => ({
-    suggestedBirthDate: birthDate?.success ? birthDate.data : undefined,
-    suggestedAddress: config.shippingAddressEnabled
-      ? await readDefaultKakaoAddress(tokenData.access_token, kakaoId, kakaoFetch)
-      : undefined,
-  });
-  return { profile, suggestDetails };
+  const suggestion: RegistrationSuggestion | undefined = birthDate?.success
+    ? { suggestedBirthDate: birthDate.data }
+    : undefined;
+  return { profile, suggestion };
 }

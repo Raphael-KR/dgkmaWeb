@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readAgreedKakaoTerms, readDefaultKakaoAddress } from "./kakao-client";
+import { readAgreedKakaoTerms } from "./kakao-client";
 import { buildKakaoAuthorizeUrl, type KakaoOAuthConfig } from "./kakao-oauth-config";
 import { regionFromResidenceAddress } from "@shared/domain/residence-address";
 import {
+  currentRegistrationTerms,
+  memberDetailsVersionFor,
   memberRegistrationUpdateSchema,
+  needsMemberConfirmation,
   registrationDetailsSchema,
+  registrationTermTags,
 } from "@shared/contracts/member-registration";
 
-const tags = { bylaws: "bylaws_v1", privacy: "privacy_v1", seoulRoster: "roster_v1" };
+const tags = { bylaws: "bylaws_v1", privacy: "privacy_v1" };
 const id = "987654321";
 const termRows = Object.values(tags).map((tag) => ({
   tag,
@@ -23,23 +27,24 @@ const response =
 const base = "경기 성남시 분당구 판교역로 231";
 const details = { birthDate: "1999-03-01", residenceAddress: base };
 
-test("only the three required, dated, agreed tags for the authenticated applicant count", async () => {
+test("the applicant's two required terms must each have one dated agreement", async () => {
   const proof = await readAgreedKakaoTerms(
     "token",
     id,
     tags,
     response({ id, service_terms: termRows }),
   );
-  assert.deepEqual(proof?.seoulRoster, {
-    tag: tags.seoulRoster,
+  assert.deepEqual(proof?.privacy, {
+    tag: tags.privacy,
     agreed: true,
-    agreedAt: termRows[2].agreed_at,
+    agreedAt: termRows[1].agreed_at,
   });
   for (const rows of [
-    termRows.slice(0, 2),
-    [...termRows, termRows[2]],
+    termRows.slice(0, 1),
+    termRows.slice(1),
+    [...termRows, termRows[1]],
     ...[{ agreed: false }, { agreed_at: null }, { required: false }, { tag: "prior_terms" }].map(
-      (change) => [...termRows.slice(0, 2), { ...termRows[2], ...change }],
+      (change) => [termRows[0], { ...termRows[1], ...change }],
     ),
   ]) {
     assert.equal(
@@ -58,51 +63,32 @@ test("only the three required, dated, agreed tags for the authenticated applican
   );
 });
 
-test("shipping suggestion includes only the default base and detail address", async () => {
-  const shipping_address = {
-    is_default: true,
-    base_address: base,
-    detail_address: "6층",
-    receiver_name: "판교",
-    receiver_phone_number1: "031-123-2345",
+test("removing a term preserves a member's existing confirmation of the two current documents", () => {
+  const setting = [tags.bylaws, tags.privacy].join(",");
+  assert.deepEqual(registrationTermTags(setting), tags);
+  assert.deepEqual(registrationTermTags(setting + ",roster_v1"), tags);
+  const agreedAt = termRows[0].agreed_at;
+  const proof = {
+    bylaws: { tag: tags.bylaws, agreed: true, agreedAt },
+    privacy: { tag: tags.privacy, agreed: true, agreedAt },
+  } as const;
+  const previousProof = { ...proof, seoulRoster: { tag: "roster_v1", agreed: false } };
+  assert.deepEqual(currentRegistrationTerms(previousProof, tags), proof);
+  const member = {
+    memberDetailsConfirmedAt: new Date(agreedAt),
+    memberDetailsVersion: memberDetailsVersionFor(proof) + "|roster_v1",
   };
-  const result = await readDefaultKakaoAddress("token", id, async (url, init) => {
-    assert.equal(String(url), "https://kapi.kakao.com/v2/user/shipping_address");
-    assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer token");
-    return Response.json({
-      user_id: id,
-      shipping_address_needs_agreement: false,
-      shipping_address,
-    });
-  });
-  assert.equal(result, base + " 6층");
-  for (const body of [
-    { user_id: id },
-    { user_id: id, shipping_address_needs_agreement: true, shipping_address },
-    { user_id: "123456789", shipping_address },
-    { user_id: id, shipping_address: { ...shipping_address, is_default: false } },
-  ]) {
-    assert.equal(await readDefaultKakaoAddress("token", id, response(body)), undefined);
-  }
-  assert.equal(
-    await readDefaultKakaoAddress("token", id, async () => new Response(null, { status: 403 })),
-    undefined,
-  );
-  assert.equal(
-    await readDefaultKakaoAddress("token", id, async () => {
-      throw new Error("offline");
-    }),
-    undefined,
-  );
+  assert.equal(needsMemberConfirmation(member, proof, tags), false);
+  assert.equal(needsMemberConfirmation(member, proof, { ...tags, privacy: "prior_terms" }), true);
 });
 
-test("optional shipping uses ordinary Kakao consent and the three configured terms", () => {
+test("ordinary Kakao consent uses the two configured terms and no shipping scope", () => {
   const config: KakaoOAuthConfig = {
     environment: "development",
     restApiKey: "route-rest-key",
     clientSecret: "route-client-secret",
     redirectUri: "https://dev.example/kakao-callback",
-    shippingAddressEnabled: true,
+    birthDateScopeEnabled: true,
     registrationTerms: tags,
   };
   const url = new URL(buildKakaoAuthorizeUrl(config, "state"));

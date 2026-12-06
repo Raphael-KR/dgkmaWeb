@@ -67,7 +67,7 @@ export function registerKakaoMemberSessionCases() {
             assert.equal(id, member.id);
             assert.deepEqual(terms, {
               ...termProof,
-              seoulRoster: { ...termProof.seoulRoster, tag: tags.seoulRoster },
+              privacy: { ...termProof.privacy, tag: tags.privacy },
             });
             const confirmed = confirmedMemberDetails(details, terms);
             storedDetails = details;
@@ -131,7 +131,7 @@ export function registerKakaoMemberSessionCases() {
       assert.equal(member.joinedAt, joinedAt);
 
       // An old session and old provider evidence cannot satisfy newly required terms.
-      tags = { ...termTags, seoulRoster: "prior_terms" };
+      tags = { ...termTags, privacy: "prior_terms" };
       assert.equal(
         (await (await fetch(server.baseUrl + "/api/auth/me", { headers })).json()).user
           .needsMemberDetails,

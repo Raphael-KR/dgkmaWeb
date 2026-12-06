@@ -1,4 +1,7 @@
-import { registrationTermTags } from "@shared/contracts/member-registration";
+import {
+  registrationTermTags,
+  type RegistrationTermTags,
+} from "@shared/contracts/member-registration";
 
 export type KakaoOAuthEnvironment = "development" | "production";
 
@@ -8,8 +11,7 @@ export type KakaoOAuthConfig = Readonly<{
   clientSecret: string;
   redirectUri: string;
   birthDateScopeEnabled?: boolean;
-  shippingAddressEnabled?: boolean;
-  registrationTerms?: { bylaws: string; privacy: string; seoulRoster: string };
+  registrationTerms?: RegistrationTermTags;
 }>;
 
 export class KakaoOAuthConfigurationError extends Error {
@@ -77,12 +79,15 @@ export function resolveKakaoOAuthConfig(env: NodeJS.ProcessEnv = process.env): K
     environment,
     ...values,
     ...(env[`${prefix}_BIRTH_DATE_SCOPE_ENABLED`] === "1" && { birthDateScopeEnabled: true }),
-    ...(env[`${prefix}_SHIPPING_ADDRESS_ENABLED`] === "1" && { shippingAddressEnabled: true }),
     ...(tags && { registrationTerms: tags }),
   });
 }
 
-export function buildKakaoAuthorizeUrl(config: KakaoOAuthConfig, state: string): string {
+export function buildKakaoAuthorizeUrl(
+  config: KakaoOAuthConfig,
+  state: string,
+  requestBirthConsent = false,
+): string {
   const scope = config.environment === "production" ? KAKAO_PRODUCTION_SCOPE : KAKAO_BASE_SCOPE;
   const params = new URLSearchParams({
     client_id: config.restApiKey,
@@ -94,8 +99,10 @@ export function buildKakaoAuthorizeUrl(config: KakaoOAuthConfig, state: string):
   if (config.registrationTerms)
     params.set("service_terms", Object.values(config.registrationTerms).join(","));
   // Normal signup uses the app's configured required and optional account items.
-  // Do not turn an optional shipping address into an incremental consent requirement.
-  if (config.shippingAddressEnabled) params.delete("scope");
+  if (config.registrationTerms && config.birthDateScopeEnabled)
+    params.delete("scope");
+  if (config.birthDateScopeEnabled && requestBirthConsent)
+    params.set("scope", "birthyear,birthday");
   return `https://kauth.kakao.com/oauth/authorize?${params.toString()}`;
 }
 

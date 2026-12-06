@@ -25,6 +25,8 @@ externalPort = 3002
 
 [env]
 PORT = "5000"
+KAKAO_DEV_REGISTRATION_TERMS = "dgkma_bylaws_20260228,dgkma_member_privacy_20261207"
+KAKAO_DEV_BIRTH_DATE_SCOPE_ENABLED = "1"
 
 [workflows]
 runButton = "Project"

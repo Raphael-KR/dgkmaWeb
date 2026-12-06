@@ -6,20 +6,20 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 
 ## 기준 소스와 마지막 DB 관찰
 
-카탈로그 기준일은 **2026-11-30 KST**다. 표는 [스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 확인한 각 환경의 `public` 스키마를 나타낸다.
+공통 카탈로그 기준일은 **2026-11-30 KST**다. 개발 회원 신상정보 관련 객체와 아래 개발 집계는 **2026-12-07 KST**에 재확인했다. 표는 [스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 확인한 각 환경의 `public` 스키마를 나타낸다.
 
-구조 정의는 [Drizzle 테이블](../../server/db/schema/index.ts), [런타임 세션 테이블](../../server/index.ts), [회원 상태 제약과 트리거](../../scripts/lib/member-status-contract.sql), [회비 원장과 배분](../../scripts/lib/dues-ledger-contract.sql), [연도별 회비 판정 구조를 정의하는 개발용 SQL](../../scripts/add-annual-dues-development.sql)에 있다. `shared/schema.ts`는 Drizzle 정의와 타입을 다시 내보낸다. [회원 신상 정보와 입회 근거 변경안](#회원-신상-정보와-입회-근거-변경안)은 개발 후보 범위다.
+구조 정의는 [Drizzle 테이블](../../server/db/schema/index.ts), [런타임 세션 테이블](../../server/index.ts), [회원 상태 제약과 트리거](../../scripts/lib/member-status-contract.sql), [회비 원장과 배분](../../scripts/lib/dues-ledger-contract.sql), [연도별 회비 판정 구조를 정의하는 개발용 SQL](../../scripts/add-annual-dues-development.sql)에 있다. `shared/schema.ts`는 Drizzle 정의와 타입을 다시 내보낸다. [회원 신상 정보와 입회 근거 변경안](#회원-신상-정보와-입회-근거-변경안)은 개발 DB에 적용했다.
 
 | 객체 | 개발 | 운영 |
 |---|---|---|
 | DB / PostgreSQL | heliumdb / 16.10 | neondb / 16.16 |
-| tables / columns | 18 / 175 | 18 / 175 |
-| PK / FK / non-PK UNIQUE / CHECK | 18 / 18 / 13 / 42 | 18 / 18 / 13 / 42 |
+| tables / columns | 18 / 180 | 18 / 175 |
+| PK / FK / non-PK UNIQUE / CHECK | 18 / 18 / 13 / 44 | 18 / 18 / 13 / 42 |
 | indexes / sequences | 39 / 12 | 39 / 12 |
-| view / trigger / policy / routine / enum / domain | 0 / 4 / 0 / 5 / 0 / 0 | 0 / 4 / 0 / 5 / 0 / 0 |
+| view / trigger / policy / routine / enum / domain | 0 / 5 / 0 / 6 / 0 / 0 | 0 / 4 / 0 / 5 / 0 / 0 |
 | RLS | 모든 public 테이블 비활성 | 모든 public 테이블 비활성 |
 
-공통 테이블 18개의 컬럼 이름·타입·NULL 허용 여부·기본값, PK·FK·UNIQUE·CHECK, 인덱스 정의와 공통 함수 5개의 정의가 일치한다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
+개발에는 회원 신상정보 컬럼 5개와 CHECK 2개, 정리 함수·트리거가 각각 1개 더 있다. 공통 구조의 최근 양쪽 대조는 2026-11-30 기준이다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
 
 운영에는 Replit이 관리하는 `_system.replit_database_migrations_v1`이 별도로 있다. 컬럼 5개, PK 1개, 인덱스 2개이며 앱 테이블을 참조하는 FK는 없다. 개발의 사용자 테이블은 모두 `public`에 있다.
 
@@ -287,13 +287,13 @@ PK·인덱스 `pending_registrations_pkey(id)`; FK·별도 UNIQUE 없음. user_d
 
 ### 회원 신상 정보와 입회 근거 변경안
 
-회원 신상 정보와 입회 근거는 같은 `users.id`에 둔다. 아래 컬럼은 적용 후 카탈로그와 대조한다. 가입 심사에는 최초 접수 시각과 신청 당시 카카오가 확인한 회칙·수집이용·서울시 제공 동의 근거만 신청 정보에 기록한다. 생년월일과 주소는 자동 승인한 UUID에 함께 저장하고, 심사가 필요한 신청은 승인 후 본인이 보완한다. 지부는 주소와 같은 UPDATE에서 갱신한다.
+회원 신상 정보와 입회 근거는 같은 `users.id`에 둔다. 개발 DB에서 아래 다섯 컬럼과 두 CHECK의 검증 상태, 상태 변경 트리거의 활성 상태를 확인했다. 운영 적용은 보류한다. 가입 심사에는 최초 접수 시각과 신청 당시 카카오가 확인한 회칙·회원 개인정보 수집이용 동의 근거만 신청 정보에 기록한다. 생년월일과 주소는 자동 승인한 UUID에 함께 저장하고, 심사가 필요한 신청은 승인 후 본인이 보완한다. 지부는 주소와 같은 UPDATE에서 갱신한다.
 
 | 컬럼 | 타입 | 기록 기준 |
 |---|---|---|
 | `birth_date`, `residence_address` | date, text | 본인이 확인한 전체 생년월일과 현재 주소. 두 항목은 함께 저장한다. |
-| `member_details_confirmed_at`, `member_details_version` | timestamptz, text | 본인이 마지막으로 생년월일·현재 주소를 확인해 저장한 시각과 당시의 신상신고 문안 버전·카카오 약관 태그 세 개. 로그인만으로 갱신하지 않는다. |
-| `admission_record` | jsonb | 실제 신규 신청의 접수·승인 시각(`submittedAt`, `confirmedAt`), 문안 버전과 승인 방식(`automatic`, `administrator`). 가입 근거가 없는 기존 회원이 신상정보를 보완하면 `existing_member`와 실제 보완 시각(`detailsConfirmedAt`)만 기록하고 과거 입회 신청·승인 시각은 만들지 않는다. 신상 정보 갱신 시 최초 신청·승인 시각을 보존한다. `serviceTerms`에는 회칙·수집이용·서울시 제공 각각의 카카오 약관 태그, 실제 동의 여부와 동의 시각을 기록한다. 재동의로 값이 달라지면 종전 근거를 `previousServiceTerms`에 보존한다. |
+| `member_details_confirmed_at`, `member_details_version` | timestamptz, text | 본인이 마지막으로 생년월일·현재 주소를 확인해 저장한 시각과 당시의 신상신고 문안 버전·카카오 약관 태그 두 개. 로그인만으로 갱신하지 않는다. |
+| `admission_record` | jsonb | 실제 신규 신청의 접수·승인 시각(`submittedAt`, `confirmedAt`), 문안 버전과 승인 방식(`automatic`, `administrator`). 가입 근거가 없는 기존 회원이 신상정보를 보완하면 `existing_member`와 실제 보완 시각(`detailsConfirmedAt`)만 기록하고 과거 입회 신청·승인 시각은 만들지 않는다. 신상 정보 갱신 시 최초 신청·승인 시각을 보존한다. `serviceTerms`에는 회칙과 회원 개인정보 수집·이용에 대한 카카오 약관 태그, 실제 동의 여부와 동의 시각을 기록한다. 재동의로 값이 달라지면 종전 근거를 `previousServiceTerms`에 보존한다. |
 
 모든 추가 컬럼은 NULL을 허용하고 기본값은 없다. 공통 계정·명부·검색·게시판의 명시적 응답 필드에는 이 컬럼을 포함하지 않는다. 최초 입회일과 홈페이지 가입일은 기존 기준으로 산출한다. 명부 보존 항목과 회원 변동 이력은 기존 기준을 따르며 탈퇴·사망 상태로 전환하면 회원 신상 정보와 입회 확인 자료를 비운다. [적용용 SQL](../../scripts/add-member-details.sql)
 

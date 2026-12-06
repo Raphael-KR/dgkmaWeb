@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from "express";
 import {
-  matchesRegistrationTerms,
+  currentRegistrationTerms,
   memberRegistrationUpdateSchema,
 } from "@shared/contracts/member-registration";
 import type { RouteContext } from "../../lib/route-context";
@@ -17,9 +17,9 @@ export function registerMemberRegistrationRoutes(app: Express, context: RouteCon
     if (!userId) return res.status(401).json({ message: "회원 로그인이 필요합니다." });
     try {
       const tags = context.getRegistrationTerms();
-      const terms = req.session.memberServiceTerms;
+      const terms = currentRegistrationTerms(req.session.memberServiceTerms, tags);
       if (req.method === "GET" || req.method === "HEAD") {
-        if (!matchesRegistrationTerms(terms, tags)) {
+        if (!terms) {
           return res.json({ details: null, termsAvailable: Boolean(tags), hasCurrentTerms: false });
         }
         const registration = await getOwnRegistrationDetails(userId);
@@ -30,7 +30,7 @@ export function registerMemberRegistrationRoutes(app: Express, context: RouteCon
       const data = memberRegistrationUpdateSchema.safeParse(req.body);
       if (!data.success)
         return res.status(400).json({ message: "생년월일과 현재 주소를 확인해 주세요." });
-      if (!matchesRegistrationTerms(terms, tags)) {
+      if (!terms) {
         return res
           .status(403)
           .json({ message: "카카오에서 현재 가입 동의 항목을 확인한 뒤 저장해 주세요." });

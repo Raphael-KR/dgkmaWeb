@@ -1,10 +1,15 @@
 import { z } from "zod";
 import { koreaCalendarDay } from "../domain/korea-date";
-import { regionFromResidenceAddress, residenceAddressHint } from "../domain/residence-address";
+import {
+  MAX_RESIDENCE_ADDRESS_LENGTH,
+  regionFromResidenceAddress,
+  residenceAddressHint,
+} from "../domain/residence-address";
 
 export const APPLICATION_VERSION = "2026-12-06-v1";
 export const MEMBER_CONFIRMATION_VERSION = "2026-12-06-existing-v1";
-export const REGISTRATION_CONSENT_VERSION = "2026-12-06-v1";
+export const REGISTRATION_CONSENT_VERSION = "2026-12-07-v1";
+const kakaoTermTag = /^[a-zA-Z0-9_-]{1,128}$/;
 const agreedTermSchema = z.object({
   tag: z.string().min(1),
   agreed: z.literal(true),
@@ -13,44 +18,39 @@ const agreedTermSchema = z.object({
 export const registrationTermsSchema = z.object({
   bylaws: agreedTermSchema,
   privacy: agreedTermSchema,
-  seoulRoster: agreedTermSchema,
 });
 export type RegistrationTerms = z.infer<typeof registrationTermsSchema>;
 export type RegistrationTermTags = Record<keyof RegistrationTerms, string>;
-export function registrationTermTags(setting?: string) {
+export function registrationTermTags(setting?: string): RegistrationTermTags | undefined {
   const tags = setting?.split(",").map((tag) => tag.trim());
-  if (
-    !tags ||
-    tags.length !== 3 ||
-    new Set(tags).size !== 3 ||
-    tags.some((tag) => !/^[a-zA-Z0-9_-]{1,128}$/.test(tag))
-  )
-    return;
-  return { bylaws: tags[0], privacy: tags[1], seoulRoster: tags[2] };
+  // Older configurations have a third, unused tag.
+  if (!tags || tags.length < 2 || tags.length > 3) return;
+  const [bylaws, privacy] = tags;
+  if (bylaws === privacy || !kakaoTermTag.test(bylaws) || !kakaoTermTag.test(privacy)) return;
+  return { bylaws, privacy };
 }
 
-export function matchesRegistrationTerms(
-  proof: RegistrationTerms | undefined,
+export function currentRegistrationTerms(
+  proof: unknown,
   tags: RegistrationTermTags | undefined,
-): proof is RegistrationTerms {
-  return Boolean(
-    tags &&
-    proof &&
-    registrationTermsSchema.safeParse(proof).success &&
-    proof.bylaws.tag === tags.bylaws &&
-    proof.privacy.tag === tags.privacy &&
-    proof.seoulRoster.tag === tags.seoulRoster,
-  );
+): RegistrationTerms | undefined {
+  if (!tags) return;
+  const terms = registrationTermsSchema.safeParse(proof).data;
+  if (terms && terms.bylaws.tag === tags.bylaws && terms.privacy.tag === tags.privacy) return terms;
 }
 
 // Kakao tags cannot contain "|". A new form or any revised term needs a new confirmation.
 export function memberDetailsVersionFor(terms: RegistrationTerms): string {
-  return [
-    REGISTRATION_CONSENT_VERSION,
-    terms.bylaws.tag,
-    terms.privacy.tag,
-    terms.seoulRoster.tag,
-  ].join("|");
+  return [REGISTRATION_CONSENT_VERSION, terms.bylaws.tag, terms.privacy.tag].join("|");
+}
+
+function matchesMemberDetailsVersion(stored: string | null | undefined, terms: RegistrationTerms) {
+  const current = memberDetailsVersionFor(terms);
+  if (stored === current) return true;
+  // Keep an existing confirmation when only the retired trailing tag was removed.
+  return Boolean(
+    stored?.startsWith(current + "|") && kakaoTermTag.test(stored.slice(current.length + 1)),
+  );
 }
 
 export function needsMemberConfirmation(
@@ -59,10 +59,11 @@ export function needsMemberConfirmation(
   requiredTags: RegistrationTermTags | undefined,
 ): boolean {
   if (!requiredTags) return false;
+  const terms = currentRegistrationTerms(sessionTerms, requiredTags);
   return (
-    !matchesRegistrationTerms(sessionTerms, requiredTags) ||
+    !terms ||
     !member.memberDetailsConfirmedAt ||
-    member.memberDetailsVersion !== memberDetailsVersionFor(sessionTerms)
+    !matchesMemberDetailsVersion(member.memberDetailsVersion, terms)
   );
 }
 
@@ -78,7 +79,10 @@ export const registrationDetailsSchema = z
       .string()
       .trim()
       .min(3, "현재 주소를 입력해 주세요.")
-      .max(300, "주소는 300자까지 입력할 수 있습니다.")
+      .max(
+        MAX_RESIDENCE_ADDRESS_LENGTH,
+        `주소는 ${MAX_RESIDENCE_ADDRESS_LENGTH}자까지 입력할 수 있습니다.`,
+      )
       .refine(
         (address) =>
           Array.from(address).every((character) => {
@@ -125,4 +129,4 @@ export type OwnRegistration = {
   hasCurrentTerms: boolean;
   termsAvailable: boolean;
 };
-export type RegistrationSuggestion = { suggestedBirthDate?: string; suggestedAddress?: string };
+export type RegistrationSuggestion = { suggestedBirthDate?: string };

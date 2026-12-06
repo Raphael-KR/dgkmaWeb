@@ -13,12 +13,11 @@ import { createVerifiedSessionGuard } from "../../../middleware/auth";
 import type { KakaoOAuthStateBinding, KakaoOAuthStateStore } from "../kakao-oauth-state";
 import { KAKAO_OAUTH_STATE_TTL_MS } from "../kakao-oauth-state";
 
-export const termTags = { bylaws: "bylaws_v1", privacy: "privacy_v1", seoulRoster: "roster_v1" };
+export const termTags = { bylaws: "bylaws_v1", privacy: "privacy_v1" };
 const agreedAt = "2026-07-12T00:00:00Z";
 export const termProof = {
   bylaws: { tag: termTags.bylaws, agreed: true, agreedAt },
   privacy: { tag: termTags.privacy, agreed: true, agreedAt },
-  seoulRoster: { tag: termTags.seoulRoster, agreed: true, agreedAt },
 } satisfies RegistrationTerms;
 export function kakaoTermsResponse(id: number | string, tags = termTags) {
   return Response.json({

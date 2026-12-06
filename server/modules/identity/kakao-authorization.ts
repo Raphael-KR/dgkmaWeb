@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import {
   APPLICATION_VERSION,
   REGISTRATION_CONSENT_VERSION,
-  matchesRegistrationTerms,
+  currentRegistrationTerms,
   membershipApplicationSchema,
 } from "@shared/contracts/member-registration";
 import type { RouteContext } from "../../lib/route-context";
@@ -58,6 +58,8 @@ async function consumeKakaoLoginState(req: Request, res: Response, context: Rout
     res.status(400).json({ message: "유효하지 않은 카카오 로그인 요청입니다" });
     return;
   }
+  const birthConsentRequested = req.session.kakaoOAuthBirthConsentRequested === true;
+  delete req.session.kakaoOAuthBirthConsentRequested;
   delete req.session.kakaoOAuthStateHash;
   delete req.session.kakaoOAuthStartedAt;
   delete req.session.kakaoOAuthStateExpiresAt;
@@ -68,7 +70,7 @@ async function consumeKakaoLoginState(req: Request, res: Response, context: Rout
     res.status(500).json({ message: "카카오 로그인 요청 처리에 실패했습니다" });
     return;
   }
-  return oauthStartedAt;
+  return { startedAt: oauthStartedAt, birthConsentRequested };
 }
 
 function applicationSession(req: Request) {
@@ -130,6 +132,9 @@ export function registerKakaoAuthorizationRoutes(app: Express, context: RouteCon
       const issued = await kakaoOAuthStateStore.issue({ stateHash, sessionBindingHash });
       delete req.session.kakaoApplication;
       req.session.kakaoOAuthStateHash = issued.stateHash;
+      const birthConsentRequested =
+        config.birthDateScopeEnabled === true && req.query.consent === "birth";
+      req.session.kakaoOAuthBirthConsentRequested = birthConsentRequested;
       req.session.kakaoOAuthStartedAt = issued.startedAt.getTime();
       req.session.kakaoOAuthStateExpiresAt = issued.expiresAt.getTime();
       try {
@@ -149,7 +154,7 @@ export function registerKakaoAuthorizationRoutes(app: Express, context: RouteCon
         }
         throw error;
       }
-      return res.redirect(buildKakaoAuthorizeUrl(config, state));
+      return res.redirect(buildKakaoAuthorizeUrl(config, state, birthConsentRequested));
     } catch (error) {
       delete req.session.kakaoOAuthStateHash;
       delete req.session.kakaoOAuthStartedAt;
@@ -171,15 +176,20 @@ export function registerKakaoAuthorizationRoutes(app: Express, context: RouteCon
       if (typeof code !== "string" || code.length === 0) {
         return res.status(400).json({ message: "카카오 인가 코드가 필요합니다" });
       }
-      const oauthStartedAt = await consumeKakaoLoginState(req, res, context);
-      if (oauthStartedAt === undefined) return;
-      const identity = await readKakaoProfile(code, res, context);
+      const authorization = await consumeKakaoLoginState(req, res, context);
+      if (!authorization) return;
+      const identity = await readKakaoProfile(
+        code,
+        res,
+        context,
+        authorization.birthConsentRequested,
+      );
       if (!identity) return;
-      const { profile, suggestDetails } = identity;
+      const { profile, suggestion } = identity;
       const oauthGeneration: KakaoOAuthGeneration = {
         kakaoId: profile.kakaoId,
         email: profile.email,
-        startedAt: new Date(oauthStartedAt),
+        startedAt: new Date(authorization.startedAt),
       };
       return await completeKakaoAuthorization(
         req,
@@ -188,7 +198,7 @@ export function registerKakaoAuthorizationRoutes(app: Express, context: RouteCon
         profile,
         oauthGeneration,
         undefined,
-        suggestDetails,
+        suggestion,
       );
     } catch (error) {
       return kakaoAuthorizationError(req, res, error);
@@ -215,9 +225,12 @@ export function registerKakaoAuthorizationRoutes(app: Express, context: RouteCon
     if (!application.success || Boolean(application.data.details) !== session.needsDetails)
       return res.status(400).json({ message: "양력 생년월일과 현재 주소를 확인해 주세요." });
     const { profile, startedAt } = session;
-    const proof = profile.serviceTerms;
     try {
-      if (!matchesRegistrationTerms(proof, getKakaoOAuthConfig().registrationTerms)) {
+      const proof = currentRegistrationTerms(
+        profile.serviceTerms,
+        getKakaoOAuthConfig().registrationTerms,
+      );
+      if (!proof) {
         return res
           .status(403)
           .json({ message: "카카오에서 현재 가입 동의 항목을 다시 확인해 주세요." });

@@ -40,6 +40,8 @@ export default function KakaoCallback() {
           } else {
             setLocation(consumeAuthReturnPath());
           }
+        } else if (result.status === "requiresBirthConsent") {
+          window.location.replace("/api/auth/kakao/start?consent=birth");
         } else if (result.status === "requiresApplication") {
           setLocation("/onboarding/application");
         } else if (result.status === "requiresApproval") {

@@ -8,6 +8,7 @@ declare module "express-session" {
     kakaoOAuthStateHash?: string;
     kakaoOAuthStartedAt?: number;
     kakaoOAuthStateExpiresAt?: number;
+    kakaoOAuthBirthConsentRequested?: boolean;
     kakaoApplication?: {
       profile: KakaoLoginProfile;
       startedAt: number;

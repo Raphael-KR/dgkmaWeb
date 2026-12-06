@@ -9,6 +9,7 @@ import type { RegistrationSuggestion } from "@shared/contracts/member-registrati
 export type LoginResult =
   | { status: "success"; requiresMemberDetails: boolean }
   | { status: "requiresApplication" }
+  | { status: "requiresBirthConsent" }
   | { status: "requiresApproval" }
   | { status: "failure" };
 
@@ -66,6 +67,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
       const data = await response.json();
+
+      if (response.status === 202 && data.requiresBirthConsent === true)
+        return { status: "requiresBirthConsent" };
 
       if (response.status === 202 && data.requiresApplication === true) {
         setSuggestion(data.suggestion);

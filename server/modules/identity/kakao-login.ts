@@ -25,7 +25,7 @@ export async function completeKakaoAuthorization(
   profile: KakaoLoginProfile,
   oauthGeneration: KakaoOAuthGeneration,
   application?: MembershipApplication,
-  suggestDetails?: () => Promise<RegistrationSuggestion>,
+  birthSuggestion?: RegistrationSuggestion,
 ) {
   const { kakaoAuthStorage } = context;
   const { kakaoId, email, name, profileImage, phoneNumber, birthday, birthdayType, isLeapMonth } =
@@ -36,7 +36,7 @@ export async function completeKakaoAuthorization(
     context,
     profile,
     oauthGeneration,
-    suggestDetails,
+    birthSuggestion,
   );
 
   const findMatchingAlumnus = async () => {
@@ -129,7 +129,7 @@ export async function completeKakaoAuthorization(
         expiresAt: Date.now() + applicationSessionDuration,
       };
       await saveSession(req);
-      const suggestion = needsDetails ? await suggestDetails?.() : undefined;
+      const suggestion = needsDetails ? birthSuggestion : undefined;
       return res.status(202).json({ requiresApplication: true, ...(suggestion && { suggestion }) });
     }
     const existingUserByEmail = await kakaoAuthStorage.getUserByEmail(email);

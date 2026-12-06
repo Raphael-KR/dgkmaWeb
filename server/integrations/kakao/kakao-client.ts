@@ -48,35 +48,6 @@ export async function readAgreedKakaoTerms(
   return verified.success ? verified.data : undefined;
 }
 
-export async function readDefaultKakaoAddress(
-  accessToken: string,
-  kakaoId: string,
-  kakaoFetch: typeof fetch,
-): Promise<string | undefined> {
-  try {
-    const response = await kakaoFetch("https://kapi.kakao.com/v2/user/shipping_address", {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      signal: AbortSignal.timeout(3000),
-    });
-    if (!response.ok) return;
-    const data = await response.json();
-    const address = data?.shipping_address;
-    if (
-      String(data?.user_id) !== kakaoId ||
-      data.shipping_address_needs_agreement === true ||
-      address?.is_default !== true ||
-      typeof address.base_address !== "string" ||
-      !address.base_address.trim()
-    )
-      return;
-    const detail = typeof address.detail_address === "string" ? address.detail_address.trim() : "";
-    const value = [address.base_address.trim(), detail].filter(Boolean).join(" ");
-    return value.length <= 300 ? value : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export function requestKakaoUser(accessToken: string, kakaoFetch: typeof fetch): Promise<Response> {
   return kakaoFetch("https://kapi.kakao.com/v2/user/me?secure_resource=true", {
     headers: { Authorization: `Bearer ${accessToken}` },

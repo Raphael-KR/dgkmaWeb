@@ -20,7 +20,7 @@ export function createKakaoLoginCompletion(
   context: RouteContext,
   profile: KakaoLoginProfile,
   oauthGeneration: KakaoOAuthGeneration,
-  suggestDetails?: () => Promise<RegistrationSuggestion>,
+  birthSuggestion?: RegistrationSuggestion,
 ) {
   const { kakaoAuthStorage, isKakaoAdministrator } = context;
   return async (authenticatedUser: User) => {
@@ -50,7 +50,7 @@ export function createKakaoLoginCompletion(
       );
       const suggestion =
         requiresMemberDetails && profile.serviceTerms && !user.memberDetailsConfirmedAt
-          ? await suggestDetails?.()
+          ? birthSuggestion
           : undefined;
       return res.json({
         user: toClientUser(user, requiresMemberDetails),
