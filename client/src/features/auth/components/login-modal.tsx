@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { kakaoLogin } from "../lib/auth";
 import { trackEvent } from "@/lib/analytics";
 import { SiteLogo } from "@/components/site-brand";
-import { AUTH_RETURN_PATH_KEY } from "../lib/return-path";
+import { rememberAuthReturnPath } from "../lib/return-path";
+import { SignupConsentLinks } from "./signup-consent-links";
 
 interface LoginModalProps {
   open: boolean;
@@ -25,13 +26,7 @@ export function LoginModal({ open, onOpenChange, returnTo, reason }: LoginModalP
       provider: "kakao",
       has_return_path: Boolean(returnTo),
     });
-    if (returnTo) {
-      try {
-        sessionStorage.setItem(AUTH_RETURN_PATH_KEY, returnTo);
-      } catch {
-        /* Storage can be unavailable; continue with the default return path. */
-      }
-    }
+    if (returnTo) rememberAuthReturnPath(returnTo);
     kakaoLogin();
   };
 
@@ -52,17 +47,7 @@ export function LoginModal({ open, onOpenChange, returnTo, reason }: LoginModalP
             </svg>
             카카오로 로그인
           </Button>
-          <p className="text-xs text-gray-500 text-center leading-relaxed">
-            로그인 시{" "}
-            <a href="/terms" target="_blank" className="underline">
-              서비스 이용약관
-            </a>{" "}
-            및{" "}
-            <a href="/privacy" target="_blank" className="underline">
-              개인정보 처리방침
-            </a>
-            에 동의한 것으로 간주됩니다.
-          </p>
+          <SignupConsentLinks />
         </div>
       </DialogContent>
     </Dialog>

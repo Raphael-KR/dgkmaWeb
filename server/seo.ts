@@ -30,8 +30,13 @@ const STATIC_SEO: Record<string, SeoMeta> = {
     description: `${SITE_NAME} 카카오 로그인을 처리하고 있습니다.`,
   },
   "/onboarding/region": {
-    title: "활동 지역 선택",
-    description: "동문회 서비스 이용을 위해 활동 지역 정보를 입력합니다.",
+    title: "회원 신상정보 확인",
+    description: "본인의 생년월일과 현재 주소를 확인합니다.",
+    noIndex: true,
+  },
+  "/onboarding/application": {
+    title: "동문회 입회 신청",
+    noIndex: true,
   },
   "/admin": {
     title: "관리자",

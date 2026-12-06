@@ -106,6 +106,14 @@ WHERE current_database() = 'heliumdb' AND id = :'roster_id'::uuid
 - 탈퇴원은 카카오 연결 해제를 확인한 뒤 회원 상태·가입 프로필·세션을 정리하는 트랜잭션에서 접수하고, 그 트랜잭션의 시작 시각을 기록한다. 명부의 고정 UUID는 유지하고 게시 콘텐츠와 납부의 회원 연결을 해제한다. 실패하면 처리 결과를 요청자에게 알려 재시도할 수 있게 한다. [회원 자료 처리 범위](../reference/database-schema.md#무결성과-수명)
 - 회원 상태 변동은 DB 트리거가 `users.membership_history`에 기록한다. 최초 가입·재승인·재가입은 모두 ‘가입 확정’으로 기록한다. 사무국은 권한 있는 연결에서 UUID를 바인딩해 `SELECT alumni_status, membership_history FROM public.users WHERE id = $1`로 확인한다. 회원 검색에는 이력을 노출하지 않는다.
 
+### 등록용 회원명부 준비
+
+회원 신상 정보와 입회 근거는 `users`가 정본이다. 자동·관리자 승인 시 최초 접수 시각, 승인 시각과 카카오가 확인한 세 약관의 동의 근거를 동문 UUID에 연결한다. 본인이 확인한 양력 생년월일과 현재 주소, 주소에서 결정한 지부는 함께 저장한다. 기존 회원의 신상정보 보완은 보완 시각으로만 기록한다. [제품 기준](../product/planning-proposal.md#비영리민간단체-등록용-회원명부)
+
+- [회원 신상 정보 SQL](../../scripts/add-member-details.sql)의 대상 DB와 `users` 변경을 확인한다. 개발 기본 실행은 트랜잭션 검토 후 롤백한다. 적용할 때만 `psql -X -v ON_ERROR_STOP=1 -v apply=true -f scripts/add-member-details.sql`을 사용하고 새 연결에서 카탈로그를 대조한다.
+- 승인된 환경에서 `node --import tsx scripts/registration-roster.ts --on YYYY-MM-DD`로 기준일의 권리회원과 자료 완성 건수를 대조한다. 승인된 운영 조회에는 `--production`을 추가해 `PROD_DATABASE_READONLY_URL`로 접속한다. 전체 UUID의 의결권을 공통 판정으로 계산한다. 홈페이지 가입 근거, 신상신고·동의 완료, 의결권 및 제출 준비 인원은 각각 집계한다. 제출 준비에는 기준일까지 본인이 확인한 정보와 해당 환경의 회칙·수집이용·서울시 제공 동의 태그 및 시각이 필요하다.
+- 내부 확인 목록은 `--review-output`, 제출 초안은 `--output`으로 `local-backups/member-registration/` 아래의 새 CSV 경로를 지정한다. 파일은 권한 0600으로 생성한다. 제출 가능한 데이터가 확인된 사람이 100명 미만이면 제출 초안을 만들지 않는다. 사무국은 검토와 제출에 필요한 기간 동안만 출력 사본을 관리한다. 실제 제출 전 대외 제공 근거와 범위를 확인한다.
+
 ### 동문 사망 처리
 
 사무국은 해당 동문의 고정 UUID를 대조한 뒤 Replit 개발 워크스페이스에서 [사망 처리 CLI](../../scripts/record-alumni-death.ts)를 사용한다. `ROSTER_ID`는 대상 UUID다. 실제 사망일이 확인된 경우에만 두 명령에 같은 `--date YYYY-MM-DD`를 추가한다.

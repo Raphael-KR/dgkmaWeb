@@ -35,11 +35,13 @@ export default function KakaoCallback() {
         const result = await login(code, state);
 
         if (result.status === "success") {
-          if (!result.user.activityRegion) {
+          if (result.requiresMemberDetails) {
             setLocation("/onboarding/region");
           } else {
             setLocation(consumeAuthReturnPath());
           }
+        } else if (result.status === "requiresApplication") {
+          setLocation("/onboarding/application");
         } else if (result.status === "requiresApproval") {
           setLocation("/login");
         } else if (result.status === "failure") {

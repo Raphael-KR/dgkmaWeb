@@ -8,7 +8,7 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 
 카탈로그 기준일은 **2026-11-30 KST**다. 표는 [스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 확인한 각 환경의 `public` 스키마를 나타낸다.
 
-구조 정의는 [Drizzle 테이블 12개](../../server/db/schema/index.ts), [런타임 세션 테이블](../../server/index.ts), [회원 상태 제약과 트리거](../../scripts/lib/member-status-contract.sql), [회비 원장과 배분](../../scripts/lib/dues-ledger-contract.sql), [연도별 회비 판정 구조를 정의하는 개발용 SQL](../../scripts/add-annual-dues-development.sql)에 있다. `shared/schema.ts`는 Drizzle 정의와 타입을 다시 내보낸다.
+구조 정의는 [Drizzle 테이블](../../server/db/schema/index.ts), [런타임 세션 테이블](../../server/index.ts), [회원 상태 제약과 트리거](../../scripts/lib/member-status-contract.sql), [회비 원장과 배분](../../scripts/lib/dues-ledger-contract.sql), [연도별 회비 판정 구조를 정의하는 개발용 SQL](../../scripts/add-annual-dues-development.sql)에 있다. `shared/schema.ts`는 Drizzle 정의와 타입을 다시 내보낸다. [회원 신상 정보와 입회 근거 변경안](#회원-신상-정보와-입회-근거-변경안)은 개발 후보 범위다.
 
 | 객체 | 개발 | 운영 |
 |---|---|---|
@@ -284,6 +284,18 @@ PK `alumni_name_aliases_pkey(id)`; FK `alumni_name_aliases_user_id_users_id_fk(u
 `created_at`은 신청 건의 최초 접수 시각이며 재로그인·재심사에서 보존한다.
 
 PK·인덱스 `pending_registrations_pkey(id)`; FK·별도 UNIQUE 없음. user_data는 제한된 가입 payload이며 승인 취소로 생성·갱신한 신청은 conflictReason=`approval_cancelled`로 구분한다. 앱은 `pending`(승인 대기)·`approved`(인증 완료)·`rejected`(승인 거부)를 사용한다. 거부는 행을 보존하고 재심사는 rejected → pending으로만 이동한다. rejected 신청의 명시적 삭제는 unlink 성공 후 해당 카카오 신원의 신청 행을 지우고 기존 users·콘텐츠·회비·명부 연결은 보존한다. 기존 회원은 is_verified=false를 유지하며 kakao_sync_enabled=false로 연결 상태를 표시한다. 새 OAuth 재접속은 관리자 심사 신청으로 재등록한다. 자동 가입 회원은 신청 행이 없을 수 있어 인증 완료 목록은 users.is_verified=true를 기준으로 조회한다. 승인 취소는 회원의 is_verified=false와 pending 신청을 같은 트랜잭션에서 확정하고 세션을 삭제한다. 재승인 시 기존 회원 ID와 본인 명부 연결을 재사용한다.
+
+### 회원 신상 정보와 입회 근거 변경안
+
+회원 신상 정보와 입회 근거는 같은 `users.id`에 둔다. 아래 컬럼은 적용 후 카탈로그와 대조한다. 가입 심사에는 최초 접수 시각과 신청 당시 카카오가 확인한 회칙·수집이용·서울시 제공 동의 근거만 신청 정보에 기록한다. 생년월일과 주소는 자동 승인한 UUID에 함께 저장하고, 심사가 필요한 신청은 승인 후 본인이 보완한다. 지부는 주소와 같은 UPDATE에서 갱신한다.
+
+| 컬럼 | 타입 | 기록 기준 |
+|---|---|---|
+| `birth_date`, `residence_address` | date, text | 본인이 확인한 전체 생년월일과 현재 주소. 두 항목은 함께 저장한다. |
+| `member_details_confirmed_at`, `member_details_version` | timestamptz, text | 본인이 마지막으로 생년월일·현재 주소를 확인해 저장한 시각과 당시의 신상신고 문안 버전·카카오 약관 태그 세 개. 로그인만으로 갱신하지 않는다. |
+| `admission_record` | jsonb | 실제 신규 신청의 접수·승인 시각(`submittedAt`, `confirmedAt`), 문안 버전과 승인 방식(`automatic`, `administrator`). 가입 근거가 없는 기존 회원이 신상정보를 보완하면 `existing_member`와 실제 보완 시각(`detailsConfirmedAt`)만 기록하고 과거 입회 신청·승인 시각은 만들지 않는다. 신상 정보 갱신 시 최초 신청·승인 시각을 보존한다. `serviceTerms`에는 회칙·수집이용·서울시 제공 각각의 카카오 약관 태그, 실제 동의 여부와 동의 시각을 기록한다. 재동의로 값이 달라지면 종전 근거를 `previousServiceTerms`에 보존한다. |
+
+모든 추가 컬럼은 NULL을 허용하고 기본값은 없다. 공통 계정·명부·검색·게시판의 명시적 응답 필드에는 이 컬럼을 포함하지 않는다. 최초 입회일과 홈페이지 가입일은 기존 기준으로 산출한다. 명부 보존 항목과 회원 변동 이력은 기존 기준을 따르며 탈퇴·사망 상태로 전환하면 회원 신상 정보와 입회 확인 자료를 비운다. [적용용 SQL](../../scripts/add-member-details.sql)
 
 ### TABLE_ROW: kakao_oauth_states
 

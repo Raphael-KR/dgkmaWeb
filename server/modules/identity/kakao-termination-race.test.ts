@@ -10,6 +10,11 @@ import session from "express-session";
 import type { Pool } from "pg";
 import type { PendingRegistrationReviewInput } from "../../storage";
 import { registerRoutes } from "../../routes";
+import {
+  kakaoTermsResponse,
+  termTags,
+  submitKakaoApplication,
+} from "./testing/kakao-oauth-fixtures";
 
 declare module "express-session" {
   interface SessionData {
@@ -326,6 +331,7 @@ test(
         getKakaoOAuthConfig: () => ({
           environment: "development",
           restApiKey: "mock-rest-key",
+          registrationTerms: termTags,
           clientSecret: "mock-client-secret",
           redirectUri: "https://dev.example/kakao-callback",
         }),
@@ -346,6 +352,8 @@ test(
             }
             return new Response(JSON.stringify(userInfo));
           }
+          if (url.startsWith("https://kapi.kakao.com/v2/user/service_terms?"))
+            return kakaoTermsResponse(userInfo.id);
           throw new Error("Unexpected Kakao mock URL");
         },
       });
@@ -431,8 +439,12 @@ test(
 
       await wait(10);
       const freshAuthorization = await beginAuthorization();
-      const freshCallbackResponse = await authorize(freshAuthorization);
+      const freshCallbackResponse = await submitKakaoApplication(
+        baseUrl,
+        await authorize(freshAuthorization),
+      );
       assert.equal(freshCallbackResponse.status, 202);
+      assert.equal((await freshCallbackResponse.json()).requiresApproval, true);
       const freshState = await pool.query<{ pending_count: number; user_count: number }>(
         `select
          (select count(*)::int from pending_registrations where kakao_id = $1) as pending_count,

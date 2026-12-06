@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { SiteLogo } from "@/components/site-brand";
 import { SITE_NAME } from "@shared/site";
+import { SignupConsentLinks } from "./components/signup-consent-links";
 import { kakaoLogin } from "./lib/auth";
 
 export default function Login() {
@@ -82,27 +83,7 @@ export default function Login() {
                 <p>활동 지역은 카카오 제공항목이 아니며, 로그인 후 별도로 입력합니다.</p>
               </div>
 
-              <div className="text-xs text-gray-400 space-y-1">
-                <p>
-                  로그인 시{" "}
-                  <button
-                    onClick={() => window.open("/terms", "_blank")}
-                    className="text-kakao-brown underline hover:text-yellow-600"
-                    data-testid="link-terms"
-                  >
-                    서비스 이용약관
-                  </button>{" "}
-                  및{" "}
-                  <button
-                    onClick={() => window.open("/privacy", "_blank")}
-                    className="text-kakao-brown underline hover:text-yellow-600"
-                    data-testid="link-privacy"
-                  >
-                    개인정보 처리방침
-                  </button>
-                  에 동의한 것으로 간주됩니다.
-                </p>
-              </div>
+              <SignupConsentLinks />
             </div>
           </CardContent>
         </Card>

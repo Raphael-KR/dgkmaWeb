@@ -1,4 +1,6 @@
 import type { Request } from "express";
+import type { KakaoLoginProfile } from "./kakao-profile";
+import type { RegistrationTerms } from "@shared/contracts/member-registration";
 
 declare module "express-session" {
   interface SessionData {
@@ -6,6 +8,13 @@ declare module "express-session" {
     kakaoOAuthStateHash?: string;
     kakaoOAuthStartedAt?: number;
     kakaoOAuthStateExpiresAt?: number;
+    kakaoApplication?: {
+      profile: KakaoLoginProfile;
+      startedAt: number;
+      expiresAt: number;
+      needsDetails: boolean;
+    };
+    memberServiceTerms?: RegistrationTerms;
   }
 }
 

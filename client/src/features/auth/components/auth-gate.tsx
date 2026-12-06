@@ -4,6 +4,7 @@ import { useAuth } from "../hooks/use-auth";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { Button } from "@/components/ui/button";
 import { LoginModal } from "./login-modal";
+import { rememberAuthReturnPath } from "../lib/return-path";
 
 interface AuthGateProps {
   children: ReactNode;
@@ -17,12 +18,16 @@ export function AuthGate({ children, requireAdmin, reason }: AuthGateProps) {
   const [modalOpen, setModalOpen] = useState(false);
 
   useEffect(() => {
-    if (!isLoading && !user) {
+    if (isLoading) return;
+    if (user?.needsMemberDetails) {
+      rememberAuthReturnPath(location + window.location.search + window.location.hash);
+      setLocation("/onboarding/region", { replace: true });
+    } else if (!user) {
       setModalOpen(true);
     }
-  }, [isLoading, user]);
+  }, [isLoading, user, location, setLocation]);
 
-  if (isLoading) {
+  if (isLoading || user?.needsMemberDetails) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <LoadingSpinner size="large" />

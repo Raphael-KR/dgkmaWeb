@@ -84,6 +84,8 @@
 - `KAKAO_DEV_ADMIN_KEY`·`KAKAO_PROD_ADMIN_KEY`는 서버가 회원 탈퇴나 거부 신청 삭제 시 카카오 연결을 해제하는 데 사용한다.
 - `KAKAO_DEV_ADMIN_USER_IDS`·`KAKAO_PROD_ADMIN_USER_IDS`는 환경별 관리자 복구 목록이다. 쉼표로 구분한 양의 숫자형 카카오 회원번호만 허용한다. 값이 없으면 자동 승격하지 않으며 기존 관리자 권한은 유지한다.
 - 자동 가입·관리자 승인 시 실제 가입일을 기록한다. 재로그인 시 가입 프로필 갱신과 심사는 [회원 정책](docs/product/planning-proposal.md#회원과-카카오-로그인)과 [가입 심사 절차](docs/runbooks/database-operations.md#승인-상태-변경의-데이터-경계)를 따른다.
+- 가입 개편을 활성화하면 기존 회원과 기존 로그인 세션에도 같은 필수 약관을 적용한다. 새 문안에는 새 카카오 태그를 설정한다. 회원이 해당 문안에 동의하고 현재 정보를 저장하면 다음 로그인부터 바로 입장한다.
+- 출생연도(`birthyear`)와 생일(`birthday`)을 받아 양력 생년월일을 표시하려면 해당 카카오 앱의 동의항목 권한을 확인한다. 필수 동의 권한은 생년월일 수집의 처리 근거와 최소 필요성을 확인한 뒤 실제 가입 화면·개인정보 처리방침과 함께 신청한다. 환경별 권한이 확인된 뒤 해당 환경의 `KAKAO_DEV_BIRTH_DATE_SCOPE_ENABLED` 또는 `KAKAO_PROD_BIRTH_DATE_SCOPE_ENABLED`를 `1`로 설정한다. 카카오의 생년월일이 없으면 양력 연월일을 직접 입력한다. 가입 개편 후보는 선택 배송지 권한을 승인받은 앱에서만 환경별 `KAKAO_*_SHIPPING_ADDRESS_ENABLED=1`로 기본 배송지를 미리 표시한다. 미제공 때는 직접 입력한다. 회원이 확인한 주소에서 지부를 산출한다. `KAKAO_*_REGISTRATION_TERMS`에는 카카오 콘솔의 회칙·수집이용·서울시 제공 태그 3개를 순서대로 쉼표로 구분해 설정한다. [회원명부 기준](docs/product/planning-proposal.md#비영리민간단체-등록용-회원명부) · [카카오싱크 설정](https://developers.kakao.com/docs/ko/kakaosync/prerequisite)
 
 ## 경조사 런타임과 수집 경계
 

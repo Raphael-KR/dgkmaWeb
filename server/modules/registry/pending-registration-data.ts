@@ -4,6 +4,7 @@ import {
   type PendingRegistrationUserData,
   PENDING_REGISTRATION_CONFLICT_REASONS,
 } from "@shared/schema";
+import { registrationTermsSchema } from "@shared/contracts/member-registration";
 
 export function parsePendingUserData(
   registration: PendingRegistration,
@@ -41,6 +42,13 @@ export function parsePendingUserData(
       data.birthdayType === "SOLAR" || data.birthdayType === "LUNAR" ? data.birthdayType : null,
     isLeapMonth: typeof data.isLeapMonth === "boolean" ? data.isLeapMonth : null,
     conflictReason,
+    serviceTerms: registrationTermsSchema.safeParse(data.serviceTerms).data,
+    applicationVersion:
+      typeof data.applicationVersion === "string" ? data.applicationVersion : undefined,
+    memberDetailsConsentVersion:
+      typeof data.memberDetailsConsentVersion === "string"
+        ? data.memberDetailsConsentVersion
+        : undefined,
   };
 }
 

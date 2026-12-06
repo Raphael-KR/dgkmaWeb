@@ -1,14 +1,28 @@
 import { z } from "zod";
 import type { Response } from "express";
 import type { PendingRegistrationUserData } from "@shared/contracts";
+import {
+  memberBirthDateSchema,
+  type RegistrationTerms,
+  type RegistrationSuggestion,
+} from "@shared/contracts/member-registration";
 import type { RouteContext } from "../../lib/route-context";
 import { buildKakaoTokenBody } from "../../integrations/kakao/kakao-oauth-config";
-import { requestKakaoToken, requestKakaoUser } from "../../integrations/kakao/kakao-client";
+import {
+  readAgreedKakaoTerms,
+  readDefaultKakaoAddress,
+  requestKakaoToken,
+  requestKakaoUser,
+} from "../../integrations/kakao/kakao-client";
 import { isKakaoDebugEnabled } from "./session";
 
-export type KakaoLoginProfile = Omit<PendingRegistrationUserData, "conflictReason"> & {
+export type KakaoLoginProfile = Omit<
+  PendingRegistrationUserData,
+  "conflictReason" | "applicationVersion" | "memberDetailsConsentVersion"
+> & {
   photoNeedsAgreement: boolean;
   birthdayNeedsAgreement: boolean;
+  serviceTerms?: RegistrationTerms;
 };
 
 const emailSchema = z.string().trim().email();
@@ -27,11 +41,7 @@ function readBirthday(value: unknown, type: KakaoLoginProfile["birthdayType"]): 
   return day <= lastDay ? value : null;
 }
 
-export async function readKakaoProfile(
-  code: string,
-  res: Response,
-  context: RouteContext,
-): Promise<KakaoLoginProfile | undefined> {
+export async function readKakaoProfile(code: string, res: Response, context: RouteContext) {
   const { getKakaoOAuthConfig, kakaoFetch } = context;
   const config = getKakaoOAuthConfig();
   const params = buildKakaoTokenBody(config, code);
@@ -114,7 +124,31 @@ export async function readKakaoProfile(
       : birthdayType === "LUNAR" && typeof account.is_leap_month === "boolean"
         ? account.is_leap_month
         : null;
-  return {
+  const birthDate =
+    config.birthDateScopeEnabled &&
+    birthdayType === "SOLAR" &&
+    birthday &&
+    account.birthyear_needs_agreement !== true &&
+    typeof account.birthyear === "string"
+      ? memberBirthDateSchema.safeParse(
+          `${account.birthyear}-${birthday.slice(0, 2)}-${birthday.slice(2)}`,
+        )
+      : undefined;
+  const serviceTerms = config.registrationTerms
+    ? await readAgreedKakaoTerms(
+        tokenData.access_token,
+        kakaoId,
+        config.registrationTerms,
+        kakaoFetch,
+      )
+    : undefined;
+  if (config.registrationTerms && !serviceTerms) {
+    res
+      .status(403)
+      .json({ message: "카카오 가입 화면에서 동문회 회칙과 개인정보 동의 항목을 확인해 주세요." });
+    return;
+  }
+  const profile: KakaoLoginProfile = {
     kakaoId,
     email: email.data,
     name,
@@ -125,5 +159,14 @@ export async function readKakaoProfile(
     isLeapMonth,
     photoNeedsAgreement,
     birthdayNeedsAgreement,
+    ...(serviceTerms && { serviceTerms }),
   };
+  // This closure and the access token live only for the current OAuth request.
+  const suggestDetails = async (): Promise<RegistrationSuggestion> => ({
+    suggestedBirthDate: birthDate?.success ? birthDate.data : undefined,
+    suggestedAddress: config.shippingAddressEnabled
+      ? await readDefaultKakaoAddress(tokenData.access_token, kakaoId, kakaoFetch)
+      : undefined,
+  });
+  return { profile, suggestDetails };
 }

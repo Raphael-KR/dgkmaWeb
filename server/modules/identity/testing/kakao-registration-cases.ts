@@ -2,8 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PendingRegistrationConflictError } from "../../../storage";
 import type { PendingRegistrationReviewInput } from "../../../storage";
+import { confirmedMemberDetails } from "../member-registration-storage";
+import {
+  APPLICATION_VERSION,
+  memberDetailsVersionFor,
+  REGISTRATION_CONSENT_VERSION,
+} from "@shared/contracts/member-registration";
 import {
   newKakaoUserInfo,
+  registrationDetails,
+  termProof,
   startServer,
   config,
   kakaoResponses,
@@ -11,11 +19,178 @@ import {
   postKakaoAuthorize,
   createdUser,
   beginKakaoAuthorization,
+  exchangeKakaoAuthorization,
+  submitKakaoApplication,
   finalizeKakaoLoginDouble,
   alumniRecord,
 } from "./kakao-oauth-fixtures";
 
 export function registerKakaoRegistrationCases() {
+  test("Kakao identity does not record an application until the applicant submits it", async () => {
+    const submissions: unknown[] = [];
+    const server = await startServer({
+      getKakaoOAuthConfig: () => config,
+      kakaoFetch: kakaoResponses(),
+      kakaoAuthStorage: kakaoAuthStorageDouble({
+        findAlumniByName: async () => [alumniRecord],
+        createUserWithAlumniClaim: async (_user, _name, _phone, _startedAt, application) => {
+          submissions.push(application);
+          return createdUser;
+        },
+      }),
+    });
+    try {
+      const identity = await exchangeKakaoAuthorization(server.baseUrl);
+      assert.equal(identity.status, 202);
+      assert.equal((await identity.clone().json()).requiresApplication, true);
+      assert.deepEqual(submissions, []);
+
+      const cookie = identity.headers.get("set-cookie");
+      assert.ok(cookie);
+      const missingConsent = await fetch(`${server.baseUrl}/api/auth/kakao/application`, {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ applicationVersion: APPLICATION_VERSION }),
+      });
+      assert.equal(missingConsent.status, 400);
+      assert.deepEqual(submissions, []);
+
+      const denied = await fetch(`${server.baseUrl}/api/users/registration-details`);
+      assert.equal(denied.status, 401);
+      assert.equal(denied.headers.get("cache-control"), "no-store");
+
+      const member = await submitKakaoApplication(server.baseUrl, identity);
+      assert.equal(member.status, 200);
+      assert.deepEqual(submissions, [
+        {
+          applicationVersion: APPLICATION_VERSION,
+          consentVersion: REGISTRATION_CONSENT_VERSION,
+          serviceTerms: termProof,
+          details: registrationDetails,
+        },
+      ]);
+    } finally {
+      await server.close();
+    }
+  });
+
+  test("an applicant can edit a suggested shipping address before the one application is submitted", async () => {
+    const updatedAddress = "부산 해운대구 센텀로 1";
+    const userInfo = {
+      ...newKakaoUserInfo,
+      kakao_account: {
+        ...newKakaoUserInfo.kakao_account,
+        birthyear: "1999",
+        birthday: "0301",
+        birthday_type: "SOLAR",
+      },
+    };
+    const responses = kakaoResponses(userInfo);
+    const branches: string[] = [];
+    const member = {
+      ...createdUser,
+      memberDetailsConfirmedAt: new Date(),
+      memberDetailsVersion: memberDetailsVersionFor(termProof),
+      activityRegion: "부산광역시",
+    };
+    const server = await startServer({
+      getKakaoOAuthConfig: () => ({
+        ...config,
+        shippingAddressEnabled: true,
+        birthDateScopeEnabled: true,
+      }),
+      kakaoFetch: async (url) => {
+        if (!String(url).endsWith("/shipping_address")) return responses();
+        return Response.json({
+          user_id: newKakaoUserInfo.id,
+          shipping_address: {
+            is_default: true,
+            base_address: registrationDetails.residenceAddress,
+            receiver_name: "판교",
+          },
+        });
+      },
+      kakaoAuthStorage: kakaoAuthStorageDouble({
+        findAlumniByName: async () => [alumniRecord],
+        createUserWithAlumniClaim: async (_user, _name, _phone, _startedAt, application) => {
+          assert.ok(application?.details);
+          assert.equal(application.details.residenceAddress, updatedAddress);
+          branches.push(
+            confirmedMemberDetails(application.details, application.serviceTerms).activityRegion,
+          );
+          return member;
+        },
+        finalizeKakaoLogin: finalizeKakaoLoginDouble(member),
+      }),
+    });
+    try {
+      const identity = await exchangeKakaoAuthorization(server.baseUrl);
+      assert.equal(identity.status, 202);
+      assert.deepEqual((await identity.json()).suggestion, {
+        suggestedBirthDate: registrationDetails.birthDate,
+        suggestedAddress: registrationDetails.residenceAddress,
+      });
+      assert.deepEqual(branches, []);
+      const cookie = identity.headers.get("set-cookie");
+      assert.ok(cookie);
+      const applicationUrl = server.baseUrl + "/api/auth/kakao/application";
+      const savedSession = await fetch(applicationUrl, { headers: { cookie } });
+      assert.deepEqual(await savedSession.json(), {
+        name: newKakaoUserInfo.kakao_account.name,
+        phoneNumber: newKakaoUserInfo.kakao_account.phone_number,
+        needsDetails: true,
+      });
+      const submitted = await fetch(applicationUrl, {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          details: { ...registrationDetails, residenceAddress: updatedAddress },
+        }),
+      });
+      assert.equal(submitted.status, 200);
+      const result = await submitted.json();
+      assert.equal(result.user.activityRegion, "부산광역시");
+      assert.equal(result.requiresMemberDetails, false);
+      assert.doesNotMatch(JSON.stringify(result), /센텀로|판교|1999-03-01|receiver_name/);
+      assert.deepEqual(branches, ["부산광역시"]);
+    } finally {
+      await server.close();
+    }
+  });
+
+  test("logging in again after address confirmation does not read shipping or change the branch", async () => {
+    const member = {
+      ...createdUser,
+      memberDetailsConfirmedAt: new Date(),
+      memberDetailsVersion: memberDetailsVersionFor(termProof),
+      activityRegion: "부산광역시",
+    };
+    const responses = kakaoResponses();
+    let shippingRequests = 0;
+    const server = await startServer({
+      getKakaoOAuthConfig: () => ({ ...config, shippingAddressEnabled: true }),
+      kakaoFetch: async (url) => {
+        if (String(url).endsWith("/shipping_address")) shippingRequests++;
+        return responses();
+      },
+      kakaoAuthStorage: kakaoAuthStorageDouble({
+        getUserByKakaoId: async () => member,
+        finalizeKakaoLogin: finalizeKakaoLoginDouble(member),
+      }),
+    });
+    try {
+      const response = await exchangeKakaoAuthorization(server.baseUrl);
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      assert.equal(result.requiresMemberDetails, false);
+      assert.equal(result.user.activityRegion, member.activityRegion);
+      assert.equal(result.suggestion, undefined);
+      assert.equal(shippingRequests, 0);
+    } finally {
+      await server.close();
+    }
+  });
+
   test("unverified Kakao email is rejected before member lookup or pending creation", async () => {
     let storageCalls = 0;
     const userInfo = {
@@ -213,6 +388,11 @@ export function registerKakaoRegistrationCases() {
       assert.equal(pendingRegistrationCalls, 1);
       assert.equal(memberWriteCalls, 0);
       assert.equal(pendingUserData?.conflictReason, "not_found");
+      assert.deepEqual(pendingUserData?.serviceTerms, termProof);
+      assert.doesNotMatch(
+        JSON.stringify(pendingUserData),
+        /birthDate|residenceAddress|suggestedAddress/,
+      );
       const meResponse = await fetch(`${server.baseUrl}/api/auth/me`, {
         headers: { cookie: authorization.cookie },
       });

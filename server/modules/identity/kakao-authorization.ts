@@ -1,5 +1,11 @@
 import type { Express, Request, Response } from "express";
 import { randomBytes } from "node:crypto";
+import {
+  APPLICATION_VERSION,
+  REGISTRATION_CONSENT_VERSION,
+  matchesRegistrationTerms,
+  membershipApplicationSchema,
+} from "@shared/contracts/member-registration";
 import type { RouteContext } from "../../lib/route-context";
 import { getErrorType } from "../../lib/safe-logging";
 import {
@@ -65,6 +71,54 @@ async function consumeKakaoLoginState(req: Request, res: Response, context: Rout
   return oauthStartedAt;
 }
 
+function applicationSession(req: Request) {
+  const application = req.session.kakaoApplication;
+  return !req.session.userId && application && application.expiresAt > Date.now()
+    ? application
+    : undefined;
+}
+
+async function kakaoAuthorizationError(req: Request, res: Response, error: unknown) {
+  if (error instanceof InactiveAlumniError || error instanceof KakaoOAuthTerminatedError) {
+    delete req.session.userId;
+    delete req.session.kakaoApplication;
+    return error instanceof InactiveAlumniError
+      ? res.status(403).json({ message: "회원 정보를 확인할 수 없습니다. 사무국에 문의해 주세요." })
+      : res
+          .status(409)
+          .json({ message: "종료된 로그인 요청입니다. 카카오 로그인을 다시 시작해주세요" });
+  }
+  if (error instanceof RegistrationApprovalRequiredError) {
+    delete req.session.userId;
+    delete req.session.kakaoApplication;
+    try {
+      await saveSession(req);
+    } catch (saveError) {
+      console.error("Approval response session cleanup failed", {
+        errorType: getErrorType(saveError),
+      });
+      return res
+        .status(500)
+        .json({ message: "로그인 상태를 정리하지 못했습니다. 다시 시도해 주세요." });
+    }
+    const rejected = error.status === "rejected";
+    return res.status(202).json({
+      message: rejected ? "가입 승인이 거부되었습니다" : "가입 승인 대기 중입니다",
+      description: rejected
+        ? "관리자의 재심사 후 다시 승인받아야 이용할 수 있습니다."
+        : "관리자가 승인하면 이용할 수 있습니다.",
+      requiresApproval: true,
+    });
+  }
+  if (error instanceof KakaoOAuthConfigurationError) {
+    const { missingVariables } = error;
+    console.error("[Kakao OAuth] missing configuration:", missingVariables);
+    return res.status(500).json({ message: "Kakao 앱 설정 오류" });
+  }
+  console.error("Kakao OAuth authorize error:", getErrorType(error));
+  return res.status(500).json({ message: "Kakao authorization failed" });
+}
+
 export function registerKakaoAuthorizationRoutes(app: Express, context: RouteContext): void {
   const { getKakaoOAuthConfig, kakaoOAuthStateStore } = context;
   app.get("/api/auth/kakao/start", async (req, res) => {
@@ -74,6 +128,7 @@ export function registerKakaoAuthorizationRoutes(app: Express, context: RouteCon
       const stateHash = hashKakaoOAuthState(state);
       const sessionBindingHash = hashKakaoOAuthSessionBinding(req.sessionID);
       const issued = await kakaoOAuthStateStore.issue({ stateHash, sessionBindingHash });
+      delete req.session.kakaoApplication;
       req.session.kakaoOAuthStateHash = issued.stateHash;
       req.session.kakaoOAuthStartedAt = issued.startedAt.getTime();
       req.session.kakaoOAuthStateExpiresAt = issued.expiresAt.getTime();
@@ -110,6 +165,7 @@ export function registerKakaoAuthorizationRoutes(app: Express, context: RouteCon
   });
 
   app.post("/api/auth/kakao/authorize", async (req, res) => {
+    res.set("Cache-Control", "no-store");
     try {
       const { code } = req.body;
       if (typeof code !== "string" || code.length === 0) {
@@ -117,55 +173,70 @@ export function registerKakaoAuthorizationRoutes(app: Express, context: RouteCon
       }
       const oauthStartedAt = await consumeKakaoLoginState(req, res, context);
       if (oauthStartedAt === undefined) return;
-      const profile = await readKakaoProfile(code, res, context);
-      if (!profile) return;
+      const identity = await readKakaoProfile(code, res, context);
+      if (!identity) return;
+      const { profile, suggestDetails } = identity;
       const oauthGeneration: KakaoOAuthGeneration = {
         kakaoId: profile.kakaoId,
         email: profile.email,
         startedAt: new Date(oauthStartedAt),
       };
-      return await completeKakaoAuthorization(req, res, context, profile, oauthGeneration);
+      return await completeKakaoAuthorization(
+        req,
+        res,
+        context,
+        profile,
+        oauthGeneration,
+        undefined,
+        suggestDetails,
+      );
     } catch (error) {
-      if (error instanceof InactiveAlumniError) {
-        delete req.session.userId;
+      return kakaoAuthorizationError(req, res, error);
+    }
+  });
+
+  app.get("/api/auth/kakao/application", (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const session = applicationSession(req);
+    if (!session) return res.status(401).json({ message: "카카오 본인 확인을 다시 해 주세요." });
+    return res.json({
+      name: session.profile.name,
+      phoneNumber: session.profile.phoneNumber,
+      needsDetails: session.needsDetails,
+    });
+  });
+
+  app.post("/api/auth/kakao/application", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const session = applicationSession(req);
+    if (!session) return res.status(401).json({ message: "카카오 본인 확인을 다시 해 주세요." });
+    if (!req.is("application/json")) return res.sendStatus(415);
+    const application = membershipApplicationSchema.safeParse(req.body);
+    if (!application.success || Boolean(application.data.details) !== session.needsDetails)
+      return res.status(400).json({ message: "양력 생년월일과 현재 주소를 확인해 주세요." });
+    const { profile, startedAt } = session;
+    const proof = profile.serviceTerms;
+    try {
+      if (!matchesRegistrationTerms(proof, getKakaoOAuthConfig().registrationTerms)) {
         return res
           .status(403)
-          .json({ message: "회원 정보를 확인할 수 없습니다. 사무국에 문의해 주세요." });
+          .json({ message: "카카오에서 현재 가입 동의 항목을 다시 확인해 주세요." });
       }
-      if (error instanceof RegistrationApprovalRequiredError) {
-        delete req.session.userId;
-        try {
-          await saveSession(req);
-        } catch (saveError) {
-          console.error("Approval response session cleanup failed", {
-            errorType: getErrorType(saveError),
-          });
-          return res
-            .status(500)
-            .json({ message: "로그인 상태를 정리하지 못했습니다. 다시 시도해 주세요." });
-        }
-        const rejected = error.status === "rejected";
-        return res.status(202).json({
-          message: rejected ? "가입 승인이 거부되었습니다" : "가입 승인 대기 중입니다",
-          description: rejected
-            ? "관리자의 재심사 후 다시 승인받아야 이용할 수 있습니다."
-            : "관리자가 승인하면 이용할 수 있습니다.",
-          requiresApproval: true,
-        });
-      }
-      if (error instanceof KakaoOAuthTerminatedError) {
-        delete req.session.userId;
-        return res.status(409).json({
-          message: "종료된 로그인 요청입니다. 카카오 로그인을 다시 시작해주세요",
-        });
-      }
-      if (error instanceof KakaoOAuthConfigurationError) {
-        const { missingVariables } = error;
-        console.error("[Kakao OAuth] missing configuration:", missingVariables);
-        return res.status(500).json({ message: "Kakao 앱 설정 오류" });
-      }
-      console.error("Kakao OAuth authorize error:", getErrorType(error));
-      return res.status(500).json({ message: "Kakao authorization failed" });
+      return await completeKakaoAuthorization(
+        req,
+        res,
+        context,
+        profile,
+        { kakaoId: profile.kakaoId, email: profile.email, startedAt: new Date(startedAt) },
+        {
+          applicationVersion: APPLICATION_VERSION,
+          consentVersion: REGISTRATION_CONSENT_VERSION,
+          serviceTerms: proof,
+          details: application.data.details,
+        },
+      );
+    } catch (error) {
+      return kakaoAuthorizationError(req, res, error);
     }
   });
 }

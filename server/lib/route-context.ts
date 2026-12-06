@@ -3,6 +3,7 @@ import { storage } from "../storage";
 import { createRequireAdmin, type AdminUserLookup } from "../middleware/auth";
 import {
   resolveKakaoOAuthConfig,
+  resolveKakaoRegistrationTerms,
   type KakaoOAuthConfig,
 } from "../integrations/kakao/kakao-oauth-config";
 import {
@@ -19,8 +20,15 @@ import { createEventParseLimiter } from "../modules/events/event-parse-limiter";
 import { createDefaultEventSourceReader } from "../modules/events/routes";
 
 import { registeredRosterCount } from "../modules/registry/roster";
+import {
+  getOwnRegistrationDetails,
+  saveOwnRegistrationDetails,
+} from "../modules/identity/member-registration-storage";
+
+const memberRegistrationStorage = { getOwnRegistrationDetails, saveOwnRegistrationDetails };
 
 export type RouteDependencies = {
+  memberRegistrationStorage?: typeof memberRegistrationStorage;
   registeredRosterCount?: () => Promise<number>;
   getUserForAdmin?: AdminUserLookup;
   getKakaoOAuthConfig?: () => KakaoOAuthConfig;
@@ -54,7 +62,8 @@ export type RouteDependencies = {
     | "createUserWithAlumniClaim"
     | "createOrRefreshPendingRegistration"
     | "finalizeKakaoLogin"
-  >;
+  > &
+    Partial<Pick<typeof storage, "getKakaoRegistrationHold">>;
   isKakaoAdministrator?: (kakaoId: string) => boolean;
 };
 
@@ -63,8 +72,14 @@ export function createRouteContext(dependencies: RouteDependencies = {}) {
     dependencies.getUserForAdmin ?? ((userId: string) => storage.getUser(userId));
   const requireAdmin = createRequireAdmin(getUserForAdmin);
   const getKakaoOAuthConfig = dependencies.getKakaoOAuthConfig ?? (() => resolveKakaoOAuthConfig());
+  const getRegistrationTerms = dependencies.getKakaoOAuthConfig
+    ? () => getKakaoOAuthConfig().registrationTerms
+    : resolveKakaoRegistrationTerms;
   const kakaoFetch = dependencies.kakaoFetch ?? fetch;
   const kakaoAuthStorage = dependencies.kakaoAuthStorage ?? storage;
+  const getKakaoRegistrationHold = dependencies.kakaoAuthStorage
+    ? (dependencies.kakaoAuthStorage.getKakaoRegistrationHold ?? (async () => undefined))
+    : storage.getKakaoRegistrationHold.bind(storage);
   const pendingRegistrationStorage = {
     getPendingRegistrationReviews:
       dependencies.pendingRegistrationStorage?.getPendingRegistrationReviews ??
@@ -100,10 +115,13 @@ export function createRouteContext(dependencies: RouteDependencies = {}) {
   const eventParseTimeoutMs = 60_000;
 
   return {
+    memberRegistrationStorage: dependencies.memberRegistrationStorage ?? memberRegistrationStorage,
+    getRegistrationTerms,
     requireAdmin,
     getKakaoOAuthConfig,
     kakaoFetch,
     kakaoAuthStorage,
+    getKakaoRegistrationHold,
     pendingRegistrationStorage,
     registeredRosterCount: dependencies.registeredRosterCount ?? registeredRosterCount,
     kakaoOAuthStateStore,

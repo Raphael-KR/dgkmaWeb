@@ -18,6 +18,7 @@ import { DeleteAccountDialog } from "./components/delete-account-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { MembershipStatus } from "@shared/contracts";
 import { PaymentSection } from "./components/payment-section";
+import { RegistrationDetailsDialog } from "./components/registration-details-dialog";
 
 export default function Profile() {
   const { user, logout } = useAuth();
@@ -106,7 +107,7 @@ export default function Profile() {
                 <p className="text-muted-foreground">{user.academicLabel || "학적 정보 미등록"}</p>
                 <dl className="space-y-1 text-sm">
                   <div className="flex flex-wrap justify-center gap-x-2">
-                    <dt className="text-muted-foreground">활동지역</dt>
+                    <dt className="text-muted-foreground">소속 지부</dt>
                     <dd>{user.activityRegion || "미등록"}</dd>
                   </div>
                   <div className="flex flex-wrap justify-center gap-x-2">
@@ -155,6 +156,9 @@ export default function Profile() {
                 <div>
                   <p className="text-sm text-gray-600 mb-1">가입일</p>
                   <p className="font-medium">{formatKoreanDate(user.joinedAt)}</p>
+                </div>
+                <div className="lg:col-span-2">
+                  <RegistrationDetailsDialog />
                 </div>
               </CardContent>
             </Card>

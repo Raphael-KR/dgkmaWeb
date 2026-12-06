@@ -24,6 +24,8 @@ const sessionUser: User = {
   birthday: null,
   birthdayType: null,
   isLeapMonth: null,
+  memberDetailsConfirmedAt: null,
+  memberDetailsVersion: null,
   activityRegion: "서울특별시",
   affiliation: null,
   joinedAt: null,

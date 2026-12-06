@@ -1,5 +1,9 @@
 import type { Request, Response } from "express";
 import type { PendingRegistrationConflictReason } from "@shared/schema";
+import type {
+  MembershipApplication,
+  RegistrationSuggestion,
+} from "@shared/contracts/member-registration";
 import {
   normalizePhoneForComparison,
   PendingRegistrationConflictError,
@@ -10,7 +14,9 @@ import type { KakaoOAuthGeneration } from "./kakao-identity";
 import type { KakaoLoginProfile } from "./kakao-profile";
 import { createKakaoLoginCompletion } from "./kakao-login-session";
 import { InactiveAlumniError } from "./registration-approval";
-import { saveSession } from "./session";
+import { regenerateSession, saveSession } from "./session";
+
+const applicationSessionDuration = 15 * 60 * 1000;
 
 export async function completeKakaoAuthorization(
   req: Request,
@@ -18,6 +24,8 @@ export async function completeKakaoAuthorization(
   context: RouteContext,
   profile: KakaoLoginProfile,
   oauthGeneration: KakaoOAuthGeneration,
+  application?: MembershipApplication,
+  suggestDetails?: () => Promise<RegistrationSuggestion>,
 ) {
   const { kakaoAuthStorage } = context;
   const { kakaoId, email, name, profileImage, phoneNumber, birthday, birthdayType, isLeapMonth } =
@@ -28,7 +36,16 @@ export async function completeKakaoAuthorization(
     context,
     profile,
     oauthGeneration,
+    suggestDetails,
   );
+
+  const findMatchingAlumnus = async () => {
+    const normalizedPhone = normalizePhoneForComparison(phoneNumber);
+    const records = (await kakaoAuthStorage.findAlumniByName(name)).filter(
+      (alumni) => normalizePhoneForComparison(alumni.mobile ?? "") === normalizedPhone,
+    );
+    return records.length === 1 ? records[0] : undefined;
+  };
 
   const createPendingReview = async (
     conflictReason: PendingRegistrationConflictReason,
@@ -50,6 +67,9 @@ export async function completeKakaoAuthorization(
           birthdayType,
           isLeapMonth,
           conflictReason,
+          applicationVersion: application?.applicationVersion,
+          memberDetailsConsentVersion: application?.consentVersion,
+          serviceTerms: application?.serviceTerms,
         },
       },
       oauthGeneration.startedAt,
@@ -57,8 +77,9 @@ export async function completeKakaoAuthorization(
     if (result.kind === "registered") {
       return await completeKakaoLogin(result.user);
     }
-    if (req.session.userId !== undefined) {
+    if (req.session.userId !== undefined || req.session.kakaoApplication) {
       delete req.session.userId;
+      delete req.session.kakaoApplication;
       await saveSession(req);
     }
     const rejected = result.registration.status === "rejected";
@@ -80,6 +101,37 @@ export async function completeKakaoAuthorization(
     );
   }
   if (!user) {
+    if (!application) {
+      const held = await context.getKakaoRegistrationHold(kakaoId);
+      if (held) {
+        return createPendingReview(
+          held.userData?.conflictReason ?? "not_found",
+          "가입 승인 대기 중입니다",
+          "기존 신청을 확인한 뒤 관리자가 가입을 처리합니다.",
+        );
+      }
+      if (!profile.serviceTerms) {
+        return res
+          .status(503)
+          .json({ message: "카카오 가입 동의 항목을 준비 중입니다. 잠시 후 다시 이용해 주세요." });
+      }
+      const candidate = await findMatchingAlumnus();
+      if (candidate?.status === "사망") throw new InactiveAlumniError();
+      const needsDetails = Boolean(
+        candidate && !candidate.hasAccount && candidate.status !== "동문회 탈퇴자",
+      );
+      await regenerateSession(req);
+      req.session.cookie.maxAge = applicationSessionDuration;
+      req.session.kakaoApplication = {
+        profile,
+        needsDetails,
+        startedAt: oauthGeneration.startedAt.getTime(),
+        expiresAt: Date.now() + applicationSessionDuration,
+      };
+      await saveSession(req);
+      const suggestion = needsDetails ? await suggestDetails?.() : undefined;
+      return res.status(202).json({ requiresApplication: true, ...(suggestion && { suggestion }) });
+    }
     const existingUserByEmail = await kakaoAuthStorage.getUserByEmail(email);
     if (existingUserByEmail) {
       return await createPendingReview(
@@ -96,11 +148,7 @@ export async function completeKakaoAuthorization(
           "같은 전화번호의 기존 회원 정보가 있어 관리자 확인 후 이용할 수 있습니다.",
         );
       }
-      const normalizedPhone = normalizePhoneForComparison(phoneNumber);
-      const alumniMatches = (await kakaoAuthStorage.findAlumniByName(name)).filter(
-        (alumni) => normalizePhoneForComparison(alumni.mobile ?? "") === normalizedPhone,
-      );
-      const alumniMatch = alumniMatches.length === 1 ? alumniMatches[0] : undefined;
+      const alumniMatch = await findMatchingAlumnus();
       if (alumniMatch?.status === "사망") throw new InactiveAlumniError();
       if (alumniMatch?.status === "동문회 탈퇴자") {
         return createPendingReview(
@@ -123,6 +171,11 @@ export async function completeKakaoAuthorization(
           "이미 연결된 동문 정보입니다. 관리자 확인 후 이용할 수 있습니다.",
         );
       }
+      if (!application.details) {
+        return res
+          .status(409)
+          .json({ message: "명부가 갱신됐습니다. 다시 로그인해 회원 정보를 확인해 주세요." });
+      }
       try {
         user = await kakaoAuthStorage.createUserWithAlumniClaim(
           {
@@ -143,6 +196,7 @@ export async function completeKakaoAuthorization(
           name,
           phoneNumber,
           oauthGeneration.startedAt,
+          application,
         );
       } catch (error) {
         if (

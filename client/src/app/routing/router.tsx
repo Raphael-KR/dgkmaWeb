@@ -1,6 +1,13 @@
 import { Switch, Route, useLocation } from "wouter";
 import { RouteBoundary } from "./route-boundary";
-import { AuthGate, useAuth, Login, KakaoCallback, OnboardingRegion } from "@/features/auth";
+import {
+  AuthGate,
+  useAuth,
+  Login,
+  KakaoCallback,
+  OnboardingRegion,
+  OnboardingApplication,
+} from "@/features/auth";
 import { Home, PublicHome } from "@/features/home";
 import { Admin } from "@/features/admin";
 import { Boards, PostDetail, PostEdit } from "@/features/boards";
@@ -36,7 +43,13 @@ function RootRoute() {
       </div>
     );
   }
-  return user ? <Home /> : <PublicHome />;
+  return user ? (
+    <AuthGate>
+      <Home />
+    </AuthGate>
+  ) : (
+    <PublicHome />
+  );
 }
 
 export function Router() {
@@ -48,6 +61,7 @@ export function Router() {
         <Route path="/login" component={Login} />
         <Route path="/kakao-callback" component={KakaoCallback} />
         <Route path="/onboarding/region" component={OnboardingRegion} />
+        <Route path="/onboarding/application" component={OnboardingApplication} />
         <Route path="/terms" component={Terms} />
         <Route path="/privacy" component={Privacy} />
 

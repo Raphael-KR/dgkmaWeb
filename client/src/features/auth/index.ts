@@ -6,3 +6,4 @@ export { LoginModal } from "./components/login-modal";
 export const Login = lazy(() => import("./login"));
 export const KakaoCallback = lazy(() => import("./kakao-callback"));
 export const OnboardingRegion = lazy(() => import("./onboarding/region"));
+export const OnboardingApplication = lazy(() => import("./onboarding/application"));

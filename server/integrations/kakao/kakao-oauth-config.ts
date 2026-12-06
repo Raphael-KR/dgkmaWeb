@@ -1,3 +1,5 @@
+import { registrationTermTags } from "@shared/contracts/member-registration";
+
 export type KakaoOAuthEnvironment = "development" | "production";
 
 export type KakaoOAuthConfig = Readonly<{
@@ -5,6 +7,9 @@ export type KakaoOAuthConfig = Readonly<{
   restApiKey: string;
   clientSecret: string;
   redirectUri: string;
+  birthDateScopeEnabled?: boolean;
+  shippingAddressEnabled?: boolean;
+  registrationTerms?: { bylaws: string; privacy: string; seoulRoster: string };
 }>;
 
 export class KakaoOAuthConfigurationError extends Error {
@@ -24,6 +29,17 @@ const KAKAO_REDIRECT_URIS = {
   production: "https://dgkma.org/kakao-callback",
 } as const;
 
+export function resolveKakaoRegistrationTerms(env: NodeJS.ProcessEnv = process.env) {
+  const key =
+    env.REPLIT_DEPLOYMENT === "1"
+      ? "KAKAO_PROD_REGISTRATION_TERMS"
+      : "KAKAO_DEV_REGISTRATION_TERMS";
+  const setting = env[key]?.trim();
+  const tags = registrationTermTags(setting);
+  if (setting && !tags) throw new KakaoOAuthConfigurationError([key]);
+  return tags;
+}
+
 export function resolveKakaoOAuthConfig(env: NodeJS.ProcessEnv = process.env): KakaoOAuthConfig {
   const environment: KakaoOAuthEnvironment =
     env.REPLIT_DEPLOYMENT === "1" ? "production" : "development";
@@ -38,7 +54,7 @@ export function resolveKakaoOAuthConfig(env: NodeJS.ProcessEnv = process.env): K
     clientSecret: env[names.clientSecret]?.trim() ?? "",
     redirectUri: env[names.redirectUri]?.trim() ?? "",
   };
-  const missingVariables = Object.entries(names)
+  const missingVariables: string[] = Object.entries(names)
     .filter(([key]) => !values[key as keyof typeof values])
     .map(([, variableName]) => variableName);
 
@@ -55,8 +71,15 @@ export function resolveKakaoOAuthConfig(env: NodeJS.ProcessEnv = process.env): K
   if (missingVariables.length > 0) {
     throw new KakaoOAuthConfigurationError(missingVariables);
   }
+  const tags = resolveKakaoRegistrationTerms(env);
 
-  return Object.freeze({ environment, ...values });
+  return Object.freeze({
+    environment,
+    ...values,
+    ...(env[`${prefix}_BIRTH_DATE_SCOPE_ENABLED`] === "1" && { birthDateScopeEnabled: true }),
+    ...(env[`${prefix}_SHIPPING_ADDRESS_ENABLED`] === "1" && { shippingAddressEnabled: true }),
+    ...(tags && { registrationTerms: tags }),
+  });
 }
 
 export function buildKakaoAuthorizeUrl(config: KakaoOAuthConfig, state: string): string {
@@ -65,9 +88,14 @@ export function buildKakaoAuthorizeUrl(config: KakaoOAuthConfig, state: string):
     client_id: config.restApiKey,
     redirect_uri: config.redirectUri,
     response_type: "code",
-    scope,
+    scope: config.birthDateScopeEnabled ? `${scope},birthyear` : scope,
     state,
   });
+  if (config.registrationTerms)
+    params.set("service_terms", Object.values(config.registrationTerms).join(","));
+  // Normal signup uses the app's configured required and optional account items.
+  // Do not turn an optional shipping address into an incremental consent requirement.
+  if (config.shippingAddressEnabled) params.delete("scope");
   return `https://kauth.kakao.com/oauth/authorize?${params.toString()}`;
 }
 

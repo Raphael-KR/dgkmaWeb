@@ -4,6 +4,7 @@ import connectPgSimple from "connect-pg-simple";
 import { pool } from "./db";
 import { storage } from "./storage";
 import { createVerifiedSessionGuard } from "./middleware/auth";
+import { resolveKakaoRegistrationTerms } from "./integrations/kakao/kakao-oauth-config";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { resolveSessionSecret } from "./lib/session-secret";
@@ -56,7 +57,7 @@ app.use(
 
 app.use(
   ["/api", "/objects"],
-  createVerifiedSessionGuard((userId) => storage.getUser(userId)),
+  createVerifiedSessionGuard((userId) => storage.getUser(userId), resolveKakaoRegistrationTerms),
 );
 
 // Serve attached assets

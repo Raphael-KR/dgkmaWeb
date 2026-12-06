@@ -8,6 +8,7 @@
 |---|---|---|
 | 스키마 카탈로그 확인 | Replit 개발 셸에서 `psql -X --csv -v ON_ERROR_STOP=1 -v expected_database=heliumdb -f scripts/database-schema-catalog.sql` | DB 이름과 읽기 전용 상태를 확인하고 객체 메타데이터를 조회한 후 롤백한다. |
 | 운영 구조 확인 | 승인된 운영 읽기 전용 연결에서 같은 [카탈로그 SQL](../../scripts/database-schema-catalog.sql)에 `-v expected_database=neondb`를 지정 | 기대 이름은 검사용이다. 실제 접속 대상은 별도로 선택한다. |
+| 등록용 회원명부 준비 상태 | `node --import tsx scripts/registration-roster.ts --on YYYY-MM-DD` | 공통 권리회원 판정과 등록 항목·입회 근거를 읽어서 집계한다. 운영 읽기와 비공개 출력은 [등록용 회원명부 절차](../runbooks/database-operations.md#등록용-회원명부-준비)를 따른다. |
 
 카탈로그를 변경 전후에 대조할 때는 [재검증 절차](../runbooks/database-operations.md#스키마-카탈로그-재검증)와 [DB 스키마 기준서](database-schema.md)를 사용한다.
 

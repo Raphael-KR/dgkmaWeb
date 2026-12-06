@@ -115,6 +115,20 @@ test("development authorization excludes the production-only channel scope", () 
   assert.equal(tokenBody.get("code"), "authorization-code");
 });
 
+test("Kakao birthyear is requested only for the enabled environment", () => {
+  const environment = { ...completeEnv, KAKAO_DEV_BIRTH_DATE_SCOPE_ENABLED: "1" };
+  const development = resolveKakaoOAuthConfig(environment);
+  const production = resolveKakaoOAuthConfig({ ...environment, REPLIT_DEPLOYMENT: "1" });
+  const scope = (config: typeof development) =>
+    new URL(buildKakaoAuthorizeUrl(config, "request-specific-oauth-state")).searchParams
+      .get("scope")
+      ?.split(",") ?? [];
+  assert.ok(scope(development).includes("birthyear"));
+  assert.ok(scope(development).includes("birthday"));
+  assert.ok(!scope(development).includes("shipping_address"));
+  assert.ok(!scope(production).includes("birthyear"));
+});
+
 test("production authorization includes the Kakao channel scope", () => {
   const config = resolveKakaoOAuthConfig({
     ...completeEnv,

@@ -16,7 +16,12 @@ export function AppShell() {
   const usesPublicLayout = onPublicPath || (onRoot && !user);
   const showMemberChrome = !!user && !usesPublicLayout;
   // Public gated tabs open LoginModal; dedicated auth screens hide bottom nav.
-  const hideBottomNav = ["/login", "/kakao-callback", "/onboarding/region"].includes(location);
+  const hideBottomNav = [
+    "/login",
+    "/kakao-callback",
+    "/onboarding/region",
+    "/onboarding/application",
+  ].includes(location);
   const showBottomNav = !hideBottomNav;
 
   return (

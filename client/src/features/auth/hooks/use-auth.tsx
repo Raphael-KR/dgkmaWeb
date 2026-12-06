@@ -4,9 +4,13 @@ import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 // 회원 인증 상태는 서버의 카카오 REST OAuth·Express 세션에서 조회한다.
 import type { ClientUser } from "@shared/contracts";
+import type { RegistrationSuggestion } from "@shared/contracts/member-registration";
 
 export type LoginResult =
-  { status: "success"; user: ClientUser } | { status: "requiresApproval" } | { status: "failure" };
+  | { status: "success"; requiresMemberDetails: boolean }
+  | { status: "requiresApplication" }
+  | { status: "requiresApproval" }
+  | { status: "failure" };
 
 interface AuthContextType {
   user: ClientUser | null;
@@ -14,12 +18,20 @@ interface AuthContextType {
   login: (code: string, state: string | null) => Promise<LoginResult>;
   logout: () => void;
   isLoading: boolean;
+  registrationSuggestion?: RegistrationSuggestion;
+  clearRegistrationSuggestion: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<ClientUser | null>(null);
+  const [registrationSuggestion, setSuggestion] = useState<RegistrationSuggestion>();
+  useEffect(() => {
+    if (!registrationSuggestion) return;
+    const timer = window.setTimeout(() => setSuggestion(undefined), 15 * 60 * 1000);
+    return () => window.clearTimeout(timer);
+  }, [registrationSuggestion]);
   const [isLoading, setIsLoading] = useState(true);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -43,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const login = async (code: string, state: string | null): Promise<LoginResult> => {
+    setSuggestion(undefined);
     try {
       setIsLoading(true);
       const response = await fetch("/api/auth/kakao/authorize", {
@@ -54,6 +67,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const data = await response.json();
 
+      if (response.status === 202 && data.requiresApplication === true) {
+        setSuggestion(data.suggestion);
+        setUser(null);
+        queryClient.clear();
+        return { status: "requiresApplication" };
+      }
       if (response.status === 202 && data.requiresApproval) {
         toast({
           title: data.message || "가입 신청 완료",
@@ -63,13 +82,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (response.ok && data.user) {
+        if (data.requiresMemberDetails) queryClient.clear();
+        setSuggestion(data.suggestion);
         setUser(data.user);
         toast({
           title: "카카오 로그인 성공",
           description: `${data.user.name}님, 환영합니다!`,
         });
-        // ⚠️ setLocation은 호출자(kakao-callback)에서 activityRegion 검사 후 분기 — 여기서 직접 이동하지 않음
-        return { status: "success", user: data.user };
+        return { status: "success", requiresMemberDetails: data.requiresMemberDetails === true };
       }
 
       throw new Error(data.message || "로그인에 실패했습니다.");
@@ -110,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     queryClient.clear();
     setUser(null);
+    setSuggestion(undefined);
     setLocation("/login");
     toast({
       title: "로그아웃",
@@ -118,7 +139,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, setUser, login, logout, isLoading }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        setUser,
+        login,
+        logout,
+        isLoading,
+        registrationSuggestion,
+        clearRegistrationSuggestion: () => setSuggestion(undefined),
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
