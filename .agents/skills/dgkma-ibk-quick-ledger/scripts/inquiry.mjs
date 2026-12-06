@@ -22,6 +22,9 @@ function ego(body, args) {
   ].join('\n');
   const child = spawnSync('ego-browser', ['nodejs','-e',source], { encoding:'utf8', stdio:['ignore','pipe','pipe'], maxBuffer:64*1024*1024 });
   if (child.error || child.status !== 0) {
+    if (child.stderr?.includes('Control of this task space is with the user')) {
+      throw new Error('browser_user_control: Ego 작업 공간의 제어권이 사용자에게 있습니다.');
+    }
     throw new Error('ego-browser 실행 상태 ' + (child.error?.code ?? child.status ?? child.signal) + '. 제출 뒤라면 read로 확인하세요.');
   }
   // The installed macOS CLI sends Node console output to stderr; other releases also use stdout.

@@ -105,6 +105,9 @@ return async function run({phase, space, checkpoint, classifications, production
   }
   const job = scheduled ? await dailyStep('context') : null;
   if (job?.status === 'verified') return {complete:true,phase:'검산 완료', ...job};
+  if (job?.existingSubmissionAt && !['read','resume'].includes(phase)) {
+    throw new Error('재개 요청은 기존 공간의 조회 결과만 읽을 수 있습니다.');
+  }
   const cli = skill + 'inquiry.mjs';
   if (phase === 'prepare') {
     const input = await readBooks();
@@ -131,6 +134,9 @@ return async function run({phase, space, checkpoint, classifications, production
   }
   if (!state?.inquiry?.complete) throw new Error(JSON.stringify(state?.inquiry?.issues ?? ['보관된 조회 결과가 없습니다.']));
   const inquiry = state.inquiry;
+  if (job?.existingSubmissionAt && inquiry.queriedAt !== job.existingSubmissionAt) {
+    throw new Error('기존 조회 제출 시각과 수집한 결과의 시각이 다릅니다.');
+  }
   const input = await readBooks();
   const audit = phase === 'audit';
   const plan = audit ? {added:{bank:0,annual:0},unclassified:[],bank:{requests:[]},annual:{requests:[]}} :

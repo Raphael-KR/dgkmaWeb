@@ -21,6 +21,7 @@ done
 for module in rights-kakao rights-onboarding-files rights-onboarding-daily rights-onboarding-pending rights-onboarding-plan rights-onboarding-run rights-onboarding-direct ledger-review-notion ledger-classification ledger-evidence; do
     cp "$project/scripts/lib/$module.mjs" "$workflow/scripts/lib/"
 done
+cp "$project/scripts/lib/ibk-worker-report.schema.json" "$workflow/scripts/lib/"
 cp "$project/$assets/kakao-invite.txt" "$project/$assets/kakao-welcome.txt" "$workflow/$assets/"
 cp "$project/$ledger/ibk-transactions.mjs" "$project/$ledger/compare-ibk.mjs" "$workflow/$ledger/"
 
