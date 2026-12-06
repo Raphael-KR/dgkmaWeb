@@ -9,12 +9,18 @@ import {
 } from "../.agents/skills/dgkma-bank-ledger/scripts/ibk-transactions.mjs";
 import { keyOf, ledgerEntries } from "../.agents/skills/dgkma-bank-ledger/scripts/compare-ibk.mjs";
 import { publishLedgerRecord, verifyDailyProof } from "./ibk-daily-ledger.mjs";
-import { digest, home, readJson } from "./lib/rights-onboarding-files.mjs";
+import { digest, home, readJson, writeJson } from "./lib/rights-onboarding-files.mjs";
+import {
+  accountingPage as pageId,
+  fetchAccountingChecklist,
+  fetchAccountingSources,
+} from "./lib/ledger-review-notion.mjs";
+import { reconcileOpenCategories } from "./lib/ledger-classification.mjs";
+import { assessEvidence, evidenceCases } from "./lib/ledger-evidence.mjs";
 
 const dates = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" });
 const bankDir = join(home, "ibk-daily");
 const reviewDir = join(home, "general-ledger-review");
-const pageId = "41e2225d9c4d81c09c9accbf9c91f965";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 function requireValue(condition, message) {
@@ -40,6 +46,18 @@ async function marker(path) {
   }
 }
 
+export function emptyVerifiedRange(window, checked) {
+  return (
+    checked.status === "verified" &&
+    checked.newTransactions === 0 &&
+    checked.bankAdded === 0 &&
+    checked.annualAdded === 0 &&
+    checked.unclassified === 0 &&
+    window.newCount === 0 &&
+    keyOf(window.from) === keyOf(window.to)
+  );
+}
+
 async function verifiedWindow(date, now) {
   const job = await readJson(join(bankDir, day(date) + ".json"));
   requireValue(
@@ -61,7 +79,12 @@ async function verifiedWindow(date, now) {
   const verifiedAt = new Date(window.queriedAt);
   requireValue(verifiedAt <= now, "future_ledger_receipt");
   // A missed day keeps its original KST verification date.
-  await verifyDailyProof(job, window, proof, date === dates.format(now) ? now : verifiedAt);
+  const checked = await verifyDailyProof(
+    job,
+    window,
+    proof,
+    date === dates.format(now) ? now : verifiedAt,
+  );
   return {
     date,
     requestId: job.requestId,
@@ -70,6 +93,7 @@ async function verifiedWindow(date, now) {
     to: window.to,
     newCount: window.newCount,
     unclassifiedRows: proof.unclassifiedRows,
+    empty: emptyVerifiedRange(window, checked),
   };
 }
 
@@ -195,16 +219,22 @@ async function inputJson() {
   return JSON.parse(data);
 }
 
-const resultPath = (date) => join(reviewDir, date + ".result.json");
+const resultPath = (date) => join(reviewDir, date + ".result.v2.json");
 
-async function getResult(date, now) {
+async function getResult(date, now, allowOldQuestion = false) {
   requireValue(day(date) === dates.format(now), "review_date_mismatch");
   let saved;
   try {
     saved = await readJson(resultPath(date));
   } catch (error) {
-    if (error.code === "ENOENT") return null;
-    throw error;
+    if (error.code !== "ENOENT") throw error;
+    if (!allowOldQuestion) return null;
+    try {
+      saved = await readJson(join(reviewDir, date + ".result.json"));
+    } catch (oldError) {
+      if (oldError.code === "ENOENT") return null;
+      throw oldError;
+    }
   }
   const window = await verifiedWindow(date, now);
   requireValue(
@@ -212,6 +242,12 @@ async function getResult(date, now) {
       saved.hash === window.hash &&
       saved.requestId === window.requestId &&
       saved.pageId === pageId &&
+      (allowOldQuestion ||
+        (Number.isSafeInteger(saved.open) &&
+          saved.open >= saved.rows?.length &&
+          Number.isSafeInteger(saved.unclassified) &&
+          saved.unclassified >= 0 &&
+          saved.unclassified <= saved.open)) &&
       validRows(saved.rows),
     "review_result_mismatch",
   );
@@ -227,19 +263,25 @@ function validRows(rows) {
 }
 
 // Read the Notion connector's fetched page locally. Persist row references only.
-export function questionsFromNotion(page) {
+export function inspectChecklist(page) {
   requireValue(
     String(page?.id).replaceAll("-", "") === pageId &&
       typeof page.text === "string" &&
-      !page.truncated &&
-      !page.has_more &&
-      !(page.unknown_block_count > 0),
+      [page, page.metadata].every(
+        (part) =>
+          !part?.truncated &&
+          !part?.has_more &&
+          !(part?.unknown_block_count > 0) &&
+          !part?.unknown_block_ids?.length,
+      ),
     "notion_page_incomplete",
   );
   const title = "일반회계 미결 거래",
-    rows = [];
+    rows = [],
+    cases = new Map();
   let heading = "",
-    found = false;
+    found = false,
+    open = 0;
   for (const line of page.text.split("\n")) {
     const section = line.match(/^##\s+(.+?)\s*$/);
     if (section) {
@@ -247,30 +289,216 @@ export function questionsFromNotion(page) {
       if (heading === title) found = true;
       continue;
     }
-    if (!/^\s*-\s+\[ \]\s/.test(line) || heading.includes("특별회계")) continue;
-    if (!line.includes("사무국 확인")) {
-      if (heading === title) requireValue(line.includes("자료 확인 중"), "unreviewed_notion_item");
+    if (!/^\s*-\s+\[ \](?:\s|$)/.test(line) || /(?:^|\s)특별회계\s+인계\s*$/.test(heading))
       continue;
-    }
+    open++;
+    const question = line.includes("사무국 확인");
+    if (heading === title)
+      requireValue(question || line.includes("자료 확인 중"), "unreviewed_notion_item");
+    if (!question && heading !== title) continue;
     // The first linked annual row is the case; later links can be refund candidates.
-    const row = line.match(/(20\d{2})(?:년(?:도)?)?\s*장부\s*([1-9]\d{0,6})\s*행/);
-    const urls =
-      line.match(
-        /https:\/\/docs\.google\.com\/spreadsheets\/d\/1aStEZeCSHIUqS4W81umlW8B3pMCJpx-u5Oe_IHcD49k\/edit[^\s<>)"]*/g,
-      ) ?? [];
-    const linksRow =
-      row &&
-      urls.some((raw) => {
-        const url = new URL(raw.replaceAll("\\", "").replaceAll("&amp;", "&"));
-        const range =
-          new URLSearchParams(url.hash.slice(1)).get("range") ?? url.searchParams.get("range");
-        return /^\$?[A-Z]+\$?(\d+)/.exec(range)?.[1] === row[2];
+    const [, date, cash] = line
+      .replaceAll("\\|", "|")
+      .split("|")
+      .map((s) => s.trim());
+    const first = line.match(
+      /\[([^\]]+)\]\((https:\/\/docs\.google\.com\/spreadsheets\/d\/1aStEZeCSHIUqS4W81umlW8B3pMCJpx-u5Oe_IHcD49k\/edit[^\s<>)"]*)\)/,
+    );
+    const row = first?.[1].match(/^(20\d{2})(?:년(?:도)?)?\s*장부\s*([1-9]\d{0,6})\s*행$/);
+    requireValue(row, "notion_row_reference_missing");
+    const url = new URL(first[2].replaceAll("\\", "").replaceAll("&amp;", "&"));
+    const params = new URLSearchParams(url.hash.slice(1));
+    const range = params.get("range") ?? url.searchParams.get("range");
+    const gid = params.get("gid") ?? url.searchParams.get("gid");
+    requireValue(
+      /^\$?[A-Z]+\$?(\d+)/.exec(range)?.[1] === row[2] && /^\d+$/.test(gid),
+      "notion_row_reference_missing",
+    );
+    const ref = row[1] + "!" + row[2];
+    if (heading === title) {
+      requireValue(!cases.has(ref), "checklist_missing_or_duplicated");
+      const money = /^(입금|출금|수입|지출)\s*([+-]?[\d,]+)\s*원$/.exec(cash);
+      cases.set(ref, {
+        sheetId: Number(gid),
+        at: timestamp(date),
+        amount: money
+          ? (["출금", "지출"].includes(money[1]) ? -1 : 1) *
+            Math.abs(Number(money[2].replaceAll(",", "")))
+          : null,
       });
-    requireValue(linksRow, "notion_row_reference_missing");
-    rows.push(row[1] + "!" + row[2]);
+    }
+    if (question) rows.push(ref);
   }
   requireValue(found && validRows(rows), "checklist_missing_or_duplicated");
-  return rows.toSorted();
+  return { open, rows: rows.toSorted(), cases };
+}
+
+export function questionsFromNotion(page) {
+  return inspectChecklist(page).rows;
+}
+
+function completeChecklist(page) {
+  requireValue(
+    /<content>[\s\S]*<\/content>/.test(page.text) &&
+      !/<(?:unknown|truncated)(?:[-_\s>])/i.test(page.text),
+    "notion_page_incomplete",
+  );
+  return inspectChecklist(page);
+}
+
+export async function liveChecklist() {
+  return completeChecklist(await fetchAccountingChecklist());
+}
+
+export async function liveCoverage(date) {
+  const year = day(date).slice(0, 4);
+  const { page, audit, sheetId } = await fetchAccountingSources(year);
+  return reconcileOpenCategories(year, sheetId, audit, completeChecklist(page));
+}
+
+function sameCoverage(saved, coverage) {
+  return (
+    !coverage.untrackedRows.length &&
+    coverage.open === saved.open &&
+    coverage.unclassified === saved.unclassified &&
+    digest(coverage.questions) === digest(saved.rows)
+  );
+}
+
+// Called while holding the same review lock as the evidence worker. Replays only read.
+async function screen(date, requestId, now, preview) {
+  requireValue(day(date) === dates.format(now), "review_date_mismatch");
+  const today = await verifiedWindow(date, now);
+  requireValue(today?.requestId === requestId, "verified_receipt_required");
+  const prior = await getResult(date, now);
+  const { windows } = await status(now);
+  if ((!today.empty && !prior) || windows.some((w) => !w.empty))
+    return { status: "needs_evidence" };
+  let coverage;
+  try {
+    coverage = await liveCoverage(date);
+  } catch (error) {
+    if (
+      [
+        "unreviewed_notion_item",
+        "notion_row_reference_missing",
+        "checklist_missing_or_duplicated",
+      ].includes(error.message)
+    ) {
+      return { status: "needs_evidence" };
+    }
+    throw error;
+  }
+  if (prior && !preview && !windows.length && sameCoverage(prior, coverage))
+    return { status: "checked", open: prior.open, remaining: prior.rows.length };
+  if (coverage.open || coverage.unclassified)
+    return {
+      status: "needs_evidence",
+      open: coverage.open,
+      unclassified: coverage.unclassified,
+      untracked: coverage.untrackedRows.length,
+    };
+  if (preview) return { status: "no_review_work", open: 0, unclassified: 0 };
+  // Provider I/O can cross midnight. Never publish yesterday's result in today's run.
+  requireValue(date === dates.format(new Date()), "review_date_mismatch");
+  await mkdir(reviewDir, { recursive: true, mode: 0o700 });
+  for (const w of windows) await marker(join(reviewDir, w.date + "." + w.hash + ".reviewed"));
+  return finishReview(date, requestId, coverage, new Date());
+}
+
+async function finishReview(date, requestId, coverage, now) {
+  requireValue(day(date) === dates.format(now), "review_date_mismatch");
+  requireValue(!coverage.untrackedRows.length, "unclassified_not_on_checklist");
+  const window = await verifiedWindow(date, now);
+  requireValue(window && window.requestId === requestId, "verified_receipt_required");
+  requireValue(!(await status(now)).windows.length, "review_windows_remaining");
+  const { questions: rows, open, unclassified } = coverage;
+  const result = { hash: window.hash, requestId, pageId, rows, open, unclassified };
+  await mkdir(reviewDir, { recursive: true, mode: 0o700 });
+  if (!(await publishLedgerRecord(resultPath(date), result))) {
+    const prior = await getResult(date, now);
+    requireValue(prior && prior.hash === window.hash, "review_result_conflict");
+    if (digest(prior) !== digest(result)) {
+      // Keep the previous case list when a same-day correction changes the review.
+      await publishLedgerRecord(
+        join(reviewDir, date + "." + digest(prior) + ".review.json"),
+        prior,
+      );
+      await writeJson(resultPath(date), result);
+    }
+  }
+  return { status: "checked", remaining: rows.length, open, unclassified };
+}
+
+// The accounting worker holds the review lock. Identical evidence reuses its decision even
+// if a new worker resumes; an interrupted paid call is not implicitly repeated.
+async function assessOpenEvidence(date, requestId, now) {
+  requireValue(day(date) === dates.format(now), "review_date_mismatch");
+  const window = await verifiedWindow(date, now);
+  requireValue(window?.requestId === requestId, "verified_receipt_required");
+  const input = await inputJson();
+  requireValue(input?.deidentified === true, "anonymized_evidence_required");
+  const cases = evidenceCases(input.cases).sort((a, b) => a.id.localeCompare(b.id, "en"));
+  const key = digest(["ledger-evidence/1", window.hash, cases]);
+  const folder = join(reviewDir, requestId + ".assessments");
+  await mkdir(folder, { recursive: true, mode: 0o700 });
+  const record = join(folder, key + ".json");
+  async function previous() {
+    try {
+      return await readJson(record);
+    } catch (e) {
+      if (e.code === "ENOENT") return null;
+      throw e;
+    }
+  }
+  const saved = await previous();
+  if (saved) return saved;
+  if (!(await marker(join(folder, key + ".reserved")))) {
+    const ready = await previous();
+    requireValue(ready, "assessment_outcome_unconfirmed");
+    return ready;
+  }
+  const result = assessEvidence(cases);
+  requireValue(await publishLedgerRecord(record, result), "assessment_record_conflict");
+  return result;
+}
+
+async function assessmentUsage(requestId) {
+  const folder = join(reviewDir, requestId + ".assessments");
+  const names = await list(folder);
+  if (!names.length) return undefined;
+  const totals = {
+    deterministic: 0,
+    completedTurns: 0,
+    uncachedInput: 0,
+    cachedInput: 0,
+    output: 0,
+    durationMs: 0,
+    unconfirmed: 0,
+  };
+  for (const name of names.filter((s) => /^[a-f0-9]{64}\.reserved$/.test(s))) {
+    const file = name.replace(/\.reserved$/, ".json");
+    if (!names.includes(file)) {
+      totals.unconfirmed++;
+      continue;
+    }
+    const { metrics } = await readJson(join(folder, file));
+    for (const key of [
+      "deterministic",
+      "completedTurns",
+      "uncachedInput",
+      "cachedInput",
+      "output",
+      "durationMs",
+    ]) {
+      requireValue(
+        Number.isSafeInteger(metrics?.[key]) && metrics[key] >= 0,
+        "invalid_assessment_metrics",
+      );
+      totals[key] += metrics[key];
+    }
+  }
+  return totals;
 }
 
 async function queueReview(date) {
@@ -341,38 +569,80 @@ export async function relayQuestion(dir, date, remaining, queue = queueReview) {
 
 async function run([command, date, arg], now) {
   if (command === "status") return status(now);
-  if (["result", "relay", "delivery", "claim", "asked"].includes(command)) {
-    const saved = await getResult(date, now);
-    if (command === "result") {
+  if (command === "coverage") return liveCoverage(date);
+  if (command === "assess") return assessOpenEvidence(date, arg, now);
+  if (command === "screen" || command === "screen-preview")
+    return screen(date, arg, now, command === "screen-preview");
+  if (["current", "result", "relay", "delivery", "claim", "asked"].includes(command)) {
+    const saved = await getResult(date, now, ["delivery", "claim", "asked"].includes(command));
+    if (command === "result" || command === "current") {
       if (!saved) return { status: "pending" };
       requireValue(saved.requestId === arg, "review_request_mismatch");
-      return { status: "checked", remaining: saved.rows.length };
+      if (command === "current") {
+        const coverage = await liveCoverage(date);
+        if (!sameCoverage(saved, coverage)) {
+          return { status: "pending" };
+        }
+      }
+      const question = join(reviewDir, date + ".question");
+      const files = await list(question);
+      const asked = files.includes("asked");
+      let deferred = 0;
+      if (asked && saved.rows.length) {
+        const legacy = join(reviewDir, date + ".result.json");
+        const addressed = files.includes("rows.json")
+          ? await readJson(join(question, "rows.json"))
+          : (await list(reviewDir)).includes(date + ".result.json")
+            ? (await readJson(legacy)).rows
+            : [];
+        deferred = saved.rows.filter((r) => !addressed.includes(r)).length;
+      }
+      return {
+        status: "checked",
+        remaining: saved.rows.length,
+        open: saved.open,
+        unclassified: saved.unclassified,
+        asked,
+        deferred,
+        assessmentUsage: await assessmentUsage(arg),
+      };
     }
     if (command === "relay") {
       requireValue(saved && saved.requestId === arg, "review_request_mismatch");
+      // A slow queue can outlive the open question. Keep the historical result
+      // intact and avoid another delivery if the live checklist has since closed.
+      if (
+        saved.rows.length &&
+        (await list(reviewDir)).includes(date + ".relay") &&
+        !(await list(join(reviewDir, date + ".question"))).includes("asked")
+      ) {
+        const current = await liveCoverage(date);
+        if (current.untrackedRows.length)
+          return { status: "review_pending", reason: "unclassified_not_on_checklist" };
+        if (!current.questions.length)
+          return {
+            status: current.open ? "awaiting_evidence" : "no_questions",
+            remaining: 0,
+            open: current.open,
+            unclassified: current.unclassified,
+          };
+      }
       return relayQuestion(reviewDir, date, saved.rows.length);
     }
     requireValue(saved && saved.rows.length > 0, "no_questions_to_deliver");
     if (command === "delivery") return { date, rows: saved.rows, pageId };
-    if (command === "claim")
+    if (command === "claim") {
       requireValue(Number(arg) <= saved.rows.length, "question_count_mismatch");
+      const claim = await questionMarker(reviewDir, command, date, Number(arg), now);
+      if (claim.status === "claimed" && Number(arg) === saved.rows.length)
+        await publishLedgerRecord(join(reviewDir, date + ".question", "rows.json"), saved.rows);
+      return claim;
+    }
     return questionMarker(reviewDir, command, date, Number(arg), now);
   }
   if (command === "finish") {
-    requireValue(day(date) === dates.format(now), "review_date_mismatch");
-    const window = await verifiedWindow(date, now);
-    requireValue(window && window.requestId === arg, "verified_receipt_required");
-    const rows = questionsFromNotion(await inputJson());
-    requireValue(!(await status(now)).windows.length, "review_windows_remaining");
-    const result = { hash: window.hash, requestId: arg, pageId, rows };
-    await mkdir(reviewDir, { recursive: true, mode: 0o700 });
-    if (!(await publishLedgerRecord(resultPath(date), result))) {
-      requireValue(
-        digest(await readJson(resultPath(date))) === digest(result),
-        "review_result_conflict",
-      );
-    }
-    return { status: "checked", remaining: result.rows.length };
+    const coverage = await liveCoverage(date);
+    return finishReview(date, arg, coverage, new Date());
   }
   requireValue(command === "rows" || command === "reviewed", "unknown_action");
   const window = await verifiedWindow(date, now);

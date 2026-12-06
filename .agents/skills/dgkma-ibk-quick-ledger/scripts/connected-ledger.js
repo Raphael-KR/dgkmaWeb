@@ -41,9 +41,9 @@ return async function run({phase, space, checkpoint, classifications, production
     if (result.exit_code !== 0 || result.output.startsWith('Warning: truncated')) throw new Error(path + ' 읽기 실패');
     return result.output.replace(/^import .*;\s*$/gm, '').replace(/^export /gm, '');
   };
-  const code = await Promise.all([shared + 'ibk-transactions.mjs', shared + 'compare-ibk.mjs', skill + 'ledger-plan.mjs', 'scripts/lib/rights-ledger-window.mjs'].map(readCode));
-  const {checkpointFor, planLedger, verifyLedger, compareBooks, timestamp, verifiedDuesWindow} = new Function(
-    code.join('\n') + '\nreturn {checkpointFor, planLedger, verifyLedger, compareBooks, timestamp, verifiedDuesWindow};',
+  const code = await Promise.all([shared + 'ibk-transactions.mjs', shared + 'compare-ibk.mjs', skill + 'ledger-plan.mjs', 'scripts/lib/rights-ledger-window.mjs', 'scripts/lib/ledger-classification.mjs'].map(readCode));
+  const {checkpointFor, planLedger, verifyLedger, compareBooks, timestamp, verifiedDuesWindow, auditLedgerCategories} = new Function(
+    code.join('\n') + '\nreturn {checkpointFor, planLedger, verifyLedger, compareBooks, timestamp, verifiedDuesWindow, auditLedgerCategories};',
   )();
   const bankSheet = 1769184386, annualSheet = 766788766;
   const packet = (r, what) => {
@@ -82,7 +82,7 @@ return async function run({phase, space, checkpoint, classifications, production
       bank:{firstRow:4, values:bank}, annual:{firstRow:4, values:annual},
       bankTitle:b.title, bankHeader:headers[0]?.[0], bankFooterFormulas,
       annualGridRows:a.gridProperties.rowCount, annualHeading:head[0]?.[0],
-      openingBalance:annual[0]?.[2], settlement:{checksum:settlement[0][4],pivot:total[3]},
+      openingBalance:annual[0]?.[2], settlement:{checksum:settlement[0][4],pivot:total[3]}, categoryPivot:settlement.slice(2),
     };
   }
   async function command(args, justification, max_output_tokens = 1800) {
@@ -149,10 +149,21 @@ return async function run({phase, space, checkpoint, classifications, production
       ...part, link_id:account,
     }), '장부 쓰기');
   }
-  const updated = audit ? input : await readBooks();
+  // The snapshot above was read after the bank inquiry. Refresh both books after any write.
+  const wroteBooks = !audit && (plan.bank.requests.length > 0 || plan.annual.requests.length > 0);
+  const updated = wroteBooks ? await readBooks() : input;
   const verified = verifyLedger({...updated, inquiry, checkpoint:inquiry.checkpoint,
     settlement:{...updated.settlement,opening:updated.openingBalance,closing:inquiry.last.balance}});
   const summary = {...verified, added:plan.added, queriedAt:inquiry.queriedAt, unclassified:state.unclassified};
+  if (!scheduled) {
+    try {
+      const entries = updated.annual.values.map(row => [row[0],row[1],row[2],row[5]]);
+      const categories = auditLedgerCategories(entries, updated.categoryPivot);
+      summary.annualClassification = {status:'matched', unclassified:categories.rows};
+    } catch (error) {
+      summary.annualClassification = {status:'review_pending', reason:error.message};
+    }
+  }
   if (!verified.complete) return scheduled ? {complete:false,phase:'장부 재검산 필요'} : {...summary,phase:'장부 재검산 필요'};
   const comparison = compareBooks({...updated,inquiry,checkpoint:inquiry.checkpoint});
   const scope = verifiedDuesWindow(inquiry,verified,comparison,updated.annual,timestamp);
