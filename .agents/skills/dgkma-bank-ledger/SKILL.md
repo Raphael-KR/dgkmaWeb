@@ -18,6 +18,8 @@ description: dgkmaWeb 동문회 일반회계의 송금 후 기장, 첨부 은행
 
 ## 증분 반영과 검산
 
+카드 결제와 취소·환급은 통장 실거래 기준으로 기장·검산한다. [카드 증빙 확인](references/ledger-reconciliation.md#카드-증빙-확인)에 따라 거래처·용도·환급 여부를 각각 확인한다. 확인된 값은 기장하고, 미확인 항목만 장부 행번호와 필요한 증빙을 함께 보고한다.
+
 조회한 자료를 [일반회계 증분 기장과 검산](references/ledger-reconciliation.md) 2~4절에 바로 넘긴다. 대조와 집계는 로컬에서 하고, 회비수입을 기장하거나 기존 분개를 정정하면 공통 절차 5절에 따라 프로젝트 루트에서 `node scripts/sync-dues-development.mjs --production --apply`를 실행한다. 시트 재조회와 개발·운영 DB의 회원별·귀속연도별 납부액·횟수 검산 결과까지 보고한다.
 
 새로 확인한 회비는 검산이 끝나면 [납부 확인 톡](references/ledger-reconciliation.md#6-회비-납부-확인-톡) 절차를 따른다. 이미 감사한 건을 제외하고 사용자에게 수신자별 초안을 보여준다.
