@@ -8,7 +8,7 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 
 개발·운영의 `public` 스키마와 회원 신상정보 객체는 **2026-12-07 KST**에 대조했다. 표는 [스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 확인한 각 환경의 `public` 스키마를 나타낸다.
 
-구조 정의는 [Drizzle 테이블](../../server/db/schema/index.ts), [런타임 세션 테이블](../../server/index.ts), [회원 상태 제약과 트리거](../../scripts/lib/member-status-contract.sql), [회비 원장과 배분](../../scripts/lib/dues-ledger-contract.sql), [연도별 회비 판정 구조를 정의하는 개발용 SQL](../../scripts/add-annual-dues-development.sql)에 있다. `shared/schema.ts`는 Drizzle 정의와 타입을 다시 내보낸다. [회원 신상 정보와 입회 근거 변경안](#회원-신상-정보와-입회-근거-변경안)의 컬럼과 CHECK는 두 환경에, 탈퇴·사망 시 정리 함수와 트리거는 개발에 적용했다.
+구조 정의는 [Drizzle 테이블](../../server/db/schema/index.ts), [런타임 세션 테이블](../../server/index.ts), [회원 상태 제약과 트리거](../../scripts/lib/member-status-contract.sql), [회비 원장과 배분](../../scripts/lib/dues-ledger-contract.sql), [연도별 회비 판정 구조를 정의하는 개발용 SQL](../../scripts/add-annual-dues-development.sql)에 있다. `shared/schema.ts`는 Drizzle 정의와 타입을 다시 내보낸다. [회원 신상 정보와 입회 근거](#회원-신상-정보와-입회-근거)의 컬럼·CHECK와 탈퇴·사망 시 정리 함수·트리거는 두 환경에 적용했다.
 
 | 객체 | 개발 | 운영 |
 |---|---|---|
@@ -16,10 +16,10 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 | tables / columns | 18 / 180 | 18 / 180 |
 | PK / FK / non-PK UNIQUE / CHECK | 18 / 18 / 13 / 44 | 18 / 18 / 13 / 44 |
 | indexes / sequences | 39 / 12 | 39 / 12 |
-| view / trigger / policy / routine / enum / domain | 0 / 5 / 0 / 6 / 0 / 0 | 0 / 4 / 0 / 5 / 0 / 0 |
+| view / trigger / policy / routine / enum / domain | 0 / 5 / 0 / 6 / 0 / 0 | 0 / 5 / 0 / 6 / 0 / 0 |
 | RLS | 모든 public 테이블 비활성 | 모든 public 테이블 비활성 |
 
-두 환경의 테이블·컬럼·제약·인덱스와 공통 함수 정의가 일치한다. 개발에만 회원 신상정보 정리 함수와 트리거가 하나씩 있다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
+두 환경의 테이블·컬럼·제약·인덱스와 공통 함수 정의가 일치한다. 두 환경 모두 회원 신상정보 정리 트리거가 활성화되어 있다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
 
 운영에는 Replit이 관리하는 `_system.replit_database_migrations_v1`이 별도로 있다. 컬럼 5개, PK 1개, 인덱스 2개이며 앱 테이블을 참조하는 FK는 없다. 개발의 사용자 테이블은 모두 `public`에 있다.
 
@@ -290,9 +290,11 @@ PK `alumni_name_aliases_pkey(id)`; FK `alumni_name_aliases_user_id_users_id_fk(u
 
 PK·인덱스 `pending_registrations_pkey(id)`; FK·별도 UNIQUE 없음. user_data는 제한된 가입 payload이며 승인 취소로 생성·갱신한 신청은 conflictReason=`approval_cancelled`로 구분한다. 앱은 `pending`(승인 대기)·`approved`(인증 완료)·`rejected`(승인 거부)를 사용한다. 거부는 행을 보존하고 재심사는 rejected → pending으로만 이동한다. rejected 신청의 명시적 삭제는 unlink 성공 후 해당 카카오 신원의 신청 행을 지우고 기존 users·콘텐츠·회비·명부 연결은 보존한다. 기존 회원은 is_verified=false를 유지하며 kakao_sync_enabled=false로 연결 상태를 표시한다. 새 OAuth 재접속은 관리자 심사 신청으로 재등록한다. 자동 가입 회원은 신청 행이 없을 수 있어 인증 완료 목록은 users.is_verified=true를 기준으로 조회한다. 승인 취소는 회원의 is_verified=false와 pending 신청을 같은 트랜잭션에서 확정하고 세션을 삭제한다. 재승인 시 기존 회원 ID와 본인 명부 연결을 재사용한다.
 
-### 회원 신상 정보와 입회 근거 변경안
+<a id="회원-신상-정보와-입회-근거-변경안"></a>
 
-회원 신상 정보와 입회 근거는 같은 `users.id`에 둔다. 개발 DB에서 아래 다섯 컬럼과 두 CHECK의 검증 상태, 상태 변경 트리거의 활성 상태를 확인했다. 운영에는 다섯 컬럼과 두 CHECK가 적용되어 있다. 기존 회원의 값은 소급해서 채우지 않는다. 정리 함수·트리거는 새 가입 기능을 운영에 적용할 때 별도로 다룬다. 가입 심사에는 최초 접수 시각과 신청 당시 카카오가 확인한 회칙·회원 개인정보 수집이용 동의 근거만 신청 정보에 기록한다. 생년월일과 주소는 자동 승인한 UUID에 함께 저장하고, 심사가 필요한 신청은 승인 후 본인이 보완한다. 지부는 주소와 같은 UPDATE에서 갱신한다.
+### 회원 신상 정보와 입회 근거
+
+회원 신상 정보와 입회 근거는 같은 `users.id`에 둔다. 개발·운영 DB에서 아래 다섯 컬럼과 검증된 CHECK 두 개, 활성화된 상태 변경 트리거를 확인했다. 기존 회원의 값은 본인이 정보를 확인할 때 채운다. 가입 심사에는 최초 접수 시각과 신청 당시 카카오가 확인한 회칙·회원 개인정보 수집이용 동의 근거만 신청 정보에 기록한다. 생년월일과 주소는 자동 승인한 UUID에 함께 저장하고, 심사가 필요한 신청은 승인 후 본인이 보완한다. 지부는 주소와 같은 UPDATE에서 갱신한다.
 
 | 컬럼 | 타입 | 기록 기준 |
 |---|---|---|
@@ -418,7 +420,7 @@ PK `source_collection_rules_pkey(id)`; UNIQUE `source_collection_rules_domain_pa
 
 공통 serial 소유 시퀀스는 `categories`, `posts`, `comments`, `payments`, `alumni_database`, `alumni_name_aliases`, `pending_registrations`, `source_collection_rules`의 8개다. 두 환경 모두 회비 판정 테이블의 identity 시퀀스 4개를 포함해 12개를 사용한다.
 
-두 환경에서 `record_membership_change()`, `clear_dues_allocation_identity()`, `redact_dues_source_labels(jsonb, uuid[])`를 사용한다. [회비 보호 SQL](../../scripts/lib/annual-dues-triggers.sql)에는 직책의 근거와 임기 중복을 검사하는 트리거 `dues_role_period`와 함수 `check_dues_role_period()`, 탈퇴 시 개인별 판정 근거를 정리하는 트리거와 함수 `clear_withdrawn_dues_evidence`가 있다.
+두 환경에서 `users_clear_ended_member_details`는 회원 상태가 ‘동문회 탈퇴자’ 또는 ‘사망’으로 바뀌면 `clear_ended_member_details()`를 실행한다. 두 환경에서 `record_membership_change()`, `clear_dues_allocation_identity()`, `redact_dues_source_labels(jsonb, uuid[])`를 사용한다. [회비 보호 SQL](../../scripts/lib/annual-dues-triggers.sql)에는 직책의 근거와 임기 중복을 검사하는 트리거 `dues_role_period`와 함수 `check_dues_role_period()`, 탈퇴 시 개인별 판정 근거를 정리하는 트리거와 함수 `clear_withdrawn_dues_evidence`가 있다.
 
 Drizzle 모델 외에 런타임 DDL이 `session`을, 전용 SQL이 회비 원장·납부 연결 컬럼·연도별 판정 테이블을 관리한다. [Drizzle 설정](../../drizzle.config.ts)의 `tablesFilter`는 `session`만 제외하므로 개발 DB 전체에 `db:push`를 실행하면 전용 SQL로 관리하는 객체가 삭제 후보에 포함될 수 있다.
 

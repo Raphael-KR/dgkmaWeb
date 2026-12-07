@@ -87,7 +87,7 @@ DB 실행 파일은 현재 경로를 유지하고 용도별 색인으로 분류�
 - Kakao admin key는 서버의 회원 탈퇴와 승인 거부 신청 삭제 시 연결 해제에만 사용한다. 가입 거부는 재심사를 위해 상태를 보존하며 연결 해제하지 않는다. 브라우저나 `VITE_` 환경변수에 노출하거나 로그인에 사용하지 않는다.
 - 환경별 관리자 Kakao ID allowlist는 쉼표로 구분한 양의 숫자만 허용한다. 누락 시 자동 승격하지 않는다. 잘못된 값은 원문을 기록하지 않고 실패 처리한다. allowlist 밖이라는 이유로 기존 관리자 권한을 자동 회수하지 않는다.
 - 인증 라우트는 `req.session.userId`를 일관되게 사용하고 로그인 성공 후 응답 전에 세션을 저장한다. Replit 프록시를 위한 `app.set("trust proxy", 1)`을 유지한다.
-- 현행 로그인은 `activityRegion`이 비어 있으면 `/onboarding/region`으로 보낸다. 가입 개편 시 이 단계와 지부 배정은 [가입 흐름 AS-IS / TO-BE](docs/product/planning-proposal.md#카카오-가입-흐름)를 따른다.
+- 로그인한 회원이 현행 약관과 신상정보를 확인해야 하면 `/onboarding/region`에서 본인의 정보를 보완한다. 주소 확인과 지부 배정은 [가입 흐름 AS-IS / TO-BE](docs/product/planning-proposal.md#카카오-가입-흐름)를 따른다.
 
 ## 개발 직후 점검
 

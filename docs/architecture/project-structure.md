@@ -75,7 +75,7 @@ React/Vite + Express/Drizzle/PostgreSQL의 **단일 배포 modular monolith**를
 - 역사관 메뉴는 공통 정의를 사용하며 `/about/presidents`도 연결한다. 사진첩의 `year`는 최근 5년·연도·전체 목록을, `album`은 상세 앨범을 선택한다. 목록·상세·원본은 회원 전용이며 검색 색인·사이트맵에서 제외한다. canonical은 각 메뉴 경로를 사용한다.
 - `/info → /about`
 - `/executives`, `/officers → /about/executives`; `/bylaws → /about/bylaws`
-- 현행 라우터는 활동지역이 비어 있으면 `/onboarding/region`으로 보낸다. 가입 개편에서는 이 자리를 현재 주소 확인에 사용한다. 관리자 경로에는 관리자 권한이 필요하다. [가입 흐름](../product/planning-proposal.md#카카오-가입-흐름)
+- 라우터는 회원 기본정보 확인이 필요한 회원을 `/onboarding/region`으로 안내한다. 회원이 양력 생년월일과 현재 주소를 확인하면 원래 페이지로 돌아간다. 관리자 경로에는 관리자 권한이 필요하다. [가입 흐름](../product/planning-proposal.md#카카오-가입-흐름)
 
 ### API 소유권·등록 순서
 
