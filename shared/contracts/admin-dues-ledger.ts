@@ -13,4 +13,10 @@ type MemberTotal = {
 };
 
 export type DuesLedgerReport =
-  { status: "awaiting_schema" } | { status: "ready"; years: YearTotal[]; members: MemberTotal[] };
+  | { status: "awaiting_schema" }
+  | {
+      status: "ready";
+      years: YearTotal[];
+      members: MemberTotal[];
+      ledgerVerifiedThrough: string | null;
+    };

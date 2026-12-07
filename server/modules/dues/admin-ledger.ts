@@ -4,12 +4,13 @@ import { pool } from "../../db";
 import { graduationClassLabel } from "../../lib/member-labels";
 import type { RouteContext } from "../../lib/route-context";
 import { getErrorType } from "../../lib/safe-logging";
+import { latestLedgerReviewSql } from "./ledger-review";
 
-type PivotTotals = Pick<Extract<DuesLedgerReport, { status: "ready" }>, "years" | "members">;
+type PivotTotals = Omit<Extract<DuesLedgerReport, { status: "ready" }>, "status">;
 
 export async function readDuesLedger(): Promise<DuesLedgerReport> {
-  const schema = await pool.query<{ installed: boolean }>(
-    "SELECT to_regclass('public.dues_receipts') IS NOT NULL AS installed",
+  const schema = await pool.query<{ installed: boolean; reviews: boolean }>(
+    "SELECT to_regclass('public.dues_receipts') IS NOT NULL AS installed, to_regclass('public.dues_source_reviews') IS NOT NULL AS reviews",
   );
   if (!schema.rows[0].installed) return { status: "awaiting_schema" };
 
@@ -56,15 +57,17 @@ export async function readDuesLedger(): Promise<DuesLedgerReport> {
              m.amounts, m.counts, m.total, m.count
       FROM member_totals m LEFT JOIN public.users u ON u.id = m.member_id
     )
-    SELECT coalesce((SELECT jsonb_agg(years ORDER BY year DESC) FROM years), '[]'::jsonb) AS years,
+    SELECT ${schema.rows[0].reviews ? `(${latestLedgerReviewSql("(now() AT TIME ZONE 'Asia/Seoul')::date")})` : "NULL::text"} AS "ledgerVerifiedThrough",
+           coalesce((SELECT jsonb_agg(years ORDER BY year DESC) FROM years), '[]'::jsonb) AS years,
            coalesce((SELECT jsonb_agg(to_jsonb(members) - 'member_id'
                                       ORDER BY unassigned, label, generation, member_id)
                      FROM members), '[]'::jsonb) AS members
   `);
-  const { years, members } = totals.rows[0];
+  const { years, members, ledgerVerifiedThrough } = totals.rows[0];
   return {
     status: "ready",
     years,
+    ledgerVerifiedThrough,
     members: members.map((member) => ({
       ...member,
       generation: graduationClassLabel(member.generation) ?? member.generation,

@@ -40,6 +40,7 @@ CREATE TABLE public.dues_source_reviews (
   id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   year integer NOT NULL CHECK (year BETWEEN 1900 AND 9999), reviewed_on date NOT NULL,
   data_through date NOT NULL CHECK (data_through <= reviewed_on),
+  data_through_time time(0) without time zone,
   kind text NOT NULL CHECK (kind IN ('opening','roles','ledger','relink')),
   member_id uuid REFERENCES public.users(id) ON DELETE CASCADE,
   confirmed boolean NOT NULL, source text NOT NULL CHECK (source <> ''),

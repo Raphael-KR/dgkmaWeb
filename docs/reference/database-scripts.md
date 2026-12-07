@@ -27,7 +27,7 @@
 | 원장과 두 피벗 검산 | Replit 개발 셸에서 `node scripts/reconcile-dues-ledger.mjs` | 옵션 없이 실행하면 Google Sheets에서 원장·귀속연도별·회원별 집계를 읽어 비교한다. DB 쓰기 없음. [검산 CLI](../../scripts/reconcile-dues-ledger.mjs) |
 | 회비 추가·분개 정정 | 로컬 Mac에서 `node scripts/sync-dues-development.mjs` | 기본은 시트·개발 DB 차이 미리보기다. `--apply`는 새 입금과 분개 정정을 트랜잭션으로 반영한 뒤 새 연결로 검산한다. `--verify`는 쓰기 없이 전수 대조한다. [동기화 CLI](../../scripts/sync-dues-development.mjs) |
 | 회비 원장 운영 반영 | 같은 CLI에 `--production` 추가 | 개발에서 검산한 거래의 운영 미리보기·적용·재검산. 최초 요율·직책 및 원장 검산 근거 등록에는 `--initial-evidence`도 지정한다. [운영 절차](../runbooks/database-operations.md#회비-원장의-운영-반영) |
-| 원장 확인 범위 기록 | Replit 개발 셸에서 `node --import tsx scripts/annual-dues-decisions.ts --ledger-through YYYY-MM-DD --on YYYY-MM-DD` | [현재 CLI](../../scripts/annual-dues-decisions.ts)는 검산한 마지막 입금일과 검산일을 날짜까지만 받는다. 기본은 읽기 전용 미리보기이며 `--apply`를 지정하면 기록한다. |
+| 원장 확인 범위 기록 | 로컬에서 `node scripts/sync-dues-development.mjs --record-review` | [회비 동기화 CLI](../../scripts/sync-dues-development.mjs)가 시트·개발 DB를 대조하고 검산 기록만 저장한다. `--verify`는 읽기 전용이다. 기존 DB에 [시각 컬럼 추가 SQL](../../scripts/add-dues-review-time.sql)을 적용할 때는 대상 DB를 먼저 확인한다. |
 
 회원별 금액과 횟수는 동문 UUID와 회비 귀속연도로 대조한다. 비공개 대조표 지정, 미배분·회원 연결 해제분 처리와 월말 유예 기준은 해당 절차에 있다. [회비수입원장 반영·검산](../runbooks/database-operations.md#개발-회비수입원장-이관) · [개발 권리회원 판정](../runbooks/database-operations.md#개발-권리회원-판정)
 

@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { Separator } from "@/components/ui/separator";
 import { QueryError } from "@/components/query-error";
+import { LedgerReviewLabel } from "@/components/ledger-review-label";
 import { apiRequest } from "@/lib/queryClient";
 import { formatKoreanDate } from "@/lib/utils";
 
@@ -91,7 +92,11 @@ function PaymentHistory({ payments }: { payments: PaymentSummary[] }) {
   );
 }
 
-export function PaymentSection() {
+export function PaymentSection({
+  ledgerVerifiedThrough,
+}: {
+  ledgerVerifiedThrough?: string | null;
+}) {
   const { data, isError, isFetching, refetch } = useQuery<PaymentSummary[]>({
     queryKey: ["/api/payments/me"],
     queryFn: async ({ signal }) => {
@@ -108,6 +113,9 @@ export function PaymentSection() {
     >
       <CardHeader>
         <CardTitle className="text-lg">회비 관리</CardTitle>
+        {ledgerVerifiedThrough !== undefined && (
+          <LedgerReviewLabel through={ledgerVerifiedThrough} />
+        )}
       </CardHeader>
       <CardContent>
         {isError ? (

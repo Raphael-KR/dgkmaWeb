@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ADMIN_DUES_LEDGER_PATH, type DuesLedgerReport } from "@shared/contracts/admin-dues-ledger";
 import { QueryError } from "@/components/query-error";
+import { LedgerReviewLabel } from "@/components/ledger-review-label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 
@@ -80,6 +81,9 @@ export function DuesLedgerPanel() {
       <Card>
         <CardHeader>
           <CardTitle>회비수입</CardTitle>
+          {report.status === "ready" && (
+            <LedgerReviewLabel through={report.ledgerVerifiedThrough} />
+          )}
         </CardHeader>
         <CardContent>
           {report.status === "awaiting_schema"
@@ -97,6 +101,7 @@ export function DuesLedgerPanel() {
       <Card>
         <CardHeader>
           <CardTitle>연도별 회비 납부 내역</CardTitle>
+          <LedgerReviewLabel through={report.ledgerVerifiedThrough} />
         </CardHeader>
         <CardContent className="space-y-3">
           {report.years.map(({ year, amount, count, payers }, index) => (
