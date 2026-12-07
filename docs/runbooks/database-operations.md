@@ -83,6 +83,8 @@ psql -X -v ON_ERROR_STOP=1 -v apply=true -f scripts/add-roster-cohort-developmen
 
 UUID 누락·중복·기등록 등 충돌이 있으면 입력을 정정한다. 공란·정상 상태인 신규 동문은 `미가입`으로 등록한다. 사망자로 등재하는 경우 `사망` 상태·`본인사망` 그룹·고유 대체번호를 함께 확인한다. 카카오 연결·가입 승인·가입일은 새 기수 등록으로 부여하지 않는다. 등록 후 새 연결에서 대상 UUID와 건수를 대조한다.
 
+**직책.** 본회 직책은 `alumni_position`, 지역 한의사회 직책은 `regional_association_position`에 원문대로 입력한다. 겸직이면 같은 UUID의 두 필드를 각각 채운다. 신규 기수 CSV의 직책 칸에는 본회 직책만 기입하고, 지역 직책과 직장·직함은 해당 UUID로 별도 입력한다. 직책란의 ‘정회원’은 메모·자격으로 옮기지 않고 폐기한다. 기존 혼합 직책 정리는 [컬럼 추가](../../scripts/add-regional-association-position.sql) 후 [직책 분류](../../scripts/split-roster-positions.sql)를 실행한다. 각각 기본 미리보기에서 대상과 건수를 확인한 뒤 같은 SQL에 `-v apply=true`를 지정한다. 운영에서는 승인된 연결에 `-v expected_database=neondb`를 추가한다.
+
 **기존 동문 정정.** UUID로 해당 행 하나를 잠그고 확인한 명부 필드만 수정한다. 예를 들어 휴대전화 정정은 `alumni_mobile`에 적용하며 사망자의 대체번호는 [사망 처리 절차](#동문-사망-처리)를 따른다. 가입 프로필·권한을 보존하고, 예상한 한 행만 바뀐 것을 확인한 뒤 커밋한다. 결과가 다르면 롤백한다.
 
 개발 DB에서 명부 휴대전화를 정정하는 예다. psql에서 `SELECT current_database();`로 `heliumdb`를 확인하고 값을 입력한다. `UPDATE 1`을 확인한 뒤 `COMMIT`하고 그 외에는 `ROLLBACK`한다.
@@ -105,6 +107,10 @@ WHERE current_database() = 'heliumdb' AND id = :'roster_id'::uuid
 - 거부한 신청은 재심사를 위해 보관한다. 거부 신청의 삭제가 명시된 경우 카카오 연결 해제를 확인한 뒤 신청을 삭제하며 기존 회원의 명부·콘텐츠·회비 연결을 보존한다.
 - 탈퇴원은 카카오 연결 해제를 확인한 뒤 회원 상태·가입 프로필·세션을 정리하는 트랜잭션에서 접수하고, 그 트랜잭션의 시작 시각을 기록한다. 명부의 고정 UUID는 유지하고 게시 콘텐츠와 납부의 회원 연결을 해제한다. 실패하면 처리 결과를 요청자에게 알려 재시도할 수 있게 한다. [회원 자료 처리 범위](../reference/database-schema.md#무결성과-수명)
 - 회원 상태 변동은 DB 트리거가 `users.membership_history`에 기록한다. 최초 가입·재승인·재가입은 모두 ‘가입 확정’으로 기록한다. 사무국은 권한 있는 연결에서 UUID를 바인딩해 `SELECT alumni_status, membership_history FROM public.users WHERE id = $1`로 확인한다. 회원 검색에는 이력을 노출하지 않는다.
+
+### 계정 정정과 수정 이력
+
+계정 정정은 관리자가 명부에서 대상을 연 뒤 ‘계정 관리’에서 한다. 본인·관리자 요청은 세션에서 식별한 수정자를 트랜잭션 안에서만 설정한다. 직접 SQL·자동 갱신의 변경은 시스템 작업으로 기록된다. 이력의 열람 범위는 본인 또는 관리자다. 직책 컬럼을 먼저 추가한다. 신규 환경에 이력표를 설치하기 전 `psql -X -f scripts/add-account-change-history.sql`로 롤백 미리보기를 하고, 적용에는 `-v apply=true`를 사용한다. 새 연결에서 테이블·인덱스·트리거와 적용 직후 건수를 확인한다.
 
 ### 등록용 회원명부 준비
 

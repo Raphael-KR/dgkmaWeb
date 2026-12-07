@@ -32,14 +32,27 @@ export function registerMemberRegistrationRoutes(app: Express, context: RouteCon
       }
       if (!req.is("application/json")) return res.sendStatus(415);
       const data = memberRegistrationUpdateSchema.safeParse(req.body);
-      if (!data.success)
+      if (!data.success) {
+        const affiliationError = data.error.issues.find((issue) => issue.path[0] === "affiliation");
+        if (affiliationError) return res.status(400).json({ message: affiliationError.message });
         return res.status(400).json({ message: "생년월일과 현재 주소를 확인해 주세요." });
+      }
       if (!terms) {
         return res
           .status(403)
           .json({ message: "카카오에서 현재 가입 동의 항목을 확인한 뒤 저장해 주세요." });
       }
-      const updated = await saveOwnRegistrationDetails(userId, data.data.details, terms);
+      const updated = await saveOwnRegistrationDetails(
+        userId,
+        data.data.details,
+        terms,
+        data.data.affiliation,
+        data.data.expected,
+      );
+      if (!updated && data.data.expected)
+        return res
+          .status(409)
+          .json({ message: "계정 정보가 변경되었습니다. 계정 관리를 다시 열어 주세요." });
       return updated ? res.json(updated) : res.sendStatus(403);
     } catch (error) {
       console.error("Member registration details operation failed", {

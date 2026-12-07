@@ -195,6 +195,11 @@ export function evaluateMember(row: Evidence, prior?: Evidence) {
   };
   return {
     id: row.id,
+    activeRoles: row.rolesUnconfirmed
+      ? []
+      : row.roles
+          .filter((role) => role.on <= row.asOf && (!role.until || role.until >= row.asOf))
+          .map((role) => role.role),
     status,
     assessment,
     paymentCount: row.payments.length,

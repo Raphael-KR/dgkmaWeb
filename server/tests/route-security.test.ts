@@ -1,5 +1,7 @@
 import { ADMIN_STATISTICS_PATH } from "@shared/contracts/admin-statistics";
 import { ADMIN_DUES_LEDGER_PATH } from "@shared/contracts/admin-dues-ledger";
+import { ADMIN_DIRECTORY_ENDPOINT } from "@shared/contracts/directory";
+import { OWN_HISTORY_ENDPOINT } from "@shared/contracts/account-management";
 import { importedVideosPath } from "@shared/contracts/imported-videos";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
@@ -65,6 +67,10 @@ test("every admin endpoint rejects anonymous and member sessions", async (t) => 
     const adminEndpoints = [
       { method: "GET", path: ADMIN_STATISTICS_PATH },
       { method: "GET", path: ADMIN_DUES_LEDGER_PATH },
+      { method: "GET", path: ADMIN_DIRECTORY_ENDPOINT },
+      { method: "GET", path: `${ADMIN_DIRECTORY_ENDPOINT}/${memberId}` },
+      { method: "PATCH", path: `${ADMIN_DIRECTORY_ENDPOINT}/${memberId}`, body: "{}" },
+      { method: "GET", path: `${ADMIN_DIRECTORY_ENDPOINT}/${memberId}/history` },
       { method: "GET", path: "/api/admin/pending-registrations" },
       { method: "PATCH", path: "/api/admin/pending-registrations/1", body: "{}" },
       { method: "DELETE", path: "/api/admin/pending-registrations/1" },
@@ -113,6 +119,7 @@ test("post, album and notice endpoints require a member session before storage a
       ["GET", importedVideosPath(1)],
       ["HEAD", importedVideosPath(1)],
       ["GET", "/api/heritage/albums"],
+      ["GET", OWN_HISTORY_ENDPOINT],
       ["POST", "/api/posts/notices/drafts/obituary"],
       ["POST", "/api/posts/notices/1/generate"],
       ["POST", "/api/posts/notices/1/publish"],

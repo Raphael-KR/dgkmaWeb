@@ -10,6 +10,7 @@ export function toClientUser(user: User, needsMemberDetails: boolean): ClientUse
     directoryDetails: {
       academicLabel: directoryAcademicDetails(user).academicLabel,
       position: user.alumniPosition,
+      regionalAssociationPosition: user.regionalAssociationPosition,
     },
     isVerified: user.isVerified,
     isAdmin: user.isAdmin,

@@ -68,7 +68,7 @@ app.use((req, res, next) => {
   const path =
     req.path.startsWith("/api/uploads/") && req.path !== "/api/uploads/request-url"
       ? "/api/uploads/[token]"
-      : req.path;
+      : req.path.replace(/^(\/api\/admin\/directory)\/[^/]+/, "$1/[member]");
 
   res.on("finish", () => {
     const duration = Date.now() - start;

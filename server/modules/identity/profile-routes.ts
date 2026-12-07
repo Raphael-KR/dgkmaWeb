@@ -53,8 +53,16 @@ export function registerProfileRoutes(app: Express, context: RouteContext): void
       if (!req.session.userId) {
         return res.status(401).json({ message: "로그인이 필요합니다" });
       }
-      const data = updateProfileSchema.parse(req.body);
-      const updated = await storage.updateUser(req.session.userId, data);
+      const { affiliation, expectedAffiliation } = updateProfileSchema.parse(req.body);
+      const updated = await storage.updateUser(
+        req.session.userId,
+        { affiliation },
+        expectedAffiliation,
+      );
+      if (!updated && expectedAffiliation !== undefined)
+        return res
+          .status(409)
+          .json({ message: "계정 정보가 변경되었습니다. 계정 관리를 다시 열어 주세요." });
       if (!updated) {
         return res.status(404).json({ message: "사용자를 찾을 수 없습니다" });
       }

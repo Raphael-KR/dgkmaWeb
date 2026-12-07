@@ -1,5 +1,6 @@
-import { ChevronRight, Edit, Settings, UserRound, UserRoundX } from "lucide-react";
-import type { ClientUser } from "@shared/contracts";
+import { useRef, useState } from "react";
+import { ChevronRight, Settings, UserRoundX } from "lucide-react";
+import { MemberDetailsForm } from "@/features/auth/components/member-details-form";
 import {
   Dialog,
   DialogContent,
@@ -10,55 +11,80 @@ import {
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { DeleteAccountDialog } from "./delete-account-dialog";
-import { ProfileEditDialog } from "./profile-edit-dialog";
-import { RegistrationDetailsDialog } from "./registration-details-dialog";
+import { AccountHistory } from "./account-history";
+import { ManagedAccountForm } from "./managed-account-form";
+import { OWN_HISTORY_ENDPOINT, type ManagedAccount } from "@shared/contracts/account-management";
+import { ADMIN_DIRECTORY_ENDPOINT } from "@shared/contracts/directory";
+import { useQueryClient } from "@tanstack/react-query";
 
-export function AccountManagementDialog({ user }: { user: ClientUser }) {
+export function AccountManagementDialog({
+  managed,
+}: {
+  managed?: { endpoint: string; target: ManagedAccount };
+}) {
+  const [open, setOpen] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  const queries = useQueryClient();
+  const historyUrl = managed ? `${managed.endpoint}/history` : OWN_HISTORY_ENDPOINT;
+  function saved() {
+    setOpen(false);
+    void queries.invalidateQueries({ queryKey: [historyUrl] });
+    if (managed) {
+      void queries.invalidateQueries({ queryKey: [managed.endpoint] });
+      void queries.invalidateQueries({ queryKey: [ADMIN_DIRECTORY_ENDPOINT] });
+    }
+  }
+
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="ghost" className="w-full justify-start" data-testid="button-open-settings">
           <Settings className="mr-3" size={20} aria-hidden="true" />
           계정 관리
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-md" aria-describedby={undefined}>
+      <DialogContent
+        className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto"
+        aria-describedby={undefined}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          title.current?.focus();
+        }}
+      >
         <DialogHeader>
-          <DialogTitle>계정 관리</DialogTitle>
+          <DialogTitle ref={title} tabIndex={-1} className="outline-none">
+            {managed ? `${managed.target.account.name} 계정 관리` : "계정 관리"}
+          </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-1">
-          <ProfileEditDialog user={user}>
-            <Button
-              variant="ghost"
-              className="w-full justify-start"
-              data-testid="button-edit-profile"
-            >
-              <Edit aria-hidden="true" />
-              프로필 수정
-              <ChevronRight className="ml-auto text-muted-foreground" aria-hidden="true" />
-            </Button>
-          </ProfileEditDialog>
-          <RegistrationDetailsDialog>
-            <Button variant="ghost" className="w-full justify-start">
-              <UserRound aria-hidden="true" />
-              회원 기본정보 확인·수정
-              <ChevronRight className="ml-auto text-muted-foreground" aria-hidden="true" />
-            </Button>
-          </RegistrationDetailsDialog>
-          <Separator />
-          <DeleteAccountDialog>
-            <Button
-              variant="ghost"
-              className="w-full justify-start text-red-600 hover:bg-red-50 hover:text-red-700"
-              data-testid="button-settings-delete-account"
-            >
-              <UserRoundX aria-hidden="true" />
-              회원 탈퇴
-              <ChevronRight className="ml-auto text-red-400" aria-hidden="true" />
-            </Button>
-          </DeleteAccountDialog>
-        </div>
+        {open &&
+          (managed ? (
+            <ManagedAccountForm
+              endpoint={managed.endpoint}
+              target={managed.target}
+              onSaved={saved}
+            />
+          ) : (
+            <MemberDetailsForm editProfile onSaved={saved} />
+          ))}
+        <Separator />
+        {open && <AccountHistory endpoint={historyUrl} />}
+        {!managed && (
+          <>
+            <Separator />
+            <DeleteAccountDialog>
+              <Button
+                variant="ghost"
+                className="w-full justify-start text-red-600 hover:bg-red-50 hover:text-red-700"
+                data-testid="button-settings-delete-account"
+              >
+                <UserRoundX aria-hidden="true" />
+                회원 탈퇴
+                <ChevronRight className="ml-auto text-red-400" aria-hidden="true" />
+              </Button>
+            </DeleteAccountDialog>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -21,6 +21,7 @@ import { KakaoOAuthTerminatedError } from "./kakao-identity";
 import { findRegistrationHold, RegistrationApprovalRequiredError } from "./registration-approval";
 import { kakaoLoginUpdates, type KakaoMemberLogin } from "./kakao-login-updates";
 import type { IdentityStorageContract } from "./storage-contract";
+import { identifyAccountEditor } from "./account-change-history";
 
 export class IdentityStorage implements IdentityStorageContract {
   async getUser(id: string): Promise<User | undefined> {
@@ -56,13 +57,28 @@ export class IdentityStorage implements IdentityStorageContract {
     return user || undefined;
   }
 
-  async updateUser(id: string, updateData: Partial<InsertUser>): Promise<User | undefined> {
-    const [user] = await db
-      .update(users)
-      .set({ ...updateData, updatedAt: new Date() })
-      .where(and(eq(users.id, id), eq(users.isVerified, true)))
-      .returning(accountUserColumns);
-    return user || undefined;
+  async updateUser(
+    id: string,
+    updateData: Partial<InsertUser>,
+    expectedAffiliation?: string | null,
+  ): Promise<User | undefined> {
+    return db.transaction(async (tx) => {
+      await identifyAccountEditor(tx, id, "self");
+      const [user] = await tx
+        .update(users)
+        .set({ ...updateData, updatedAt: new Date() })
+        .where(
+          and(
+            eq(users.id, id),
+            eq(users.isVerified, true),
+            expectedAffiliation !== undefined
+              ? sql`${users.affiliation} IS NOT DISTINCT FROM ${expectedAffiliation}`
+              : undefined,
+          ),
+        )
+        .returning(accountUserColumns);
+      return user || undefined;
+    });
   }
 
   async finalizeKakaoLogin(
@@ -136,6 +152,7 @@ export class IdentityStorage implements IdentityStorageContract {
       if (lockedUser.kakaoId && lockedUser.email) {
         await markKakaoIdentityTerminated(tx, lockedUser.kakaoId, lockedUser.email);
       }
+      await identifyAccountEditor(tx, lockedUser.id, "self");
       await withdrawLocalMember(tx, lockedUser.id, () =>
         tx
           .delete(pendingRegistrations)

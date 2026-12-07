@@ -20,6 +20,10 @@
 
 기존 명부 정정은 `users.id`의 해당 행을 잠그고 필요한 필드만 변경한다. 운영 명부에는 승인된 UUID·필드 범위로 운영 SQL을 사용한다. [명부 등록·정정](../runbooks/database-operations.md#동문-기본명부-관리) · [사망 처리](../runbooks/database-operations.md#동문-사망-처리)
 
+명부 직책 분리는 [지역 한의사회 직책 컬럼 추가](../../scripts/add-regional-association-position.sql)와 [기존 직책 분류](../../scripts/split-roster-positions.sql) 순서로 실행한다. 두 SQL 모두 기본값은 개발 DB 미리보기다. 운영은 승인된 연결에 `-v expected_database=neondb`를 지정한다.
+
+계정 수정 이력은 두 직책 컬럼을 갖춘 환경에서 [이력 구조 SQL](../../scripts/add-account-change-history.sql)로 설치한다. 대상 DB 확인, 미리보기와 적용은 [DB 운영 런북](../runbooks/database-operations.md)을 따른다.
+
 ## 개발 회비수입원장
 
 | 작업 | 실행 위치와 명령 | 읽기·쓰기 |

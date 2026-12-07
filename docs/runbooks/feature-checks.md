@@ -72,6 +72,7 @@
 | [공개 본문](../../server/integrations/public-sources/public-page-text.test.ts), [Gipoom 공개 응답](../../server/integrations/public-sources/gipoom-public-api.test.ts) | HTML/구조화 본문·provider 응답 추출 변경 | 제공된 응답 대역. 다른 사이트·API 발견·규칙 저장/재사용·OCR의 실제 성공을 증명하지 않음 |
 | [저장소 facade](../../server/tests/module-composition.test.ts), [공유 계약](../../shared/contracts/parity.test.ts) | 도메인 메서드 연결·서버 호환 export·입력/직렬화 타입 변경 | 모듈을 로드해 실행. 실제 DB 쿼리 없음 |
 | [개발 DB 대상 보호](../../server/tests/development-db-target.test.ts) | DB 시험 opt-in·개발 host/DB 선택 로직 변경 | 환경/연결 대역. 실제 DB 시험과 구분 |
+| [계정 수정 이력과 동시 정정](../../server/modules/registry/managed-account-database.test.ts) | 같은 값을 본 두 관리자의 정정 충돌, 본인·관리자·시스템 이력과 변경·삭제 방지 | 개발 DB opt-in. 일회용 스키마의 독립 테이블과 시퀀스를 두 연결에서 사용하고 검사 후 제거한다. |
 | [탈퇴 저장](../../server/modules/identity/account-deletion-storage.test.ts), [탈퇴/로그인 경쟁](../../server/modules/identity/kakao-termination-race.test.ts) | 관련 데이터 정리·진행 중 로그인과 탈퇴 경쟁 변경 | 실제 Development DB 쓰기. 아래 DB 조건 필요 |
 | [회원 등록 경쟁](../../server/modules/registry/member-registration-concurrency.test.ts), [대기 등록 경쟁](../../server/modules/registry/pending-registration-concurrency.test.ts), [승인 경쟁](../../server/modules/registry/pending-registration-approval-race.test.ts) | 동일 신원·명부 claim·대기/승인 경쟁 처리 변경 | 실제 Development DB 쓰기·fixture 정리 |
 

@@ -1,5 +1,11 @@
 import { useScrollToTop } from "@/hooks/use-scroll-to-top";
-import type { DirectoryResult } from "@shared/contracts/directory";
+import {
+  ADMIN_DIRECTORY_ENDPOINT,
+  DIRECTORY_FILTERS,
+  type DirectoryFilter,
+  type DirectoryResult,
+} from "@shared/contracts/directory";
+import { Link } from "wouter";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,13 +18,16 @@ import { KakaoGroupCard } from "./kakao-group-card";
 
 export default function Directory() {
   const [searchTerm, setSearchTerm] = useState("");
+  const [filter, setFilter] = useState<DirectoryFilter>("전체");
   const { user } = useAuth();
 
   // 페이지 로드 시 최상단으로 스크롤
   useScrollToTop();
 
   const { data, isLoading, isError, isFetching, refetch } = useQuery<DirectoryResult>({
-    queryKey: ["/api/alumni"],
+    queryKey: [user?.isAdmin ? ADMIN_DIRECTORY_ENDPOINT : "/api/alumni"],
+    enabled: !!user,
+    gcTime: 0,
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
@@ -28,6 +37,8 @@ export default function Directory() {
   const hasScope = data?.hasScope ?? false;
 
   const filteredAlumni = alumni.filter((person) => {
+    if (user?.isAdmin && filter !== "전체" && !person.management?.filters.includes(filter))
+      return false;
     if (!searchTerm.trim()) return true;
     const term = searchTerm.toLowerCase();
     return (
@@ -50,16 +61,32 @@ export default function Directory() {
 
           <div className="mb-6 grid items-center gap-4 md:grid-cols-[minmax(0,1fr)_18rem]">
             {/* Search */}
-            <div className="relative min-w-0">
-              <Search className="absolute left-3 top-3 text-gray-400" size={20} />
-              <Input
-                placeholder="이름 또는 기수로 검색"
-                aria-label="동문 이름 또는 기수 검색"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10"
-                disabled={isError || !hasScope}
-              />
+            <div className="flex flex-wrap items-center gap-2">
+              {user?.isAdmin && (
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  분류
+                  <select
+                    value={filter}
+                    onChange={(event) => setFilter(event.target.value as DirectoryFilter)}
+                    className="h-10 rounded-md border bg-background px-2"
+                  >
+                    {DIRECTORY_FILTERS.map((option) => (
+                      <option key={option}>{option}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <div className="relative min-w-40 flex-1">
+                <Search className="absolute left-3 top-3 text-gray-400" size={20} />
+                <Input
+                  placeholder="이름 또는 기수로 검색"
+                  aria-label="동문 이름 또는 기수 검색"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-10"
+                  disabled={isError || !hasScope}
+                />
+              </div>
             </div>
 
             {/* Statistics */}
@@ -70,9 +97,13 @@ export default function Directory() {
                     <Users className="text-blue-600" size={24} />
                   </div>
                   <div>
-                    <p className="text-sm text-gray-600">열람 가능한 동문</p>
+                    <p className="text-sm text-gray-600">
+                      {user?.isAdmin ? "조회된 동문" : "열람 가능한 동문"}
+                    </p>
                     <p className="text-xl font-bold">
-                      {isLoading || isError ? "—" : `${total.toLocaleString()}명`}
+                      {isLoading || isError
+                        ? "—"
+                        : `${(user?.isAdmin ? filteredAlumni.length : total).toLocaleString()}명`}
                     </p>
                   </div>
                 </div>
@@ -126,9 +157,20 @@ export default function Directory() {
             </Card>
           ) : (
             <div className="directory-grid">
-              {filteredAlumni.map((person, index) => (
-                <DirectoryMemberCard key={index} member={person} />
-              ))}
+              {filteredAlumni.map((person, index) =>
+                user?.isAdmin && person.management ? (
+                  <Link
+                    key={person.management.id}
+                    href={`/directory/${person.management.id}`}
+                    aria-label={`${person.name} 회원 상세`}
+                    className="block rounded-lg hover:ring-1 hover:ring-border focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <DirectoryMemberCard member={person} />
+                  </Link>
+                ) : (
+                  <DirectoryMemberCard key={index} member={person} />
+                ),
+              )}
             </div>
           )}
 

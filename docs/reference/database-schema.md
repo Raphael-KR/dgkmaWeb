@@ -6,24 +6,30 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 
 ## 기준 소스와 마지막 DB 관찰
 
-개발·운영의 `public` 스키마와 회원 신상정보 객체는 **2026-12-07 KST**에 대조했다. 표는 [스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 확인한 각 환경의 `public` 스키마를 나타낸다.
+개발·운영 `public` 스키마를 **2026-12-08 KST**에 [스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 확인했다.
 
 구조 정의는 [Drizzle 테이블](../../server/db/schema/index.ts), [런타임 세션 테이블](../../server/index.ts), [회원 상태 제약과 트리거](../../scripts/lib/member-status-contract.sql), [회비 원장과 배분](../../scripts/lib/dues-ledger-contract.sql), [연도별 회비 판정 구조를 정의하는 개발용 SQL](../../scripts/add-annual-dues-development.sql)에 있다. `shared/schema.ts`는 Drizzle 정의와 타입을 다시 내보낸다. [회원 신상 정보와 입회 근거](#회원-신상-정보와-입회-근거)의 컬럼·CHECK와 탈퇴·사망 시 정리 함수·트리거는 두 환경에 적용했다.
 
 | 객체 | 개발 | 운영 |
 |---|---|---|
 | DB / PostgreSQL | heliumdb / 16.10 | neondb / 16.16 |
-| tables / columns | 18 / 181 | 18 / 181 |
-| PK / FK / non-PK UNIQUE / CHECK | 18 / 18 / 13 / 44 | 18 / 18 / 13 / 44 |
-| indexes / sequences | 39 / 12 | 39 / 12 |
-| view / trigger / policy / routine / enum / domain | 0 / 5 / 0 / 6 / 0 / 0 | 0 / 5 / 0 / 6 / 0 / 0 |
+| tables / columns | 19 / 188 | 19 / 188 |
+| PK / FK / non-PK UNIQUE / CHECK | 19 / 18 / 13 / 46 | 19 / 18 / 13 / 46 |
+| indexes / sequences | 41 / 13 | 41 / 13 |
+| view / trigger / policy / routine / enum / domain | 0 / 7 / 0 / 8 / 0 / 0 | 0 / 7 / 0 / 8 / 0 / 0 |
 | RLS | 모든 public 테이블 비활성 | 모든 public 테이블 비활성 |
 
-개발·운영 모두 원장 검산 시각을 `dues_source_reviews.data_through_time`에 저장한다. 두 환경의 테이블·컬럼·제약·인덱스와 공통 함수 정의가 일치하며 회원 신상정보 정리 트리거가 활성화되어 있다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
+개발·운영 모두 원장 검산 시각을 `dues_source_reviews.data_through_time`에 저장한다. 두 환경에는 회원 신상정보 정리 트리거, 계정 수정 이력표와 기록·보존 트리거, 본회와 지역 한의사회의 별도 직책 컬럼이 있다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
 
 운영에는 Replit이 관리하는 `_system.replit_database_migrations_v1`이 별도로 있다. 컬럼 5개, PK 1개, 인덱스 2개이며 앱 테이블을 참조하는 FK는 없다. 개발의 사용자 테이블은 모두 `public`에 있다.
 
 ## 현행 관계
+
+### 계정 수정 이력
+
+`account_change_history`는 계정 정보 변경마다 일련번호 `id`, 대상 `member_id`, 수정자 `actor_id`, 주체 `actor_kind`(본인·관리자·시스템), DB 시각 `changed_at`, 변경 항목 `fields`를 저장한다. 자동 처리에는 수정자 UUID가 없다. 대상 UUID와 일련번호의 복합 인덱스로 한 사람의 이력을 조회한다. 계정 정리 후에도 보존하도록 UUID에 연쇄 삭제를 두지 않는다.
+
+`users`의 AFTER UPDATE 트리거가 실제 변경된 계정 항목과 본회·지역 한의사회 직책의 항목명을 같은 트랜잭션에 기록한다. 생년월일·주소를 포함한 모든 값은 복제하지 않는다. 이력표는 UPDATE·DELETE·TRUNCATE를 거부한다. 가입·탈퇴 등 상태 이력은 종전대로 `users.membership_history`에 남긴다. [이력 SQL](../../scripts/add-account-change-history.sql)
 
 ```mermaid
 erDiagram
@@ -43,7 +49,20 @@ erDiagram
 
 ## 현행 테이블 사전
 
-개발·운영 DB에는 [연도별 회비 판정 테이블](#연도별-회비-자격) 4개를 포함해 각각 18개 테이블이 있다. 회원 PK와 이를 참조하는 FK는 UUID다. 사전 등록 회원의 이메일은 NULL일 수 있다. serial은 명시된 nextval 기본값을 쓰고 회비 판정 테이블 4개의 정수 PK는 `GENERATED ALWAYS AS IDENTITY`다. 표의 `—`는 기본값 없음, NULL 열의 `허용`은 nullable이다.
+개발·운영 DB에는 [연도별 회비 판정 테이블](#연도별-회비-자격) 4개와 계정 수정 이력표를 포함해 각각 19개 테이블이 있다. 회원 PK와 이를 참조하는 FK는 UUID다. 사전 등록 회원의 이메일은 NULL일 수 있다. serial은 명시된 nextval 기본값을 쓰고 회비 판정 테이블 4개의 정수 PK는 `GENERATED ALWAYS AS IDENTITY`다. 표의 `—`는 기본값 없음, NULL 열의 `허용`은 nullable이다.
+
+### TABLE_ROW: account_change_history
+
+| 컬럼 | PostgreSQL 타입 | NULL | 기본값 |
+|---|---|---|---|
+| `id` | `integer` | 불가 | `nextval('account_change_history_id_seq')` |
+| `member_id` | `uuid` | 불가 | — |
+| `actor_id` | `uuid` | 허용 | — |
+| `actor_kind` | `text` | 불가 | — |
+| `changed_at` | `timestamp with time zone` | 불가 | `clock_timestamp()` |
+| `fields` | `text[]` | 불가 | — |
+
+PK는 `id`이고 `account_change_member_idx`는 `(member_id, id)` 순으로 조회한다. `account_change_actor_check`가 수정자 종류와 UUID의 조합을 검사하고 `account_change_fields_check`는 허용된 변경 항목이 하나 이상인지 검사한다. 기록과 열람 범위는 [계정 수정 이력](#계정-수정-이력)을 따른다.
 
 ### TABLE_ROW: users
 
@@ -78,7 +97,8 @@ erDiagram
 | `alumni_mobile` | `text` | 허용 | — |
 | `alumni_group` | `text` | 허용 | — |
 | `alumni_status` | `text` | 불가 | `'미가입'::text` |
-| `alumni_position` | `text` | 허용 | — |
+| `alumni_position` | `text` | 허용 | 본회 직책 |
+| `regional_association_position` | `text` | 허용 | 지역 한의사회·분회 직책 |
 | `alumni_memo` | `text` | 허용 | — |
 | `membership_history` | `jsonb` | 불가 | `'[]'::jsonb` |
 | `birth_date` | `date` | 허용 | — |
@@ -87,7 +107,7 @@ erDiagram
 | `member_details_version` | `text` | 허용 | — |
 | `admission_record` | `jsonb` | 허용 | — |
 
-소속·직함은 `affiliation` 한 곳에 입력한다. 앞뒤 공백을 제거한 최대 100자이며 빈 입력은 NULL이다. `affiliation_title`은 현재 프로필 응답·수정에서 사용하지 않는다.
+계정 관리의 ‘직장·직함’은 `affiliation`에 한 줄로 저장한다. 앞뒤 공백을 제거한 최대 100자이며 빈 입력은 NULL이다. `affiliation_title`은 현재 프로필 응답·수정에서 사용하지 않는다.
 
 `joined_at`은 홈페이지 가입 확정 시각이다. 명부 행 생성 시각은 `created_at`에 기록한다. 한국 날짜로 2026년까지 등록한 동문은 `graduation_date`, 2027년 이후 신규 동문은 최초 승인 기록으로 최초 입회일을 산출한다. 가입 확정 시각을 알 수 없으면 `joined_at`은 NULL이다.
 
@@ -95,11 +115,11 @@ erDiagram
 
 BEFORE 트리거 `users_record_membership_change`와 함수 `public.record_membership_change()`가 홈페이지·직접 SQL에서 발생한 상태 변경을 `membership_history`에 `{type, at}`로 기록한다. 같은 상태를 다시 저장하면 사건을 추가하지 않는다. 최초 가입·재승인·재가입은 모두 ‘가입 확정’이다. ‘사망 기록’의 `at`은 DB 기록 시각이고, 확인한 실제 사망일은 `alumni_memo`에 적는다. 사망으로 변경하면 세션과 권한을 종료한다. 명부와 매칭되지 않은 가입 신청의 심사 상태는 `pending_registrations`에서 관리한다.
 
-학과부터 메모까지의 기본명부 10개 필드는 `통합주소록` B~K열에 대응하며, 개발·운영 모두 `users`를 명부 정본으로 사용한다. `alumni_name`은 명부 성명, `generation`은 졸업기수, `name`은 계정에 표시하는 이름이다. 명부 날짜의 정밀도와 대체 휴대전화번호를 유지한다. [시트 필드 대응](../product/roster-dues-uuid-design.md#구글-시트와-홈페이지의-역할)
+원본 `통합주소록` B~K의 10개 항목 중 직책은 본회와 지역 한의사회 직책으로 나누어 저장하며, 개발·운영 모두 `users`를 명부 정본으로 사용한다. `alumni_name`은 명부 성명, `generation`은 졸업기수, `name`은 계정에 표시하는 이름이다. 명부 날짜의 정밀도와 대체 휴대전화번호를 유지한다. [시트 필드 대응](../product/roster-dues-uuid-design.md#구글-시트와-홈페이지의-역할)
 
 PK `users_pkey(id)`; UNIQUE `users_email_unique(email)`, `users_kakao_id_unique(kakao_id)`. 같은 이름의 btree 인덱스 3개. FK 없음.
 
-관리자 심사는 users의 명부 10개 필드와 가입 프로필을 구분해 읽는다. 일반 회원 명부 응답은 UUID·연락처·메모를 제외한다. 가입 심사 기록은 pending_registrations에 보존한다.
+관리자 심사는 두 직책을 포함한 users의 명부 정보와 가입 프로필을 구분해 읽는다. 일반 회원 명부 응답은 UUID·연락처·메모를 제외한다. 가입 심사 기록은 pending_registrations에 보존한다.
 
 ### TABLE_ROW: categories
 
@@ -418,7 +438,7 @@ PK `source_collection_rules_pkey(id)`; UNIQUE `source_collection_rules_domain_pa
 
 ## 비테이블 객체와 재검증
 
-공통 serial 소유 시퀀스는 `categories`, `posts`, `comments`, `payments`, `alumni_database`, `alumni_name_aliases`, `pending_registrations`, `source_collection_rules`의 8개다. 두 환경 모두 회비 판정 테이블의 identity 시퀀스 4개를 포함해 12개를 사용한다.
+공통 serial 소유 시퀀스는 `categories`, `posts`, `comments`, `payments`, `alumni_database`, `alumni_name_aliases`, `pending_registrations`, `source_collection_rules`, `account_change_history`의 9개다. 두 환경 모두 회비 판정 테이블의 identity 시퀀스 4개를 포함해 13개를 사용한다.
 
 두 환경에서 `users_clear_ended_member_details`는 회원 상태가 ‘동문회 탈퇴자’ 또는 ‘사망’으로 바뀌면 `clear_ended_member_details()`를 실행한다. 두 환경에서 `record_membership_change()`, `clear_dues_allocation_identity()`, `redact_dues_source_labels(jsonb, uuid[])`를 사용한다. [회비 보호 SQL](../../scripts/lib/annual-dues-triggers.sql)에는 직책의 근거와 임기 중복을 검사하는 트리거 `dues_role_period`와 함수 `check_dues_role_period()`, 탈퇴 시 개인별 판정 근거를 정리하는 트리거와 함수 `clear_withdrawn_dues_evidence`가 있다.
 

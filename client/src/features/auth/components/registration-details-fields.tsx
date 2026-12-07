@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { Input } from "@/components/ui/input";
-import type { OwnRegistration } from "@shared/contracts/member-registration";
+import type { RegistrationDetails } from "@shared/contracts/member-registration";
+import { PROFILE_AFFILIATION_MAX_LENGTH } from "@shared/contracts/member-profile";
 import { koreaCalendarDay } from "@shared/domain/korea-date";
 import { useAuth } from "../hooks/use-auth";
 import { ResidenceAddressField } from "./residence-address-field";
@@ -12,10 +13,31 @@ export function readRegistrationDetails(form: FormData) {
   };
 }
 
-export function RegistrationDetailsFields({ details }: { details?: OwnRegistration["details"] }) {
+export function AffiliationField({ value }: { value: string | null | undefined }) {
+  return (
+    <label className="block space-y-1.5">
+      <span className="text-sm font-medium">직장·직함 (선택)</span>
+      <Input
+        name="affiliation"
+        defaultValue={value ?? ""}
+        maxLength={PROFILE_AFFILIATION_MAX_LENGTH}
+        placeholder="예: 동국한의원 대표원장"
+      />
+    </label>
+  );
+}
+
+export function RegistrationDetailsFields({
+  details,
+  suggestFromKakao = true,
+}: {
+  details?: RegistrationDetails | null;
+  suggestFromKakao?: boolean;
+}) {
   const id = useId();
   const { registrationSuggestion } = useAuth();
-  const showLunarHint = !details?.birthDate && registrationSuggestion?.convertedFromLunar;
+  const suggestion = suggestFromKakao ? registrationSuggestion : undefined;
+  const showLunarHint = !details?.birthDate && suggestion?.convertedFromLunar;
   return (
     <fieldset className="space-y-4">
       <legend className="sr-only">회원 기본정보</legend>
@@ -29,7 +51,7 @@ export function RegistrationDetailsFields({ details }: { details?: OwnRegistrati
           type="date"
           min="0001-01-01"
           max={koreaCalendarDay()}
-          defaultValue={details?.birthDate ?? registrationSuggestion?.suggestedBirthDate}
+          defaultValue={details?.birthDate ?? suggestion?.suggestedBirthDate}
           aria-describedby={showLunarHint ? id + "-birth-hint" : undefined}
           autoComplete="bday"
           required

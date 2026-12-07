@@ -19,6 +19,7 @@ const sessionUser: User = {
   department: null,
   graduationDate: null,
   alumniPosition: null,
+  regionalAssociationPosition: null,
   isVerified: true,
   isAdmin: false,
   kakaoSyncEnabled: true,

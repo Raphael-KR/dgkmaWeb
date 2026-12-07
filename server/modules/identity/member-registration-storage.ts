@@ -10,6 +10,7 @@ import { regionFromResidenceAddress } from "@shared/domain/residence-address";
 import { users } from "@shared/schema";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { db } from "../../db";
+import { identifyAccountEditor } from "./account-change-history";
 import type { KakaoOAuthGeneration } from "./kakao-identity";
 import {
   assertKakaoOAuthGenerationActive,
@@ -90,22 +91,37 @@ export async function saveOwnRegistrationDetails(
   userId: string,
   details: RegistrationDetails,
   terms: RegistrationTerms,
+  affiliation?: string | null,
+  expected?: RegistrationDetails & { affiliation?: string | null },
 ) {
   // An existing member who confirms their details today did not submit a new application.
   const confirmation = sql`jsonb_build_object('method', 'existing_member', 'detailsConfirmedAt',
     statement_timestamp(), 'applicationVersion', ${MEMBER_CONFIRMATION_VERSION}::text,
     'consentVersion', ${REGISTRATION_CONSENT_VERSION}::text)`;
-  const [updated] = await db
-    .update(users)
-    .set({
-      ...confirmedMemberDetails(details, terms),
-      admissionRecord: withServiceTerms(
-        sql`coalesce(${users.admissionRecord}, ${confirmation})`,
-        terms,
-      ),
-      updatedAt: new Date(),
-    })
-    .where(verifiedMember(userId))
-    .returning({ activityRegion: users.activityRegion });
-  return updated;
+  return db.transaction(async (tx) => {
+    await identifyAccountEditor(tx, userId, "self");
+    const [updated] = await tx
+      .update(users)
+      .set({
+        ...confirmedMemberDetails(details, terms),
+        ...(affiliation !== undefined && { affiliation }),
+        admissionRecord: withServiceTerms(
+          sql`coalesce(${users.admissionRecord}, ${confirmation})`,
+          terms,
+        ),
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          verifiedMember(userId),
+          expected && eq(users.birthDate, expected.birthDate),
+          expected && eq(users.residenceAddress, expected.residenceAddress),
+          expected?.affiliation !== undefined
+            ? sql`${users.affiliation} IS NOT DISTINCT FROM ${expected.affiliation}`
+            : undefined,
+        ),
+      )
+      .returning({ activityRegion: users.activityRegion });
+    return updated;
+  });
 }
