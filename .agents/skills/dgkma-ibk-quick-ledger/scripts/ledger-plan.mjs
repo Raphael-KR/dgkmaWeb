@@ -1,5 +1,6 @@
+import { accountingCore } from '../../../../scripts/lib/accounting-core.mjs';
 import { compareBooks, keyOf, ledgerEntries } from '../../dgkma-bank-ledger/scripts/compare-ibk.mjs';
-import { day, timestamp, won } from '../../dgkma-bank-ledger/scripts/ibk-transactions.mjs';
+import { day, timestamp, won, serial } from '../../dgkma-bank-ledger/scripts/ibk-transactions.mjs';
 
 const bankId = 1769184386;
 const annualId = 766788766;
@@ -18,21 +19,19 @@ function ledger(input, to) {
   }));
 }
 
-export function checkpointFor(input, to) {
+export function checkpointInput(input, to) {
   const {bank, annual} = ledger(input, to);
-  const saved = input.checkpoint;
+  const point = r => ({at:timestamp(r.at), amount:won(r.amount), balance:won(r.balance)});
+  const saved = input.checkpoint ? point(input.checkpoint) : null;
   const {checksum, pivot} = input.settlement ?? {};
-  if (!saved && (keyOf(bank.at(-1)) !== keyOf(annual.at(-1)) ||
-      !Number.isSafeInteger(checksum) || checksum !== pivot ||
-      checksum !== bank.at(-1).balance - won(input.openingBalance))) {
-    throw new Error('두 장부의 마지막 거래 또는 결산이 다릅니다. 직전 검산 결과의 기준 거래를 전달하세요.');
-  }
-  const point = saved ?? bank.at(-1);
-  for (const [type, rows] of Object.entries({bank, annual})) {
-    const count = rows.filter(row => keyOf(row) === keyOf(point)).length;
-    if (count !== 1) throw new Error(type + ' 기준 거래의 출현 횟수 ' + count + ' (기대 1)');
-  }
-  return {at: timestamp(point.at), amount: won(point.amount), balance: won(point.balance)};
+  return {bank:bank.map(point),annual:annual.map(point),saved,
+    opening:saved ? null : won(input.openingBalance),
+    checksum:Number.isSafeInteger(checksum) ? checksum : null, pivot:Number.isSafeInteger(pivot) ? pivot : null};
+}
+
+export function checkpointFor(input, to) {
+  const {at,amount,balance} = accountingCore('checkpoint', checkpointInput(input,to));
+  return {at,amount,balance};
 }
 
 const cell = value => value === '' || value == null ? {} : {
@@ -42,7 +41,6 @@ const update = (sheetId, row, col, rows) => ({updateCells: {
   start: {sheetId, rowIndex:row - 1, columnIndex:col - 1},
   rows: rows.map(values => ({values:values.map(cell)})), fields: 'userEnteredValue',
 }});
-const serial = at => Date.parse(at.replace(' ', 'T') + 'Z') / 86400000 + 25569;
 const label = s => String(s ?? '').normalize('NFKC').replace(/\s+/g, '');
 const cellsAt = (block, row) => block.values[row - block.firstRow];
 
@@ -52,40 +50,38 @@ function bankFooter(input, last) {
   return footer;
 }
 
-function bookingFor(r, input) {
-  const given = input.classifications?.find(x => keyOf(x) === keyOf({...r, amount:r.credit - r.debit}));
-  if (given) return given;
-  const memo = label(r.description);
-  if (!r.credit || !/^\d+기.+회비$/.test(memo)) return null;
-  // Match an explicit cohort and name against an identity already verified in the ledger.
-  const candidates = new Map();
-  for (const row of input.annual.values) {
-    if (row[5] !== '회비수입' || !row[12]) continue;
-    const m = String(row[4]).match(/^(\d+기\s+\S+)\s+/);
-    if (m && label(m[1]) + '회비' === memo) candidates.set(row[12], row[4]);
-  }
-  if (candidates.size !== 1) return null;
-  const [[uuid, content]] = candidates;
-  return {content, category:'회비수입', memo:'2026년도 회비', uuid};
+export function bookingInput(rows,input) {
+  return {
+    candidateRows:input.annual.values.flatMap((row,index) => {
+      if (row[5] !== '회비수입' || !row[12]) return [];
+      const m = String(row[4]).match(/^(\d+기\s+\S+)\s+/);
+      return m ? [{index,id:row[12],label:label(m[1])+'회비'}] : [];
+    }),
+    explicitKeys:(input.classifications ?? []).map(keyOf),
+    incoming:rows.map(r => {
+      const memo = label(r.description);
+      return {key:keyOf({...r,amount:r.credit-r.debit}),label:r.credit && /^\d+기.+회비$/.test(memo) ? memo : null};
+    }),
+  };
 }
 
-export function planLedger(input) {
+export function appendInput(compared) {
+  return ['bank','annual'].map(name => ({name,matches:compared[name].matches.length,missing:compared[name].missing}));
+}
+
+export function planLedger(input, compare = compareBooks, getPoint = checkpointFor, getIndices = parts => accountingCore('append', parts), classify = value => accountingCore('bookings', value)) {
   const {inquiry, checkpoint} = input;
   if (!inquiry?.throughCheckpoint || !inquiry.complete || !checkpoint ||
-      keyOf(checkpointFor(input, inquiry.to)) !== keyOf(checkpoint) || inquiry.from !== timestamp(checkpoint.at).slice(0, 10)) {
+      keyOf(getPoint(input, inquiry.to)) !== keyOf(checkpoint) || inquiry.from !== timestamp(checkpoint.at).slice(0, 10)) {
     throw new Error('기준 거래부터 은행 조회 종료까지의 검산 자료가 필요합니다.');
   }
-  const compared = compareBooks({...input, settlement:undefined});
+  const compared = compare({...input, settlement:undefined});
   if (compared.issues.length || [compared.bank, compared.annual].some(b => b.extraRows.length || b.conflicts.length)) {
     throw new Error(JSON.stringify(compared));
   }
   const {bank} = ledger(input, inquiry.to);
-  const newRows = type => {
-    const {matches, missing} = compared[type];
-    if (missing.some((n, i) => n !== matches.length + i + 1)) throw new Error(type + ' 과거 누락행의 삽입 위치를 확인하세요.');
-    return missing.map(n => inquiry.transactions[n - 1]);
-  };
-  const bankRows = newRows('bank'), annualRows = newRows('annual');
+  const [bankRows, annualRows] = getIndices(appendInput(compared)).map(indices =>
+    indices.map(number => inquiry.transactions[number - 1]));
   const bankLast = bank.at(-1);
   const previousSequence = won(cellsAt(input.bank, bankLast.row)[0]);
   const lastAnnualOffset = input.annual.values.findLastIndex(r => timestamp(r[0]) && r[1] !== '이월');
@@ -131,7 +127,12 @@ export function planLedger(input) {
       .replace(/조회종료일자:\d{4}-\d{2}-\d{2}/, '조회종료일자:' + to);
     out.bank.requests.push(update(bankId, 2, 1, [[header]]));
   }
-  const bookings = annualRows.map(r => bookingFor(r, input));
+  const bookings = classify(bookingInput(annualRows,input)).map(({explicit,inferred}) => {
+    if (explicit != null) return input.classifications[explicit];
+    if (inferred == null) return null;
+    const row = input.annual.values[inferred];
+    return {content:row[4],category:'회비수입',memo:'2026년도 회비',uuid:row[12]};
+  });
   const unclassified = annualRows.flatMap((r, i) => {
     const b = bookings[i];
     if (b?.category && (b.category !== '회비수입' || b.uuid)) return [];
@@ -154,18 +155,22 @@ export function planLedger(input) {
   };
 }
 
-export function verifyLedger(input) {
-  const compared = compareBooks(input);
+export function closingInput(input, compared) {
   const {bank, annual} = ledger(input, input.inquiry.to);
-  const last = input.inquiry.last;
   const footer = bankFooter(input, bank.at(-1));
-  const totals = bank.reduce(([debit, credit], {row}) => {
-    const cells = cellsAt(input.bank, row);
-    return [debit + won(cells[2], {blankIsZero:true}), credit + won(cells[3], {blankIsZero:true})];
-  }, [0, 0]);
-  const matchesFooter = input.bank.firstRow === 4 && totals.every((total, i) => total === won(footer[i + 2]));
-  const complete = compared.matched && compared.totals?.difference === 0 && matchesFooter &&
-    keyOf(last) === keyOf(bank.at(-1)) && keyOf(last) === keyOf(annual.at(-1));
+  const amounts = cells => ({debit:won(cells[2], {blankIsZero:true}), credit:won(cells[3], {blankIsZero:true})});
+  return {
+    firstRow:input.bank.firstRow, matched:compared.matched, difference:compared.totals?.difference,
+    amounts:bank.map(({row}) => amounts(cellsAt(input.bank,row))),
+    footer:{debit:won(footer[2]),credit:won(footer[3])},
+    last:input.inquiry.last, bankLast:bank.at(-1), annualLast:annual.at(-1),
+  };
+}
+
+export function verifyLedger(input, compare = compareBooks, close = value => accountingCore('closing',value)) {
+  const compared = compare(input);
+  const {matchesFooter, complete} = close(closingInput(input,compared));
+  const last = input.inquiry.last;
   for (const type of ['bank', 'annual']) {
     const part = compared[type];
     part.matchedCount = part.matches.length;

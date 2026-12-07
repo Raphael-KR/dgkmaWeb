@@ -1,3 +1,4 @@
+import { accountingCore } from "./accounting-core.mjs";
 import { digest } from "./rights-onboarding-files.mjs";
 import { firstGreetingFor } from "./rights-onboarding-plan.mjs";
 import * as k from "./rights-kakao.mjs";
@@ -143,13 +144,14 @@ async function deliver({ plan, p, s, friend, key, body, room, save, beforeWrite 
 
 export async function ensureNotice(plan, p, s, friend, save, beforeWrite) {
   let room = verifyPersonal(plan, p, s, friend);
-  if (s.direct?.receipt || readOutgoing(p, s, "direct", p.invite, room, plan.owner)) return;
-  if (s.direct && s.direct.stage !== "not_started")
-    throw new Error("기존 1:1 회비 안내 발신 결과 확인 대기");
-  if (!p.direct && !s.firstGreeting?.receipt) {
-    if (s.firstGreeting && s.firstGreeting.stage !== "not_started")
-      throw new Error("기존 첫 인사의 본인 발신 기록 확인 대기");
-    if (!p.firstGreeting) throw new Error("계획에 첫 인사 승인 문구가 없어 새 계획 확인 필요");
+  const step = accountingCore("notice", {
+    delivered:!!(s.direct?.receipt || readOutgoing(p, s, "direct", p.invite, room, plan.owner)),
+    directPending:!!s.direct && s.direct.stage !== "not_started", newRoom:!p.direct,
+    greeted:!!s.firstGreeting?.receipt, greetingPending:!!s.firstGreeting && s.firstGreeting.stage !== "not_started",
+    hasGreeting:!!p.firstGreeting,
+  });
+  if (step === "complete") return;
+  if (step === "firstGreeting") {
     await deliver({
       plan,
       p,

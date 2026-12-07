@@ -1,7 +1,8 @@
+import { accountingCore } from "./accounting-core.mjs";
 import { spawnSync } from "node:child_process";
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { digest, home, readJson, writeJson } from "./rights-onboarding-files.mjs";
+import { digest, home, readJson, serializeRecord, writeJson } from "./rights-onboarding-files.mjs";
 import { loadPlan } from "./rights-onboarding-plan.mjs";
 import { executePlan } from "./rights-onboarding-run.mjs";
 import { mcpOnly } from "./rights-kakao.mjs";
@@ -37,7 +38,7 @@ export async function selectForDaily(plan, hash, manual) {
   if (!copy) await writeJson(path, { plan, hash });
   else if (copy.hash !== hash || digest(copy.plan) !== hash) throw new Error("보관한 계획 불일치");
   const index = await registry(),
-    before = JSON.stringify(index);
+    before = serializeRecord(index);
   index.current[scopeOf(plan)] = hash;
   if (manual) {
     if (manual.confirm !== hash) throw new Error("명시적 계획 승인값 불일치");
@@ -49,7 +50,7 @@ export async function selectForDaily(plan, hash, manual) {
       confirmedAt: existing?.confirmedAt ?? new Date().toISOString(),
     };
   }
-  if (JSON.stringify(index) !== before) await writeJson(indexPath, index);
+  if (serializeRecord(index) !== before) await writeJson(indexPath, index);
 }
 export async function rememberWelcome(planHash, welcomeHash) {
   const index = await registry(),
@@ -176,28 +177,12 @@ export function dailyReport(status = "success") {
     writeAttempts: { rename: 0, firstGreeting: 0, directNotice: 0, invite: 0, welcome: 0 },
   };
 }
-const done = (m) =>
-  !m.issue && (m.welcome === "게시 확인" || (m.entry === "기참여" && m.alias !== "대기"));
-function pendingReason(member, approval, welcome) {
-  if (done(member)) return null;
-  if (
-    member.welcome === "게시 확인" ||
-    member.welcome === "게시 결과 확인 대기" ||
-    member.firstGreeting === "발신 확인 대기" ||
-    member.direct === "발신 확인 대기" ||
-    member.invite === "초대 결과 확인 대기" ||
-    member.entry === "입장 대기"
-  )
-    return "verification";
-  if (member.issue) return null;
-  if (mcpOnly()) return "manual";
-  if (
-    !approval ||
-    (welcome?.members.some((person) => person.id === member.id) &&
-      welcome.hash !== approval.welcomeHash)
-  )
-    return "approval";
-  return null;
+function memberDecisions(result, approval) {
+  return accountingCore("members", {
+    members: result.members, manual: mcpOnly(), approved: Boolean(approval),
+    pendingWelcome: result.welcome && result.welcome.hash !== approval?.welcomeHash
+      ? result.welcome.members.map((person) => person.id) : [],
+  });
 }
 export async function runDaily({ lockFd, blockWrites }) {
   const report = dailyReport(),
@@ -225,7 +210,8 @@ export async function runDaily({ lockFd, blockWrites }) {
         throw new Error("저장된 일정 승인 정보 불일치");
       const options = { apply: false, unlocked: false, lockFd, blockWrites };
       let result = await executePlan(plan, options);
-      const outstanding = result.members.some((m) => !done(m)) || Boolean(result.welcomeIssue);
+      let decisions = memberDecisions(result, approval);
+      const outstanding = decisions.some((d) => !d.complete) || Boolean(result.welcomeIssue);
       if (outstanding && !blockWrites && !mcpOnly() && approval?.unlockedApp && consoleUnlocked()) {
         await loadPlan(input);
         result = await executePlan(plan, {
@@ -234,6 +220,7 @@ export async function runDaily({ lockFd, blockWrites }) {
           unlocked: true,
           welcomeHash: approval.welcomeHash,
         });
+        decisions = memberDecisions(result, approval);
       }
       report.held += result.held.length;
       if (result.welcomeIssue || result.held.length) report.status = "partial";
@@ -244,18 +231,18 @@ export async function runDaily({ lockFd, blockWrites }) {
       }
       for (const key of Object.keys(report.writeAttempts))
         report.writeAttempts[key] += result.writeAttempts[key];
-      for (const m of result.members) {
+      for (const [i, m] of result.members.entries()) {
         const id = m.year + "/" + m.id,
           previous = people.get(id);
-        if (!previous || !done(previous.member))
-          people.set(id, { member: m, reason: pendingReason(m, approval, result.welcome) });
+        if (!previous || !previous.complete)
+          people.set(id, { member: m, ...decisions[i] });
       }
     } catch {
       report.failedPlans++;
     }
   }
-  for (const { member, reason } of people.values()) {
-    if (done(member)) report.complete++;
+  for (const { member, reason, complete } of people.values()) {
+    if (complete) report.complete++;
     else report.pending++;
     if (reason === "approval") report.pendingApproval++;
     if (reason === "verification") report.pendingVerification++;

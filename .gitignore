@@ -24,8 +24,7 @@ graphify-out/
 # Private community source backups: preserve locally, never commit
 local-backups/
 
-# Working copies of private audit reports and rendered pages
-/tmp/special-accounting-review-*/
-/tmp/community-promotion-*/
+# Local working copies, including private documents and tool caches
+/tmp/
 
 __pycache__/

@@ -1,33 +1,33 @@
-// IBK displays dates in Seoul time. Sheets serial numbers represent the same wall clock.
-export function day(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)) ||
-      new Date(value).toISOString().slice(0, 10) !== value) throw new Error('유효한 날짜를 YYYY-MM-DD로 지정하세요.');
-  return value;
-}
+import { accountingCore } from '../../../../scripts/lib/accounting-core.mjs';
 
-export function timestamp(value) {
-  if (typeof value === 'number' && value >= 36526 && value < 73050) {
-    return new Date(Date.UTC(1899, 11, 30) + Math.round(value * 86400) * 1000).toISOString().slice(0, 19).replace('T', ' ');
-  }
-  const parts = String(value ?? '').trim().match(/^(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})\.?[\sT]+(?:(오전|오후|AM|PM)\s*)?(\d{1,2}):(\d{2}):(\d{2})(?:\s*(AM|PM)|\+09:00)?$/i);
-  if (!parts) return null;
-  const [, year, month, date, korean, hour, minute, second, english] = parts;
-  const ampm = (korean || english || '').toUpperCase();
-  const h = Number(hour);
-  if (h > 23 || Number(minute) >= 60 || Number(second) >= 60 || (ampm && (h < 1 || h > 12))) return null;
-  const clockHour = ampm ? h % 12 + (['오후', 'PM'].includes(ampm) ? 12 : 0) : h;
-  return day([year, month.padStart(2, '0'), date.padStart(2, '0')].join('-')) + ' ' +
-    [String(clockHour).padStart(2, '0'), minute, second].join(':');
+// Batch each source column across the native boundary. Keep errors attached to
+// individual cells until a transaction actually consumes that cell.
+const normalization = new Map();
+export function warmColumn(kind, values) {
+  let cache = normalization.get(kind);
+  if (!cache || cache.size > 32000) normalization.set(kind, cache = new Map());
+  const missing = [...new Set(values.map(v => v ?? ''))].filter(v => !cache.has(v));
+  if (!missing.length) return;
+  const results = accountingCore('normalize', missing.map(v => ({
+    kind, text:String(v), numeric:typeof v === 'number',
+  })));
+  missing.forEach((v,i) => {
+    const result = results[i];
+    cache.set(v,result);
+    if (kind === 'timestamp' && result.text) cache.set(result.text,result);
+  });
 }
-
-export function won(value, { blankIsZero = false } = {}) {
-  const text = String(value ?? '').trim().replace(/원$/, '').trim();
-  if (blankIsZero && (text === '' || text === '-')) return 0;
-  if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text)) throw new Error('원화 금액 열의 형식을 확인하세요.');
-  const amount = Number(text.replaceAll(',', ''));
-  if (!Number.isSafeInteger(amount)) throw new Error('원 단위 정수 범위를 벗어났습니다.');
-  return amount;
+function cellValue(kind,value) {
+  const key = value ?? '';
+  if (!normalization.get(kind)?.has(key)) warmColumn(kind,[key]);
+  const cell = normalization.get(kind).get(key);
+  if (cell.error) throw new Error(cell.error);
+  return cell.number ?? cell.text ?? null;
 }
+export const day = value => cellValue('day',value);
+export const timestamp = value => cellValue('timestamp',value);
+export const serial = value => cellValue('serial',value);
+export const won = (value, {blankIsZero=false}={}) => cellValue(blankIsZero ? 'blankWon' : 'won',value);
 
 export function parseGrid(headers, gridRows) {
   const normalize = s => String(s).replace(/\s/g, '');
@@ -43,6 +43,9 @@ export function parseGrid(headers, gridRows) {
   };
   // IBK's fixed row-number pane has a separate unlabeled header and data row for each transaction.
   const gutterWidths = new Set(headers.filter(h => h.every(label => !String(label).trim())).map(h => h.length));
+  warmColumn('timestamp',gridRows.map(row => row[timeCol]));
+  warmColumn('blankWon',gridRows.flatMap(row => [row[debitCol],row[creditCol]]));
+  warmColumn('won',gridRows.map(row => row[balanceCol]));
   const transactions = [];
   for (const [index, row] of gridRows.entries()) {
     if (row.length !== titles.length && gutterWidths.has(row.length) &&
@@ -68,27 +71,14 @@ export function parseGrid(headers, gridRows) {
 }
 
 export function report(range, rows, evidence) {
-  const issues = [...evidence.issues];
-  if (rows.some(r => r.at.slice(0, 10) < range.from || r.at.slice(0, 10) > range.to)) issues.push('조회기간 밖의 거래가 있습니다.');
-  const continuous = ordered => ordered.every((row, n) => n === 0 ||
-    (ordered[n - 1].at <= row.at && ordered[n - 1].balance + row.credit - row.debit === row.balance));
-  let ordered = rows;
-  if (!continuous(rows)) {
-    ordered = [...rows].reverse();
-    if (!continuous(ordered)) issues.push('거래 순서 또는 연속 잔액이 일치하지 않습니다.');
-  }
-  if (!rows.length && !evidence.explicitEmpty && evidence.totalCount !== 0) issues.push('은행의 0건 표시를 확인할 수 없습니다.');
-  if (evidence.totalCount != null && evidence.totalCount !== rows.length) issues.push('은행 표시 건수와 수집 건수가 다릅니다.');
-  const credits = rows.filter(r => r.credit > 0), debits = rows.filter(r => r.debit > 0);
-  const creditTotal = credits.reduce((s,r) => s + r.credit, 0), debitTotal = debits.reduce((s,r) => s + r.debit, 0);
-  if (evidence.bankTotals && (evidence.bankTotals.credit !== creditTotal || evidence.bankTotals.debit !== debitTotal)) issues.push('은행 표시 합계와 입출금 합계가 다릅니다.');
-  const last = ordered.at(-1);
   const checkedDay = new Date(Date.parse(evidence.observedAt) + 9 * 3600000).toISOString().slice(0, 10);
-  if (range.to === checkedDay && last && evidence.currentBalance != null && last.balance !== evidence.currentBalance) issues.push('마지막 거래 잔액과 현재잔액이 다릅니다.');
+  const {reverse, issues, last, ...counts} = accountingCore('bank', {
+    range, checkedDay, rows: rows.map(({at, debit, credit, balance}) => ({at, debit, credit, balance})), evidence,
+  });
   return {
-    account: '기업', from: range.from, to: range.to, observedAt: evidence.observedAt, complete: issues.length === 0, issues,
-    count: rows.length, creditCount: credits.length, creditTotal, debitCount: debits.length, debitTotal,
-    currentBalance: evidence.currentBalance ?? null, availableBalance: evidence.availableBalance ?? null,
-    last: last ? { at: last.at, amount: last.credit - last.debit, balance: last.balance } : null, transactions: ordered,
+    account:'기업', from:range.from, to:range.to, observedAt:evidence.observedAt,
+    complete:issues.length === 0, issues, count:rows.length, ...counts,
+    currentBalance:evidence.currentBalance ?? null, availableBalance:evidence.availableBalance ?? null,
+    last:last ? {at:last.at,amount:last.amount,balance:last.balance} : null, transactions:reverse ? [...rows].reverse() : rows,
   };
 }

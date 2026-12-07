@@ -1,3 +1,4 @@
+import { accountingCore } from "./accounting-core.mjs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -13,18 +14,13 @@ import { pendingFor } from "./rights-onboarding-pending.mjs";
 
 const templates = new URL("../../.agents/skills/dgkma-welcome-member/assets/", import.meta.url);
 const template = async (name) => (await readFile(new URL(name, templates), "utf8")).trimEnd();
-const honorific = (generation) => (generation <= 15 ? "선배님" : "동문님");
 export const alreadyNamed = (alias) => /정회원/.test(alias ?? "");
 export const label = (p) => p.generation + "기 " + p.name;
-export const firstGreetingFor = (p) =>
-  "안녕하세요 졸업" +
-  p.generation +
-  "기 " +
-  p.name +
-  " " +
-  honorific(p.generation) +
-  ".\n" +
-  "저는 동국대학교한의과대학동문회에서 수석부회장으로 봉사하고 있는 16기 박종웅입니다.";
+function noticeInput(p, template) {
+  return {name:p.name, generation:Number(p.generation), year:Number(p.year),
+    facultyPaid:p.fees.every(f => f.facultyPaid), template};
+}
+export const firstGreetingFor = p => accountingCore("notices", [noticeInput(p, "")])[0].greeting;
 
 async function locate(person, owner, binding, desired) {
   if (binding) {
@@ -63,17 +59,10 @@ export async function makePlan(path, bindPath, out) {
   const members = [],
     held = [...ledger.held],
     excluded = [...ledger.excluded];
-  for (const m of ledger.members) {
-    if (
-      m.before.tier === "일반회원" &&
-      m.after.tier === "권리회원" &&
-      ["monthly-paid", "annual-paid"].includes(m.after.reason)
-    )
-      members.push(m);
-    else if (
-      ["일반회원", "권리회원"].includes(m.before.tier) &&
-      ["일반회원", "권리회원"].includes(m.after.tier)
-    )
+  const tiers = accountingCore("eligibility", ledger.members.map(({ before, after }) => ({ before, after })));
+  for (const [i, m] of ledger.members.entries()) {
+    if (tiers[i] === "include") members.push(m);
+    else if (tiers[i] === "exclude")
       excluded.push({
         id: m.id,
         name: m.name,
@@ -127,7 +116,12 @@ export async function makePlan(path, bindPath, out) {
     if (e.code !== "ENOENT") throw e;
   }
   const people = [];
-  for (const m of members.sort((a, b) => Number(a.generation) - Number(b.generation))) {
+  const orderedMembers = members.sort((a, b) => Number(a.generation) - Number(b.generation));
+  const validMembers = orderedMembers.filter(m => Number.isInteger(Number(m.generation)) && Number(m.generation) > 0);
+  const texts = accountingCore("notices", validMembers.map(m => noticeInput(m, invite)));
+  const notices = new Map(validMembers.map((m,i) => [m,texts[i]]));
+  for (const m of orderedMembers) {
+    const notice = notices.get(m);
     const prior = previous.get(m.id),
       state = journal?.people?.[[owner, group?.id, m.year, m.id].join("/")];
     if (!fromBank.has(m.id) && (state?.welcomed || (state?.presentBefore && state.alias?.result)))
@@ -143,7 +137,7 @@ export async function makePlan(path, bindPath, out) {
       fees: m.fees,
       before: m.before,
       after: m.after,
-      desired: validGen ? "동국한의" + gen + "기 " + m.name + " 정회원" : null,
+      desired: notice?.desired ?? null,
       origin: fromBank.has(m.id) ? "이번 빠른조회" : "명부 관리 미처리",
       handoff: prior?.source ?? null,
       paymentAt:
@@ -158,12 +152,7 @@ export async function makePlan(path, bindPath, out) {
       attachments: [],
       issue: null,
     };
-    if (validGen)
-      p.invite = invite
-        .replace("{이름}", m.name)
-        .replace("{호칭}", honorific(gen))
-        .replace("{연도}", String(m.year))
-        .replace("{대납표기}", m.fees.every((f) => f.facultyPaid) ? " (외래교수회 대납)" : "");
+    if (notice) p.invite = notice.invite;
     try {
       if (!validGen) throw new Error("명부에서 졸업기수·호칭 확인 필요");
       if (!owner) throw new Error(connectionIssue || "카카오 계정 미확인");
@@ -173,7 +162,7 @@ export async function makePlan(path, bindPath, out) {
       p.direct = kakao.directRoom(p.target.id, owner);
       if (!group) throw new Error(connectionIssue || "초대할 방 미확인");
       p.participation = kakao.membership(group, p.target.id, owner);
-      if (!p.direct && p.participation !== "present") p.firstGreeting = firstGreetingFor(p);
+      if (!p.direct && p.participation !== "present") p.firstGreeting = notice.greeting;
     } catch (e) {
       p.issue = e.message;
     }
@@ -217,18 +206,11 @@ export async function loadPlan(path) {
 
 export async function welcomePreview(group, owner, entrants) {
   if (!entrants.length) return null;
-  const ordered = [...entrants].sort((a, b) => a.person.generation - b.person.generation);
-  let last = null;
-  const lines = ordered.map(({ person: p, alias }) => {
-    const academic =
-      alias.match(/기\s*\((\d{2})(?:학번)?\)/)?.[1] ?? p.admissionDate?.match(/^\d{2}(\d{2})/)?.[1];
-    const grade =
-      p.generation !== last
-        ? "졸업" + p.generation + "기" + (academic ? "(" + academic + ")" : "") + " "
-        : "";
-    last = p.generation;
-    return grade + p.name + " " + honorific(p.generation) + " @" + alias;
-  });
+  const rendered = accountingCore("welcome", entrants.map(({person:p,alias}) => ({
+    generation:p.generation, name:p.name, alias,
+    academic:alias.match(/기\s*\((\d{2})(?:학번)?\)/)?.[1] ?? p.admissionDate?.match(/^\d{2}(\d{2})/)?.[1],
+  })));
+  const ordered = rendered.order.map(i => entrants[i]);
   const members = ordered.map(({ person, alias }) => ({
     id: person.id,
     friendId: person.target.id,
@@ -239,7 +221,7 @@ export async function welcomePreview(group, owner, entrants) {
     new Set(members.map((v) => v.alias)).size !== members.length
   )
     throw new Error("환영 멘션의 계정 또는 표시 이름이 중복되어 개별 확인이 필요합니다.");
-  const body = (await template("kakao-welcome.txt")).replace("{회원별 줄}", lines.join(",\n"));
+  const body = (await template("kakao-welcome.txt")).replace("{회원별 줄}", rendered.lines);
   const batch = { group, owner, members, body, attachments: [] };
   return { ...batch, hash: digest(batch) };
 }

@@ -32,19 +32,27 @@ return async function run({phase, space, checkpoint, classifications, production
   }
   const root = '/Users/raphael/Playground/dgkmaWeb';
   const skill = '.agents/skills/dgkma-ibk-quick-ledger/scripts/';
-  const shared = '.agents/skills/dgkma-bank-ledger/scripts/';
   const account = resolveLedgerSheetsLinkId();
   const ids = ['1d9C3cMd_0MomQtF5cfAk-9doVKRxsy8OKiO1MqvYqA0', '1aStEZeCSHIUqS4W81umlW8B3pMCJpx-u5Oe_IHcD49k'];
   const quote = s => "'" + String(s).replaceAll("'", "'\\''") + "'";
-  const readCode = async path => {
-    const result = await tools.exec_command({workdir:root,cmd:'cat ' + quote(path),max_output_tokens:16000});
-    if (result.exit_code !== 0 || result.output.startsWith('Warning: truncated')) throw new Error(path + ' 읽기 실패');
-    return result.output.replace(/^import .*;\s*$/gm, '').replace(/^export /gm, '');
-  };
-  const code = await Promise.all([shared + 'ibk-transactions.mjs', shared + 'compare-ibk.mjs', skill + 'ledger-plan.mjs', 'scripts/lib/rights-ledger-window.mjs', 'scripts/lib/ledger-classification.mjs'].map(readCode));
-  const {checkpointFor, planLedger, verifyLedger, compareBooks, timestamp, verifiedDuesWindow, auditLedgerCategories} = new Function(
-    code.join('\n') + '\nreturn {checkpointFor, planLedger, verifyLedger, compareBooks, timestamp, verifiedDuesWindow, auditLedgerCategories};',
-  )();
+  async function calculate(operation, input) {
+    const cmd = 'stty -echo -icanon && exec node ' + quote(skill + 'ledger-compute.mjs') + ' ' + quote(operation);
+    let process = await tools.exec_command({workdir:root,cmd,tty:true,max_output_tokens:32000,yield_time_ms:1000});
+    let ready = process.output;
+    while (process.session_id && !ready.includes('READY')) {
+      process = await tools.write_stdin({session_id:process.session_id,chars:'',yield_time_ms:1000});
+      ready += process.output;
+    }
+    if (!process.session_id || ready.trim() !== 'READY') throw new Error('Swift 계산기 준비 실패');
+    process = await tools.write_stdin({session_id:process.session_id,chars:JSON.stringify(input) + '\n',max_output_tokens:32000});
+    let output = process.output;
+    while (process.session_id && process.exit_code == null) {
+      process = await tools.write_stdin({session_id:process.session_id,chars:'',max_output_tokens:32000});
+      output += process.output;
+    }
+    if (process.exit_code !== 0) throw new Error('Swift 계산 실패 · ' + operation);
+    return JSON.parse(output);
+  }
   const bankSheet = 1769184386, annualSheet = 766788766;
   const packet = (r, what) => {
     if (r.isError || !r.structuredContent) throw new Error(what + ' 요청 실패');
@@ -105,11 +113,14 @@ return async function run({phase, space, checkpoint, classifications, production
   }
   const job = scheduled ? await dailyStep('context') : null;
   if (job?.status === 'verified') return {complete:true,phase:'검산 완료', ...job};
+  if (job?.existingSubmissionAt && !['read','resume'].includes(phase)) {
+    throw new Error('재개 요청은 기존 공간의 조회 결과만 읽을 수 있습니다.');
+  }
   const cli = skill + 'inquiry.mjs';
   if (phase === 'prepare') {
     const input = await readBooks();
     const to = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
-    const point = checkpointFor({...input, checkpoint:scheduled ? job.checkpoint : checkpoint ?? load('dgkma-ibk-last-verified')}, to);
+    const point = await calculate('point',{...input, checkpoint:scheduled ? job.checkpoint : checkpoint ?? load('dgkma-ibk-last-verified'),to});
     const freshness = scheduled ? ['--submitted-since',job.startedAt] : [];
     const output = await command([cli,'prepare-verified','--checkpoint',JSON.stringify(point),'--replace-existing',...freshness], '검산 거래일부터 기업은행 빠른조회 화면을 준비합니다.');
     const prepared = JSON.parse(output);
@@ -131,10 +142,14 @@ return async function run({phase, space, checkpoint, classifications, production
   }
   if (!state?.inquiry?.complete) throw new Error(JSON.stringify(state?.inquiry?.issues ?? ['보관된 조회 결과가 없습니다.']));
   const inquiry = state.inquiry;
+  if (job?.existingSubmissionAt && inquiry.queriedAt !== job.existingSubmissionAt) {
+    throw new Error('기존 조회 제출 시각과 수집한 결과의 시각이 다릅니다.');
+  }
   const input = await readBooks();
   const audit = phase === 'audit';
+  const base = {...input,inquiry,checkpoint:inquiry.checkpoint};
   const plan = audit ? {added:{bank:0,annual:0},unclassified:[],bank:{requests:[]},annual:{requests:[]}} :
-    planLedger({...input, inquiry, checkpoint:inquiry.checkpoint, classifications});
+    await calculate('plan',{...base,classifications});
   state.duesChanged ||= plan.duesChanged;
   const pending = new Map((state.unclassified ?? []).map(item => [item.row,item]));
   for (const item of plan.unclassified) pending.set(item.row,item);
@@ -152,21 +167,12 @@ return async function run({phase, space, checkpoint, classifications, production
   // The snapshot above was read after the bank inquiry. Refresh both books after any write.
   const wroteBooks = !audit && (plan.bank.requests.length > 0 || plan.annual.requests.length > 0);
   const updated = wroteBooks ? await readBooks() : input;
-  const verified = verifyLedger({...updated, inquiry, checkpoint:inquiry.checkpoint,
-    settlement:{...updated.settlement,opening:updated.openingBalance,closing:inquiry.last.balance}});
+  const closingBooks = {...updated, inquiry, checkpoint:inquiry.checkpoint,
+    settlement:{...updated.settlement,opening:updated.openingBalance,closing:inquiry.last.balance}};
+  const {verified,comparison,scope,classification} = await calculate('verify',{...closingBooks, categories:!scheduled});
   const summary = {...verified, added:plan.added, queriedAt:inquiry.queriedAt, unclassified:state.unclassified};
-  if (!scheduled) {
-    try {
-      const entries = updated.annual.values.map(row => [row[0],row[1],row[2],row[5]]);
-      const categories = auditLedgerCategories(entries, updated.categoryPivot);
-      summary.annualClassification = {status:'matched', unclassified:categories.rows};
-    } catch (error) {
-      summary.annualClassification = {status:'review_pending', reason:error.message};
-    }
-  }
+  if (!scheduled) summary.annualClassification = classification;
   if (!verified.complete) return scheduled ? {complete:false,phase:'장부 재검산 필요'} : {...summary,phase:'장부 재검산 필요'};
-  const comparison = compareBooks({...updated,inquiry,checkpoint:inquiry.checkpoint});
-  const scope = verifiedDuesWindow(inquiry,verified,comparison,updated.annual,timestamp);
   let db, ledgerResult;
   if (state.duesChanged || scope.entries.length || onboarding) {
     const duesToSync = state.duesChanged || scope.entries.length;

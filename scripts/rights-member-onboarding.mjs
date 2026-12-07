@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { corePath } from "./lib/accounting-core.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -27,20 +28,12 @@ const emit = (value) => process.stdout.write(JSON.stringify(value, null, 2) + "\
 // An inherited kernel flock covers reading, changing and saving the whole batch.
 // A killed worker releases it without leaving a stale reservation.
 function locked(command) {
-  const lockScript = [
-    "import fcntl, os, sys",
-    "fd=os.open(sys.argv[1],os.O_CREAT|os.O_RDWR,0o600)",
-    "try: fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)",
-    "except BlockingIOError: sys.exit(75 if sys.argv[4]=='locked-daily' else '다른 신규 권리회원 처리가 진행 중입니다.')",
-    "os.set_inheritable(fd,True)",
-    "os.execv(sys.argv[2],[sys.argv[2],sys.argv[3],*sys.argv[4:],'--lock-fd',str(fd)])",
-  ].join("\n");
   return spawnSync(
-    "python3",
+    corePath(),
     [
-      "-c",
-      lockScript,
+      "member-lock",
       join(home, "apply.lock"),
+      "0",
       process.execPath,
       process.argv[1],
       command,
@@ -72,20 +65,8 @@ async function verifyLock(fd) {
   // Only honor the internal entry with the expected open file and an active lock.
   if (!/^[0-9]+$/.test(fd ?? "")) throw new Error("적용 잠금 없음");
   const check = spawnSync(
-    "python3",
-    [
-      "-c",
-      [
-        "import fcntl,os,sys",
-        "fd=3; other=os.open(sys.argv[1],os.O_RDONLY)",
-        "assert os.path.samestat(os.fstat(fd),os.fstat(other))",
-        "try: fcntl.flock(other,fcntl.LOCK_EX|fcntl.LOCK_NB)",
-        "except BlockingIOError: pass",
-        "else: sys.exit(1)",
-        "fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)",
-      ].join("\n"),
-      join(home, "apply.lock"),
-    ],
+    corePath(),
+    ["verify-lock", join(home, "apply.lock")],
     { stdio: ["ignore", "ignore", "ignore", Number(fd)] },
   );
   if (check.status !== 0) throw new Error("기존 적용 잠금을 검증할 수 없습니다.");

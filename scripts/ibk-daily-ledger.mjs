@@ -1,6 +1,7 @@
 #!/usr/bin/env node
+import { accountingCore } from "./lib/accounting-core.mjs";
 import { randomUUID } from "node:crypto";
-import { link, mkdir, readdir, unlink } from "node:fs/promises";
+import { link, mkdir, readFile, readdir, unlink } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -88,6 +89,11 @@ const sameWindow = (a, b) =>
   samePoint(a.from, b.from) &&
   samePoint(a.to, b.to);
 
+export function submittedResultBinding(job, opening, submittedAt, now) {
+  freshQuery(job, submittedAt, now);
+  return { space: opening.space, fromHash: digest(checkpoint(opening.from)), submittedAt };
+}
+
 async function bindBankSpace(job, input) {
   requireMatch(typeof input.space === "string" && /^[1-9]\d*$/.test(input.space), "invalid_space");
   const opening = { space: input.space, from: checkpoint(input.from) };
@@ -115,7 +121,7 @@ async function begin(now) {
   const existing = await readJson(requestPath(date));
   validJob(existing, date, existing?.requestId);
   const checked = await status(existing, now);
-  return { status: checked.status, requestId: existing.requestId };
+  return { status: checked.status, requestId: existing.requestId, nextAction: checked.nextAction };
 }
 
 async function lastUnfinishedCheckpoint(job) {
@@ -137,6 +143,13 @@ async function lastUnfinishedCheckpoint(job) {
 async function stageWindow(job, input, now) {
   freshQuery(job, input.queriedAt, now);
   const opening = await readJson(attachment(job, "opening"));
+  const resume = await optional(attachment(job, "read-resume"));
+  if (resume) {
+    requireMatch(
+      digest(resume) === digest(submittedResultBinding(job, opening, input.queriedAt, now)),
+      "resume_binding_changed",
+    );
+  }
   requireMatch(
     opening.space === input.space && samePoint(opening.from, input.from),
     "opening_changed",
@@ -188,38 +201,92 @@ export async function verifyDailyProof(job, window, proof, now = new Date()) {
   requireMatch(
     plan.ledger === receiptPath(ledger.scope) &&
       plan.ledgerHash === digest(ledger) &&
-      ledger.checks.database === "heliumdb" &&
-      sameWindow(window, ledger.scope),
+      ledger.checks.database === "heliumdb",
     "ledger_mismatch",
   );
-  requireMatch(
-    count(window.bankAdded) &&
-      count(window.annualAdded) &&
-      window.bankAdded <= ledger.scope.newCount &&
-      window.annualAdded <= ledger.scope.newCount,
-    "invalid_counts",
-  );
-  requireMatch(
-    Array.isArray(proof.unclassifiedRows) &&
-      proof.unclassifiedRows.every((row) => Number.isSafeInteger(row) && row >= 4),
-    "invalid_unclassified_rows",
-  );
-  const rows = new Set([
-    ...proof.unclassifiedRows,
-    ...ledger.scope.unclassified.map((item) => item.row),
-  ]);
-  return {
-    status: "verified",
-    newTransactions: ledger.scope.newCount,
-    bankAdded: window.bankAdded,
-    annualAdded: window.annualAdded,
-    unclassified: rows.size,
-  };
+  return accountingCore("proof", {
+    window, scope:ledger.scope, bankAdded:window.bankAdded, annualAdded:window.annualAdded,
+    rows:proof.unclassifiedRows, previouslyOpen:ledger.scope.unclassified.map(item => item.row),
+  });
 }
+// A submit marker is written before the bank click and may disappear after collection.
+// Only an exact, current marker can authorize reading the previously submitted result.
+async function inspectPending(job, now) {
+  let stage = "request_reserved";
+  const pending = (reason, nextAction = "check_existing_result") => ({
+    status: "pending",
+    lastConfirmedStage: stage,
+    reason,
+    nextAction,
+  });
+  try {
+    const opening = await optional(attachment(job, "opening"));
+    const window = await optional(attachment(job, "window"));
+    if (!opening) return pending(window ? "evidence_conflict" : "opening_unconfirmed");
+    requireMatch(/^[1-9]\d*$/.test(opening.space), "invalid_space");
+    const from = checkpoint(opening.from);
+    stage = "opening_bound";
+    if (window) {
+      freshQuery(job, window.queriedAt, now);
+      requireMatch(samePoint(from, window.from), "opening_changed");
+      checkpoint(window.to);
+      requireMatch(
+        [window.newCount, window.bankAdded, window.annualAdded].every(count) &&
+          window.bankAdded <= window.newCount &&
+          window.annualAdded <= window.newCount,
+        "invalid_counts",
+      );
+      stage = "window_staged";
+      return pending("receipt_missing", "reconcile_recorded_window");
+    }
+    const file = join(home, "..", ".ibk-quick-inquiry", opening.space + ".json");
+    const state = await optional(file);
+    if (!state) return pending("bank_workspace_unavailable");
+    requireMatch(
+      String(state.space) === opening.space &&
+        /^p\d+$/.test(state.page) &&
+        state.range?.from === from.at.slice(0, 10) &&
+        state.range?.to === job.date &&
+        samePoint(from, state.range?.checkpoint),
+      "opening_changed",
+    );
+    stage = "bank_workspace_matched";
+    let submittedAt;
+    try {
+      submittedAt = (await readFile(file + ".submitted", "utf8")).trim();
+    } catch (error) {
+      if (error.code === "ENOENT") return pending("submission_unconfirmed");
+      throw error;
+    }
+    const binding = submittedResultBinding(job, opening, submittedAt, now);
+    stage = "submission_intent_recorded";
+    return {
+      ...pending("result_unverified", "read_existing_result"),
+      binding,
+    };
+  } catch (error) {
+    return pending(error.code ? "evidence_unavailable" : "evidence_conflict");
+  }
+}
+
 async function status(job, now) {
   const proof = await optional(attachment(job, "receipt"));
-  if (!proof) return { status: "pending" };
-  return verifyDailyProof(job, await readJson(attachment(job, "window")), proof, now);
+  if (proof) return verifyDailyProof(job, await readJson(attachment(job, "window")), proof, now);
+  const { lastConfirmedStage, reason, nextAction } = await inspectPending(job, now);
+  return { status: "pending", lastConfirmedStage, reason, nextAction };
+}
+
+// Called under the same process lock as the first worker, immediately before recovery.
+// The regular connector enforces this immutable binding on every subsequent phase.
+async function claimExistingRead(job, now) {
+  requireMatch(!(await optional(attachment(job, "receipt"))), "already_recorded");
+  const { binding } = await inspectPending(job, now);
+  requireMatch(binding, "existing_result_unconfirmed");
+  const file = attachment(job, "read-resume");
+  if (!(await publish(file, binding))) {
+    requireMatch(digest(await readJson(file)) === digest(binding), "resume_binding_changed");
+  }
+  return { status: "read_existing_result" };
 }
 
 async function run(command, args) {
@@ -230,21 +297,31 @@ async function run(command, args) {
   });
   if (command === "begin" && !args.length) return begin(now);
   requireMatch(
-    ["verify", "context", "bind", "stage", "finish"].includes(command) && uuid.test(values.request),
+    ["verify", "context", "claim-read", "bind", "stage", "finish"].includes(command) &&
+      uuid.test(values.request),
     "invalid_arguments",
   );
   const date = seoul.format(now);
   const job = validJob(await readJson(requestPath(date)), date, values.request);
   if (command === "verify") return status(job, now);
+  if (command === "claim-read") return claimExistingRead(job, now);
   if (command === "context") {
-    const checked = await status(job, now);
-    if (checked.status === "verified") return checked;
+    if (await optional(attachment(job, "receipt"))) return status(job, now);
     const opening = await optional(attachment(job, "opening"));
+    const resume = await optional(attachment(job, "read-resume"));
+    if (resume) {
+      requireMatch(
+        opening &&
+          digest(resume) === digest(submittedResultBinding(job, opening, resume.submittedAt, now)),
+        "resume_binding_changed",
+      );
+    }
     return {
       status: "pending",
       startedAt: job.startedAt,
       space: opening?.space ?? null,
       checkpoint: opening?.from ?? (await lastUnfinishedCheckpoint(job)),
+      existingSubmissionAt: resume?.submittedAt ?? null,
     };
   }
   const input = JSON.parse(values.evidence);

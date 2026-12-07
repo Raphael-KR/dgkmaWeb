@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["stage", "reason"],
+  "properties": {
+    "stage": {
+      "type": "string",
+      "enum": [
+        "request_reserved",
+        "opening_bound",
+        "secure_input_screen",
+        "submission_intent_recorded",
+        "bank_result_read",
+        "window_staged",
+        "books_verified",
+        "development_verified",
+        "receipt_verified"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "enum": [
+        "secure_input_required",
+        "browser_user_control",
+        "keychain_access_failed",
+        "approval_required",
+        "bank_result_unavailable",
+        "sheets_unavailable",
+        "books_unverified",
+        "development_unverified",
+        "plan_unavailable",
+        "receipt_missing",
+        "unknown",
+        "complete"
+      ]
+    }
+  }
+}
