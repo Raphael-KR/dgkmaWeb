@@ -7,6 +7,53 @@ export default function Privacy() {
 
   return (
     <LegalPage title="개인정보 처리방침" revisionDate="2026년 7월 14일">
+      <section
+        id="registration-update"
+        aria-labelledby="registration-update-title"
+        className="space-y-3 rounded-lg border p-4 text-gray-700"
+      >
+        <h2 id="registration-update-title" className="text-lg font-semibold tp-text-body">
+          회원 가입 개편 시 변경될 개인정보 처리방침
+        </h2>
+        <p>
+          아래 내용은 새 가입 절차의 시행일부터 적용합니다. 시행일은 확정 후 공지하며, 그때까지는
+          아래 제1조부터의 현행 방침을 적용합니다.
+        </p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li>
+            <strong>카카오 필수 항목</strong>은 성명, 휴대전화번호, 이메일, 출생연도, 생일입니다.
+            성명과 휴대전화번호는 동문 자격 확인에, 이메일은 계정 관리와 공식 안내에 사용합니다.
+            출생연도와 생일은 동문회 회원명부와 비영리민간단체 등록용 회원명부에 기재할 양력
+            생년월일을 확인하는 데 사용합니다. 날짜가 없거나 음력인 경우 본인이 양력 날짜를
+            입력합니다.
+          </li>
+          <li>
+            <strong>카카오 선택 항목</strong>은 프로필 사진과 카카오톡 채널 추가 상태 및 내역입니다.
+            사진은 내 정보 표시에, 채널 정보는 동문회 공지와 경조사 알림을 위한 채널 관계 확인에
+            사용합니다.
+          </li>
+          <li>
+            <strong>현재 주소</strong>는 홈페이지에서 본인이 확인하는 필수 항목입니다. 국내 주소는
+            기본주소를 검색하고 필요한 상세주소를 입력할 수 있습니다. 해외 주소를 포함한 전체 주소를
+            직접 입력할 수도 있습니다. 확인한 주소는 회원명부 작성과 소속 지부 배정에 사용합니다.
+          </li>
+          <li>
+            신규 회원은 카카오에서 동문회 회칙과 회원 개인정보 수집·이용에 각각 동의하고,
+            홈페이지에서 입회 신청과 신상신고를 함께 합니다. 기존 회원은 개편 후 첫 로그인에서
+            동의와 정보 확인을 진행합니다. 동문회는 가입 신청·승인과 정보 확인 시각, 승인 방식,
+            동의한 문안과 동의 시각을 기록합니다.
+          </li>
+          <li>
+            양력 생년월일과 현재 주소는 본인과 담당 사무국만 열람합니다. 본인은 내 정보에서 수정할
+            수 있습니다. 동문회는 회원 자격을 유지하는 동안 보유하고 탈퇴 또는 사망 처리 시
+            파기합니다.
+          </li>
+        </ul>
+        <a href="/documents/consent/member-privacy-20261207.html" className="underline">
+          개편 후 적용할 회원 개인정보 수집 및 이용 동의 전문
+        </a>
+      </section>
+
       {/* 제1조 개인정보의 처리목적 */}
       <section>
         <h3 className="text-lg font-semibold mb-3 tp-text-body">제1조 (개인정보의 처리목적)</h3>

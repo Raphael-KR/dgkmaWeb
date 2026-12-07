@@ -44,6 +44,9 @@ export default function AboutJoin() {
               (회칙 제7조 ~ 제9조)
             </Link>
           </p>
+          <a href="/privacy#registration-update" className="text-sm tp-text-emphasis underline">
+            가입 개편 후 적용할 개인정보 처리방침과 동의문
+          </a>
         </PublicHeading>
 
         <Card className="mb-8 border-2">

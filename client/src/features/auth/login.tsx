@@ -61,6 +61,7 @@ export default function Login() {
                 aria-label="카카오 로그인 개인정보 안내"
                 className="text-sm text-gray-600 leading-relaxed mb-4 text-left"
               >
+                <h3 className="mb-1 font-semibold">현재 가입 시 제공하는 정보</h3>
                 <p>
                   <strong>필수</strong> 이름, 이메일, 전화번호
                 </p>
@@ -80,6 +81,17 @@ export default function Login() {
                   제공되지 않거나 공식 채널이 추가되지 않습니다.
                 </p>
                 <p>활동 지역은 카카오 제공항목이 아니며, 로그인 후 별도로 입력합니다.</p>
+              </div>
+
+              <div className="mb-4 text-left text-sm leading-relaxed text-gray-600">
+                <h3 className="mb-1 font-semibold">가입 절차 개편 안내</h3>
+                <p>
+                  개편 후에는 카카오 출생연도와 생일이 필수 항목이 됩니다. 회원은 홈페이지에서 양력
+                  생년월일과 현재 주소를 확인해 입회 신청과 신상신고를 함께 합니다.
+                </p>
+                <a href="/privacy#registration-update" className="underline">
+                  변경 예정 개인정보 처리방침과 동의문 보기
+                </a>
               </div>
 
               <div className="text-xs text-gray-400 space-y-1">
