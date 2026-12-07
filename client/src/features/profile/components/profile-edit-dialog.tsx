@@ -13,26 +13,17 @@ import {
 import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/features/auth";
-import { PROFILE_AFFILIATION_MAX_LENGTH, REGION_OPTIONS, type ClientUser } from "@shared/contracts";
+import { PROFILE_AFFILIATION_MAX_LENGTH, type ClientUser } from "@shared/contracts";
 
 type FormValues = {
-  activityRegion: string;
   affiliation: string;
 };
 
 function toFormValues(user: ClientUser): FormValues {
   return {
-    activityRegion: user.activityRegion ?? "",
     affiliation: user.affiliation ?? "",
   };
 }
@@ -59,7 +50,6 @@ export function ProfileEditDialog({
   const mutation = useMutation({
     mutationFn: async (values: FormValues) => {
       const payload = {
-        ...(values.activityRegion ? { activityRegion: values.activityRegion } : {}),
         affiliation: values.affiliation.trim() || null,
       };
       const res = await apiRequest("PATCH", "/api/users/me", payload);
@@ -67,10 +57,6 @@ export function ProfileEditDialog({
       return data.user as ClientUser;
     },
     onSuccess: (updated) => {
-      if (updated.activityRegion !== user.activityRegion) {
-        // 이전 열람 범위의 목록·검색 데이터를 재사용하지 않는다.
-        queryClient.removeQueries({ queryKey: ["/api/alumni"] });
-      }
       setUser(updated);
       queryClient.invalidateQueries({ queryKey: ["/api/membership/status"] });
       toast({ title: "프로필이 저장되었습니다" });
@@ -91,34 +77,10 @@ export function ProfileEditDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>프로필 수정</DialogTitle>
-          <DialogDescription>활동지역과 소속·직함을 수정할 수 있습니다.</DialogDescription>
+          <DialogDescription>소속·직함을 수정할 수 있습니다.</DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit((v) => mutation.mutate(v))} className="space-y-4">
-            <FormField
-              control={form.control}
-              name="activityRegion"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>활동지역</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <FormControl>
-                      <SelectTrigger data-testid="select-activity-region">
-                        <SelectValue placeholder="지역을 선택하세요" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {REGION_OPTIONS.map((r) => (
-                        <SelectItem key={r} value={r}>
-                          {r}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </FormItem>
-              )}
-            />
-
             <FormField
               control={form.control}
               name="affiliation"

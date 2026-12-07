@@ -3,7 +3,7 @@ import { ReactNode, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Menu, X, LogIn, LogOut, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { LoginModal, useAuth } from "@/features/auth";
+import { kakaoLogin, LoginModal, useAuth } from "@/features/auth";
 import { SITE_NAME } from "@shared/site";
 import { SiteBrand } from "@/components/site-brand";
 import { SiteHeader } from "./site-header";
@@ -15,18 +15,14 @@ export function PublicLayout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const { user, logout } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [loginOpen, setLoginOpen] = useState(false);
   const [pendingTarget, setPendingTarget] = useState<string | null>(null);
 
   const handleNavClick = (e: React.MouseEvent, item: PublicNavItem) => {
     if (item.gated && !user) {
       e.preventDefault();
       setPendingTarget(item.path);
-      setLoginOpen(true);
-      setDrawerOpen(false);
-    } else {
-      setDrawerOpen(false);
     }
+    setDrawerOpen(false);
   };
 
   return (
@@ -46,7 +42,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                   <HeaderLogoutButton onLogout={() => logout()} />
                 </>
               ) : (
-                <Button size="sm" variant="kakao" onClick={() => setLoginOpen(true)}>
+                <Button size="sm" variant="kakao" onClick={() => kakaoLogin(location)}>
                   <LogIn size={16} /> 카카오 로그인
                 </Button>
               )}
@@ -183,7 +179,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                   className="w-full"
                   onClick={() => {
                     setDrawerOpen(false);
-                    setLoginOpen(true);
+                    kakaoLogin(location);
                   }}
                 >
                   <LogIn size={16} className="mr-1" /> 카카오 로그인
@@ -231,10 +227,9 @@ export function PublicLayout({ children }: { children: ReactNode }) {
       </footer>
 
       <LoginModal
-        open={loginOpen}
-        onOpenChange={(o) => {
-          setLoginOpen(o);
-          if (!o) setPendingTarget(null);
+        open={pendingTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingTarget(null);
         }}
         returnTo={pendingTarget || location}
       />

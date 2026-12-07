@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { useAuth } from "./hooks/use-auth";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useToast } from "@/hooks/use-toast";
+import { KAKAO_LOGIN_START } from "./lib/auth";
 import { consumeAuthReturnPath } from "./lib/return-path";
 
 export default function KakaoCallback() {
@@ -35,11 +36,15 @@ export default function KakaoCallback() {
         const result = await login(code, state);
 
         if (result.status === "success") {
-          if (!result.user.activityRegion) {
+          if (result.requiresMemberDetails) {
             setLocation("/onboarding/region");
           } else {
             setLocation(consumeAuthReturnPath());
           }
+        } else if (result.status === "requiresBirthConsent") {
+          window.location.replace(`${KAKAO_LOGIN_START}?consent=birth`);
+        } else if (result.status === "requiresApplication") {
+          setLocation("/onboarding/application");
         } else if (result.status === "requiresApproval") {
           setLocation("/login");
         } else if (result.status === "failure") {

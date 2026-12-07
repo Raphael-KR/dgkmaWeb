@@ -8,6 +8,10 @@ import {
 import { toClientUser } from "./client-user";
 import type { KakaoOAuthGeneration } from "./kakao-identity";
 import type { KakaoLoginProfile } from "./kakao-profile";
+import {
+  needsMemberConfirmation,
+  type RegistrationSuggestion,
+} from "@shared/contracts/member-registration";
 import { regenerateSession, saveSession } from "./session";
 
 export function createKakaoLoginCompletion(
@@ -16,6 +20,7 @@ export function createKakaoLoginCompletion(
   context: RouteContext,
   profile: KakaoLoginProfile,
   oauthGeneration: KakaoOAuthGeneration,
+  birthSuggestion?: RegistrationSuggestion,
 ) {
   const { kakaoAuthStorage, isKakaoAdministrator } = context;
   return async (authenticatedUser: User) => {
@@ -34,10 +39,24 @@ export function createKakaoLoginCompletion(
         async () => {
           await regenerateSession(req);
           req.session.userId = authenticatedUser.id;
+          req.session.memberServiceTerms = profile.serviceTerms;
           await saveSession(req);
         },
       );
-      return res.json({ user: toClientUser(user) });
+      const requiresMemberDetails = needsMemberConfirmation(
+        user,
+        profile.serviceTerms,
+        context.getRegistrationTerms(),
+      );
+      const suggestion =
+        requiresMemberDetails && profile.serviceTerms && !user.memberDetailsConfirmedAt
+          ? birthSuggestion
+          : undefined;
+      return res.json({
+        user: toClientUser(user, requiresMemberDetails),
+        requiresMemberDetails,
+        ...(suggestion && { suggestion }),
+      });
     } catch (error) {
       delete req.session.userId;
       const emailConflict =

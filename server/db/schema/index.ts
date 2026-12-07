@@ -7,6 +7,7 @@ import {
   integer,
   boolean,
   timestamp,
+  date,
   jsonb,
   check,
   foreignKey,
@@ -21,6 +22,7 @@ import type { PostImportData } from "@shared/contracts/post-import";
 import type { PostDocument } from "@shared/contracts/post-document";
 import type { NoticeData } from "@shared/contracts/notices";
 import type { PendingRegistrationUserData } from "@shared/contracts";
+import type { AdmissionRecord } from "@shared/contracts/member-registration";
 
 export const sourceCollectionRules = pgTable(
   "source_collection_rules",
@@ -82,6 +84,11 @@ export const users = pgTable(
     birthday: text("birthday"),
     birthdayType: text("birthday_type"),
     isLeapMonth: boolean("is_leap_month"),
+    birthDate: date("birth_date"),
+    residenceAddress: text("residence_address"),
+    memberDetailsConfirmedAt: timestamp("member_details_confirmed_at", { withTimezone: true }),
+    memberDetailsVersion: text("member_details_version"),
+    admissionRecord: jsonb("admission_record").$type<AdmissionRecord>(),
     activityRegion: text("activity_region"),
     affiliation: text("affiliation"),
     affiliationTitle: text("affiliation_title"),
@@ -112,6 +119,24 @@ export const users = pgTable(
       sql`jsonb_typeof(${table.membershipHistory}) = 'array'`,
     ),
     check(
+      "users_member_details_check",
+      sql`num_nonnulls(${table.birthDate}, ${table.residenceAddress}, ${table.memberDetailsConfirmedAt}, ${table.memberDetailsVersion}) IN (0,4)
+        AND (${table.residenceAddress} IS NULL OR char_length(btrim(${table.residenceAddress})) BETWEEN 3 AND 300)`,
+    ),
+    check(
+      "users_admission_record_check",
+      sql`(${table.admissionRecord} IS NULL OR (
+        jsonb_typeof(${table.admissionRecord}) = 'object'
+        AND jsonb_typeof(${table.admissionRecord}->'applicationVersion') = 'string'
+        AND jsonb_typeof(${table.admissionRecord}->'consentVersion') = 'string'
+        AND ((${table.admissionRecord}->>'method' = 'existing_member'
+          AND jsonb_typeof(${table.admissionRecord}->'detailsConfirmedAt') = 'string')
+          OR (${table.admissionRecord}->>'method' IN ('automatic','administrator')
+            AND jsonb_typeof(${table.admissionRecord}->'submittedAt') = 'string'
+            AND jsonb_typeof(${table.admissionRecord}->'confirmedAt') = 'string'))
+      )) IS TRUE`,
+    ),
+    check(
       "users_approval_status_check",
       sql`(${table.isVerified} is true) = (${table.alumniStatus} = '가입 완료') AND (${table.alumniStatus} <> '가입 완료' OR ${table.kakaoId} IS NOT NULL)`,
     ),
@@ -136,6 +161,8 @@ export const accountUserColumns = {
   birthday: users.birthday,
   birthdayType: users.birthdayType,
   isLeapMonth: users.isLeapMonth,
+  memberDetailsConfirmedAt: users.memberDetailsConfirmedAt,
+  memberDetailsVersion: users.memberDetailsVersion,
   activityRegion: users.activityRegion,
   affiliation: users.affiliation,
   createdAt: users.createdAt,
@@ -410,6 +437,7 @@ export const insertUserSchema = createInsertSchema(users, { email: z.string().em
   birthdayType: true,
   isLeapMonth: true,
   activityRegion: true,
+  affiliation: true,
 });
 
 export const insertCategorySchema = createInsertSchema(categories).omit({

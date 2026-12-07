@@ -1,14 +1,27 @@
 import { z } from "zod";
 import type { Response } from "express";
 import type { PendingRegistrationUserData } from "@shared/contracts";
+import {
+  memberBirthDateSchema,
+  type RegistrationTerms,
+  type RegistrationSuggestion,
+} from "@shared/contracts/member-registration";
 import type { RouteContext } from "../../lib/route-context";
 import { buildKakaoTokenBody } from "../../integrations/kakao/kakao-oauth-config";
-import { requestKakaoToken, requestKakaoUser } from "../../integrations/kakao/kakao-client";
+import {
+  readAgreedKakaoTerms,
+  requestKakaoToken,
+  requestKakaoUser,
+} from "../../integrations/kakao/kakao-client";
 import { isKakaoDebugEnabled } from "./session";
 
-export type KakaoLoginProfile = Omit<PendingRegistrationUserData, "conflictReason"> & {
+export type KakaoLoginProfile = Omit<
+  PendingRegistrationUserData,
+  "conflictReason" | "applicationVersion" | "memberDetailsConsentVersion"
+> & {
   photoNeedsAgreement: boolean;
   birthdayNeedsAgreement: boolean;
+  serviceTerms?: RegistrationTerms;
 };
 
 const emailSchema = z.string().trim().email();
@@ -31,7 +44,8 @@ export async function readKakaoProfile(
   code: string,
   res: Response,
   context: RouteContext,
-): Promise<KakaoLoginProfile | undefined> {
+  birthConsentRequested: boolean,
+) {
   const { getKakaoOAuthConfig, kakaoFetch } = context;
   const config = getKakaoOAuthConfig();
   const params = buildKakaoTokenBody(config, code);
@@ -102,6 +116,19 @@ export async function readKakaoProfile(
   }
   const photoNeedsAgreement = account.profile_image_needs_agreement === true;
   const birthdayNeedsAgreement = account.birthday_needs_agreement === true;
+  if (
+    config.birthDateScopeEnabled &&
+    (birthdayNeedsAgreement || account.birthyear_needs_agreement === true)
+  ) {
+    if (birthConsentRequested) {
+      res.status(403).json({
+        message: "회원 신상신고를 위해 카카오에서 출생연도와 생일 제공에 동의해 주세요.",
+      });
+    } else {
+      res.status(202).json({ requiresBirthConsent: true });
+    }
+    return;
+  }
   const photo = photoSchema.safeParse(account.profile?.profile_image_url);
   const profileImage = !photoNeedsAgreement && photo.success ? photo.data : null;
   const calendar = account.birthday_type;
@@ -114,7 +141,31 @@ export async function readKakaoProfile(
       : birthdayType === "LUNAR" && typeof account.is_leap_month === "boolean"
         ? account.is_leap_month
         : null;
-  return {
+  const birthDate =
+    config.birthDateScopeEnabled &&
+    birthdayType === "SOLAR" &&
+    birthday &&
+    account.birthyear_needs_agreement !== true &&
+    typeof account.birthyear === "string"
+      ? memberBirthDateSchema.safeParse(
+          `${account.birthyear}-${birthday.slice(0, 2)}-${birthday.slice(2)}`,
+        )
+      : undefined;
+  const serviceTerms = config.registrationTerms
+    ? await readAgreedKakaoTerms(
+        tokenData.access_token,
+        kakaoId,
+        config.registrationTerms,
+        kakaoFetch,
+      )
+    : undefined;
+  if (config.registrationTerms && !serviceTerms) {
+    res
+      .status(403)
+      .json({ message: "카카오 가입 화면에서 동문회 회칙과 개인정보 동의 항목을 확인해 주세요." });
+    return;
+  }
+  const profile: KakaoLoginProfile = {
     kakaoId,
     email: email.data,
     name,
@@ -125,5 +176,10 @@ export async function readKakaoProfile(
     isLeapMonth,
     photoNeedsAgreement,
     birthdayNeedsAgreement,
+    ...(serviceTerms && { serviceTerms }),
   };
+  const suggestion: RegistrationSuggestion | undefined = birthDate?.success
+    ? { suggestedBirthDate: birthDate.data }
+    : undefined;
+  return { profile, suggestion };
 }

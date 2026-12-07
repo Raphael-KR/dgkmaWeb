@@ -21,6 +21,24 @@ import {
 
 // 신청 갱신과 상태별 조회. 관리자의 결정은 로그인 요청으로 덮어쓰지 않는다.
 export class PendingRegistrationStorage {
+  async getKakaoRegistrationHold(kakaoId: string): Promise<PendingRegistration | undefined> {
+    const [registration] = await db
+      .select()
+      .from(pendingRegistrations)
+      .where(
+        and(
+          eq(pendingRegistrations.kakaoId, kakaoId),
+          inArray(pendingRegistrations.status, ["pending", "rejected"]),
+        ),
+      )
+      .orderBy(
+        sql`case when ${pendingRegistrations.status} = 'rejected' then 0 else 1 end`,
+        pendingRegistrations.id,
+      )
+      .limit(1);
+    return registration;
+  }
+
   async getPendingRegistrations(
     status: "pending" | "rejected" = "pending",
   ): Promise<PendingRegistration[]> {
@@ -116,7 +134,12 @@ export class PendingRegistrationStorage {
           .set({
             name: reviewedRegistration.name,
             email: reviewedRegistration.email,
-            userData: reviewedRegistration.userData,
+            userData: {
+              ...reviewedRegistration.userData,
+              applicationVersion: existing.userData?.applicationVersion,
+              memberDetailsConsentVersion: existing.userData?.memberDetailsConsentVersion,
+              serviceTerms: existing.userData?.serviceTerms,
+            },
           })
           .where(eq(pendingRegistrations.id, existing.id))
           .returning();

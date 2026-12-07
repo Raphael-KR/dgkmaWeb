@@ -106,7 +106,13 @@ WHERE current_database() = 'heliumdb' AND id = :'roster_id'::uuid
 - 탈퇴원은 카카오 연결 해제를 확인한 뒤 회원 상태·가입 프로필·세션을 정리하는 트랜잭션에서 접수하고, 그 트랜잭션의 시작 시각을 기록한다. 명부의 고정 UUID는 유지하고 게시 콘텐츠와 납부의 회원 연결을 해제한다. 실패하면 처리 결과를 요청자에게 알려 재시도할 수 있게 한다. [회원 자료 처리 범위](../reference/database-schema.md#무결성과-수명)
 - 회원 상태 변동은 DB 트리거가 `users.membership_history`에 기록한다. 최초 가입·재승인·재가입은 모두 ‘가입 확정’으로 기록한다. 사무국은 권한 있는 연결에서 UUID를 바인딩해 `SELECT alumni_status, membership_history FROM public.users WHERE id = $1`로 확인한다. 회원 검색에는 이력을 노출하지 않는다.
 
-가입 안내·동의문만 먼저 공개할 때는 운영 `users`의 생년월일·주소·확인 시각·문안 버전·입회 근거 다섯 컬럼과 두 CHECK의 정의를 개발과 대조한다. 운영 회원 수와 다섯 값이 모두 NULL인 행 수를 새 읽기 전용 연결에서 확인한다. 탈퇴·사망 시 정리 함수와 트리거는 새 가입 기능을 운영에 적용할 때 별도로 처리한다. [회원 테이블](../reference/database-schema.md#table_row-users)
+### 등록용 회원명부 준비
+
+회원 신상 정보와 입회 근거는 `users`가 정본이다. 자동·관리자 승인 시 최초 접수 시각, 승인 시각과 카카오가 확인한 회칙·회원 개인정보 수집이용 두 약관의 동의 근거를 동문 UUID에 연결한다. 본인이 확인한 양력 생년월일과 현재 주소, 주소에서 결정한 지부는 함께 저장한다. 기존 회원의 신상정보 보완은 보완 시각으로만 기록한다. [제품 기준](../product/planning-proposal.md#비영리민간단체-등록용-회원명부)
+
+- [회원 신상 정보 SQL](../../scripts/add-member-details.sql)의 대상 DB와 `users` 변경을 확인한다. 개발 기본 실행은 트랜잭션 검토 후 롤백한다. 적용할 때만 `psql -X -v ON_ERROR_STOP=1 -v apply=true -f scripts/add-member-details.sql`을 사용하고 새 연결에서 카탈로그를 대조한다.
+- 운영에 다섯 컬럼과 두 CHECK가 있으면 같은 DDL을 다시 실행하지 않는다. 가입 개편을 게시하기 전에 개발에서 검증한 `clear_ended_member_details()` 함수와 `users_clear_ended_member_details` 트리거의 정의를 운영에 적용한다. 전후 회원 수와 신상정보가 입력된 행 수를 대조하고, 새 읽기 전용 연결에서 두 환경의 함수·트리거 정의와 활성 상태를 확인한다.
+- 사무국은 기준일 회원의 입회·의결권과 신상정보를 확인하고 서울시 제출 명부를 직접 작성한다. [회원명부 제출 기준](../product/planning-proposal.md#비영리민간단체-등록용-회원명부)
 
 ### 동문 사망 처리
 

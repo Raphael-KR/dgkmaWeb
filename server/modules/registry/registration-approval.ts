@@ -14,6 +14,7 @@ import {
 import { normalizeNameForComparison } from "./alumni-match";
 import { lockRegistrationMatch } from "./roster";
 import { parsePendingUserData } from "./pending-registration-data";
+import { admissionRecord } from "../identity/member-registration-storage";
 
 type RegistrationTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -91,6 +92,18 @@ export async function approveRegistration(
               alumniStatus: "가입 완료",
               isVerified: true,
               joinedAt: sql`statement_timestamp()`,
+              admissionRecord:
+                data.applicationVersion &&
+                data.memberDetailsConsentVersion &&
+                registration.createdAt
+                  ? admissionRecord(
+                      data.applicationVersion,
+                      data.memberDetailsConsentVersion,
+                      "administrator",
+                      registration.createdAt,
+                      data.serviceTerms,
+                    )
+                  : undefined,
               kakaoSyncEnabled: true,
               updatedAt: new Date(),
             })

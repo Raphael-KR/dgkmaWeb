@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { REGISTRATION_CONSENT_VERSION } from "@shared/contracts/member-registration";
+import { storage } from "../../../storage";
+import { confirmedMemberDetails } from "../member-registration-storage";
 import {
   PendingRegistrationConflictError,
   PhoneRegistrationConflictError,
@@ -15,9 +18,153 @@ import {
   kakaoResponses,
   kakaoAuthStorageDouble,
   newKakaoUserInfo,
+  exchangeKakaoAuthorization,
+  registrationDetails,
+  termProof,
+  termTags,
 } from "./kakao-oauth-fixtures";
 
 export function registerKakaoMemberSessionCases() {
+  test("a returning member confirms current terms and details once, including after an interrupted login", async (t) => {
+    const joinedAt = createdUser.createdAt!;
+    let member: User = {
+      ...createdUser,
+      joinedAt,
+      activityRegion: "경기도",
+      memberDetailsConfirmedAt: joinedAt,
+      memberDetailsVersion: REGISTRATION_CONSENT_VERSION,
+    };
+    let storedDetails = registrationDetails;
+    let tags = termTags;
+    let responses = kakaoResponses();
+    let confirmationCount = 0;
+    const payments = t.mock.method(storage, "getMemberPaymentHistory", async (id: string) => {
+      assert.equal(id, member.id);
+      return [];
+    });
+    const server = await startServer(
+      {
+        getKakaoOAuthConfig: () => ({ ...config, registrationTerms: tags }),
+        kakaoFetch: () => responses(),
+        kakaoAuthStorage: kakaoAuthStorageDouble({
+          getUser: async (id) => (id === member.id ? member : undefined),
+          getUserByKakaoId: async () => member,
+          finalizeKakaoLogin: (id, login, save) =>
+            finalizeKakaoLoginDouble(member)(id, login, save),
+          createUserWithAlumniClaim: async () => {
+            throw new Error("unexpected new application");
+          },
+          createOrRefreshPendingRegistration: async () => {
+            throw new Error("unexpected new review");
+          },
+        }),
+        memberRegistrationStorage: {
+          getOwnRegistrationDetails: async (id) => {
+            assert.equal(id, member.id);
+            return { details: { ...storedDetails, confirmedAt: member.memberDetailsConfirmedAt! } };
+          },
+          saveOwnRegistrationDetails: async (id, details, terms) => {
+            assert.equal(id, member.id);
+            assert.deepEqual(terms, {
+              ...termProof,
+              privacy: { ...termProof.privacy, tag: tags.privacy },
+            });
+            const confirmed = confirmedMemberDetails(details, terms);
+            storedDetails = details;
+            member = {
+              ...member,
+              memberDetailsVersion: confirmed.memberDetailsVersion,
+              memberDetailsConfirmedAt: new Date(),
+              activityRegion: confirmed.activityRegion,
+            };
+            confirmationCount++;
+            return { activityRegion: confirmed.activityRegion };
+          },
+        },
+      },
+      { enforceMemberConfirmation: true },
+    );
+    async function login(agreedTags = termTags) {
+      responses = kakaoResponses(newKakaoUserInfo, agreedTags);
+      return exchangeKakaoAuthorization(server.baseUrl);
+    }
+    const detailsUrl = server.baseUrl + "/api/users/registration-details";
+    const paymentsUrl = server.baseUrl + "/api/payments/me";
+    try {
+      const first = await login();
+      assert.equal(first.status, 200);
+      assert.equal((await first.json()).requiresMemberDetails, true);
+      const resumed = await login();
+      const headers = {
+        cookie: resumed.headers.get("set-cookie")!,
+        "content-type": "application/json",
+      };
+      assert.ok(headers.cookie);
+      assert.equal((await resumed.json()).requiresMemberDetails, true);
+      const me = await fetch(server.baseUrl + "/api/auth/me", { headers });
+      const profile = (await me.json()).user;
+      assert.equal(profile.needsMemberDetails, true);
+      assert.equal(profile.joinedAt, joinedAt.toISOString());
+      assert.doesNotMatch(
+        JSON.stringify(profile),
+        /residenceAddress|birthDate|memberDetailsVersion/,
+      );
+      for (const url of [paymentsUrl, server.baseUrl + "/objects/uploads/"]) {
+        const blocked = await fetch(url, { headers });
+        assert.equal(blocked.status, 403);
+        assert.equal((await blocked.json()).code, "MEMBER_DETAILS_REQUIRED");
+      }
+      assert.equal(payments.mock.callCount(), 0);
+      const previous = await (await fetch(detailsUrl, { headers })).json();
+      assert.equal(previous.hasCurrentTerms, true);
+      assert.equal(previous.details.residenceAddress, registrationDetails.residenceAddress);
+      assert.equal(confirmationCount, 0);
+      const details = { ...registrationDetails, residenceAddress: "부산 해운대구 센텀로 1" };
+      const update = { method: "PUT", headers, body: JSON.stringify({ details }) };
+      const saved = await fetch(detailsUrl, update);
+      assert.equal(saved.status, 200);
+      assert.equal((await saved.json()).activityRegion, "부산광역시");
+      assert.equal((await fetch(paymentsUrl, { headers })).status, 200);
+      assert.equal(payments.mock.callCount(), 1);
+      const next = await login();
+      assert.equal((await next.json()).requiresMemberDetails, false);
+      assert.equal(member.joinedAt, joinedAt);
+
+      // An old session and old provider evidence cannot satisfy newly required terms.
+      tags = { ...termTags, privacy: "prior_terms" };
+      assert.equal(
+        (await (await fetch(server.baseUrl + "/api/auth/me", { headers })).json()).user
+          .needsMemberDetails,
+        true,
+      );
+      assert.equal((await fetch(paymentsUrl, { headers })).status, 403);
+      assert.deepEqual(await (await fetch(detailsUrl, { headers })).json(), {
+        details: null,
+        termsAvailable: true,
+        hasCurrentTerms: false,
+      });
+      assert.equal((await fetch(detailsUrl, update)).status, 403);
+      assert.equal((await login()).status, 403);
+      assert.equal(confirmationCount, 1);
+
+      const newAgreement = await login(tags);
+      assert.equal(newAgreement.status, 200);
+      assert.equal((await newAgreement.json()).requiresMemberDetails, true);
+      const currentCookie = newAgreement.headers.get("set-cookie");
+      assert.ok(currentCookie);
+      const confirmed = await fetch(detailsUrl, {
+        ...update,
+        headers: { ...headers, cookie: currentCookie },
+      });
+      assert.equal(confirmed.status, 200);
+      assert.equal(confirmationCount, 2);
+      assert.equal((await (await login(tags)).json()).requiresMemberDetails, false);
+      assert.equal(member.joinedAt, joinedAt);
+    } finally {
+      await server.close();
+    }
+  });
+
   test("successful Kakao member login rotates the session before authentication", async () => {
     const requests: Array<{ input: string; init?: RequestInit }> = [];
     const userInfo = {
@@ -63,6 +210,8 @@ export function registerKakaoMemberSessionCases() {
       birthday: "1225",
       birthdayType: "LUNAR",
       isLeapMonth: true,
+      memberDetailsConfirmedAt: null,
+      memberDetailsVersion: null,
       activityRegion: "서울특별시",
       affiliation: null,
       joinedAt: null,
@@ -72,7 +221,7 @@ export function registerKakaoMemberSessionCases() {
     let savedUpdates: Partial<User> | undefined;
     let storedUser = existingUser;
     const server = await startServer({
-      getKakaoOAuthConfig: () => config,
+      getKakaoOAuthConfig: () => ({ ...config, registrationTerms: undefined }),
       kakaoFetch,
       kakaoAuthStorage: kakaoAuthStorageDouble({
         getUser: async () => storedUser,
@@ -129,6 +278,7 @@ export function registerKakaoMemberSessionCases() {
         birthday: "0101",
         birthdayType: "SOLAR",
         isLeapMonth: false,
+        needsMemberDetails: false,
         activityRegion: "서울특별시",
         affiliation: null,
         joinedAt: null,
@@ -146,7 +296,7 @@ export function registerKakaoMemberSessionCases() {
         headers: { cookie: authenticatedCookie },
       });
       assert.equal(authenticatedSessionResponse.status, 200);
-      assert.deepEqual(await authenticatedSessionResponse.json(), responseBody);
+      assert.deepEqual((await authenticatedSessionResponse.json()).user, responseBody.user);
     } finally {
       await server.close();
     }

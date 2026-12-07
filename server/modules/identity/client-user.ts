@@ -1,7 +1,7 @@
 import type { ClientUser, User } from "@shared/schema";
 import { profileAcademicLabel } from "../../lib/member-labels";
 
-export function toClientUser(user: User): ClientUser {
+export function toClientUser(user: User, needsMemberDetails: boolean): ClientUser {
   return {
     email: user.email ?? "",
     name: user.name,
@@ -15,6 +15,7 @@ export function toClientUser(user: User): ClientUser {
     birthdayType: user.birthdayType,
     isLeapMonth: user.isLeapMonth,
     activityRegion: user.activityRegion,
+    needsMemberDetails,
     affiliation: user.affiliation,
     joinedAt: user.joinedAt?.toISOString() ?? null,
     createdAt: user.createdAt?.toISOString() ?? null,

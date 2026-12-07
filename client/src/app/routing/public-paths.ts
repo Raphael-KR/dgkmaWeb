@@ -6,6 +6,7 @@ const PUBLIC_PATHS = [
   "/privacy",
   "/kakao-callback",
   "/onboarding/region",
+  "/onboarding/application",
 ];
 const PUBLIC_PREFIXES = ["/about/"];
 

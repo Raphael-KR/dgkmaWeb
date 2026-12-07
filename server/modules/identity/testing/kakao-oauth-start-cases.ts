@@ -174,7 +174,7 @@ export function registerKakaoOAuthStartCases() {
     ];
     const server = await startServer(
       {
-        getKakaoOAuthConfig: () => config,
+        getKakaoOAuthConfig: () => ({ ...config, registrationTerms: undefined }),
         kakaoOAuthStateStore: stateStore,
         kakaoFetch: async (input) => {
           if (String(input) === "https://kauth.kakao.com/oauth/token") {

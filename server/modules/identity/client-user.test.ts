@@ -20,6 +20,8 @@ test("toClientUser keeps a missing creation time as JSON null", () => {
     birthday: null,
     birthdayType: null,
     isLeapMonth: null,
+    memberDetailsConfirmedAt: null,
+    memberDetailsVersion: null,
     activityRegion: null,
     affiliation: null,
     joinedAt: null,
@@ -27,7 +29,7 @@ test("toClientUser keeps a missing creation time as JSON null", () => {
     updatedAt: null,
   };
 
-  const profile = toClientUser(user);
+  const profile = toClientUser(user, false);
   assert.equal(profile.createdAt, null);
   assert.equal(profile.academicLabel, null);
 });
@@ -52,14 +54,15 @@ test("profile updates strip every protected user field", () => {
       birthdayType: "SOLAR",
       isLeapMonth: false,
       activityRegion: "서울특별시",
+      affiliation: "한의원",
       joinedAt: null,
       createdAt: new Date("2024-01-01T00:00:00.000Z"),
       updatedAt: new Date("2024-01-02T00:00:00.000Z"),
     }),
-    { activityRegion: "서울특별시" },
+    { affiliation: "한의원" },
   );
 });
 
-test("profile updates reject an invalid activity region", () => {
+test("profile updates cannot set a branch directly", () => {
   assert.equal(updateProfileSchema.safeParse({ activityRegion: "서울" }).success, false);
 });

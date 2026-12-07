@@ -8,6 +8,7 @@ import type {
 } from "@shared/schema";
 import type { AdminRegistrationListItem, RegistrationApprovalStatus } from "@shared/contracts";
 import type { DirectoryResult } from "@shared/contracts/directory";
+import type { MembershipApplication } from "@shared/contracts/member-registration";
 
 export type PendingRegistrationReviewInput = Omit<InsertPendingRegistration, "userData"> & {
   userData: PendingRegistrationUserData;
@@ -23,12 +24,14 @@ export interface RegistryStorageContract {
     name: string,
     phoneNumber: string,
     oauthStartedAt?: Date,
+    application?: MembershipApplication,
   ): Promise<User | undefined>;
   getAlumniRecordByUserId(userId: string): Promise<AlumniRecord | undefined>;
   findAlumniByName(name: string): Promise<AlumniRecord[]>;
   findAlumniByNameOrAlias(name: string): Promise<AlumniRecord[]>;
   getDirectoryAlumni(viewer: User, q?: string): Promise<DirectoryResult>;
   getPendingRegistrations(status?: "pending" | "rejected"): Promise<PendingRegistration[]>;
+  getKakaoRegistrationHold(kakaoId: string): Promise<PendingRegistration | undefined>;
   getPendingRegistrationReviews(
     status?: RegistrationApprovalStatus,
   ): Promise<AdminRegistrationListItem[]>;

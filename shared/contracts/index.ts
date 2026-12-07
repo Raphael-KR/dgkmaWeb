@@ -32,6 +32,9 @@ export type PendingRegistrationUserData = {
   birthdayType: "SOLAR" | "LUNAR" | null;
   isLeapMonth: boolean | null;
   conflictReason: PendingRegistrationConflictReason;
+  applicationVersion?: string;
+  memberDetailsConsentVersion?: string;
+  serviceTerms?: import("./member-registration").RegistrationTerms;
 };
 
 // Explicit wire contracts: JSON timestamps are strings, never persistence Dates.
@@ -49,6 +52,7 @@ export type ClientUser = {
   birthdayType: string | null;
   isLeapMonth: boolean | null;
   activityRegion: string | null;
+  needsMemberDetails: boolean;
   affiliation: string | null;
   createdAt: string | null;
 };
@@ -236,8 +240,9 @@ const profileAffiliationSchema = z
   .optional();
 
 // 프로필에서 본인이 수정 가능한 항목만 허용 (이름·졸업년도 등 검증 항목 제외).
-export const updateProfileSchema = z.object({
-  activityRegion: activityRegionSchema.nullable().optional(),
-  affiliation: profileAffiliationSchema,
-});
+export const updateProfileSchema = z
+  .object({
+    affiliation: profileAffiliationSchema,
+  })
+  .refine((change) => change.affiliation !== undefined, "소속·직함을 입력해 주세요.");
 export type UpdateProfile = z.infer<typeof updateProfileSchema>;
