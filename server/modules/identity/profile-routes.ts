@@ -38,6 +38,7 @@ export function registerProfileRoutes(app: Express, context: RouteContext): void
             req.session.memberServiceTerms,
             context.getRegistrationTerms(),
           ),
+          await context.readCurrentOfficeLabels(),
         ),
       });
     } catch (error) {
@@ -54,6 +55,7 @@ export function registerProfileRoutes(app: Express, context: RouteContext): void
         return res.status(401).json({ message: "로그인이 필요합니다" });
       }
       const { affiliation, expectedAffiliation } = updateProfileSchema.parse(req.body);
+      const offices = await context.readCurrentOfficeLabels();
       const updated = await storage.updateUser(
         req.session.userId,
         { affiliation },
@@ -74,6 +76,7 @@ export function registerProfileRoutes(app: Express, context: RouteContext): void
             req.session.memberServiceTerms,
             context.getRegistrationTerms(),
           ),
+          offices,
         ),
       });
     } catch (error) {

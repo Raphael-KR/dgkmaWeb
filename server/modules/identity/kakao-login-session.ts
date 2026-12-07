@@ -32,6 +32,7 @@ export function createKakaoLoginCompletion(
         authenticatedUser.kakaoId === profile.kakaoId &&
         isKakaoAdministrator(profile.kakaoId),
     };
+    const offices = await context.readCurrentOfficeLabels();
     try {
       const user = await kakaoAuthStorage.finalizeKakaoLogin(
         authenticatedUser.id,
@@ -53,7 +54,7 @@ export function createKakaoLoginCompletion(
           ? birthSuggestion
           : undefined;
       return res.json({
-        user: toClientUser(user, requiresMemberDetails),
+        user: toClientUser(user, requiresMemberDetails, offices),
         requiresMemberDetails,
         ...(suggestion && { suggestion }),
       });

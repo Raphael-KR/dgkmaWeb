@@ -97,7 +97,7 @@ PK는 `id`이고 `account_change_member_idx`는 `(member_id, id)` 순으로 조�
 | `alumni_mobile` | `text` | 허용 | — |
 | `alumni_group` | `text` | 허용 | — |
 | `alumni_status` | `text` | 불가 | `'미가입'::text` |
-| `alumni_position` | `text` | 허용 | 본회 직책 |
+| `alumni_position` | `text` | 허용 | 이전 대수·명예회장·기장 등 보충 본회 직책. 현직은 [임원명단](../../shared/heritage/officers.json)에서 조회 |
 | `regional_association_position` | `text` | 허용 | 지역 한의사회·분회 직책 |
 | `alumni_memo` | `text` | 허용 | — |
 | `membership_history` | `jsonb` | 불가 | `'[]'::jsonb` |

@@ -27,7 +27,7 @@
 | 회비수입 | A:H에 거래 사실, I에 연도 탭의 동문 UUID, J에 회원 표시명이 있다. | 기장 원본은 연도 탭에 한 번 입력한다. K2 피벗은 귀속연도·원장 표기별 건수와 금액, Q1 피벗은 회원 표기별 연간 금액, AA2는 UUID별 대조에 쓴다. |
 | 연도별 권리회원 납부현황 | 사무국이 안내 대상 UUID, 회비 구분·납부 방식·월 약정액·개인 고정액·근거를 관리한다. 현재 O열이 동문 UUID다. | 실제 납부액·횟수·미납액·전년도분은 명단에서 다시 입력할 필요 없이 계산한다. 납부가 0원인 안내 대상과 명단 밖 납부자도 각각 집계한다. |
 
-명부 시트의 ‘권리회원’ 같은 업무 표기를 `users.alumni_status`에 일괄 대입하면 홈페이지의 가입·탈퇴·사망 상태를 훼손한다. 명부 정정에는 UUID를 사용하고, 같은 UUID의 양쪽 값이 달라졌으면 해당 필드의 정정 근거를 확인한다. 명부 성명은 `alumni_name`, 카카오 실명은 `name`, 본회 직책은 `alumni_position`, 지역 한의사회·분회 직책은 `regional_association_position`, 직장·직함은 `affiliation`이다. [명부 정책](planning-proposal.md#동문-명부) · [기본명부 관리](../runbooks/database-operations.md#동문-기본명부-관리) · [주소록 관리](../runbooks/alumni-google-contacts.md)
+명부 시트의 ‘권리회원’ 같은 업무 표기를 `users.alumni_status`에 일괄 대입하면 홈페이지의 가입·탈퇴·사망 상태를 훼손한다. 명부 정정에는 UUID를 사용하고, 같은 UUID의 양쪽 값이 달라졌으면 해당 필드의 정정 근거를 확인한다. 명부 성명은 `alumni_name`, 카카오 실명은 `name`, 현직 본회 직책은 임원명단, 이전 대수·기장 등 보충 직책은 `alumni_position`, 지역 한의사회·분회 직책은 `regional_association_position`, 직장·직함은 `affiliation`이다. [명부 정책](planning-proposal.md#동문-명부) · [기본명부 관리](../runbooks/database-operations.md#동문-기본명부-관리) · [주소록 관리](../runbooks/alumni-google-contacts.md)
 
 학적은 명부가 가진 정밀도로 보존한다. 연도만 확인된 졸업일에 임의의 월·일을 채우지 않는다. 같은 기수는 졸업기수로 판단한다. 지부 배정과 조회는 [회원 열람 범위](planning-proposal.md#접근과-공개-범위)를 따른다. 옛 명부 주소는 가져오지 않는다. 2026년까지 등록된 동문은 명부 졸업일, 2027년 이후 신규 동문은 최초 가입 승인일을 최초 입회일로 쓴다. 실제 홈페이지 가입 시각(`joined_at`)과 재입회일은 별도로 관리한다.
 

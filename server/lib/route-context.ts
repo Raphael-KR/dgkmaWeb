@@ -20,6 +20,7 @@ import { createEventParseLimiter } from "../modules/events/event-parse-limiter";
 import { createDefaultEventSourceReader } from "../modules/events/routes";
 
 import { registeredRosterCount } from "../modules/registry/roster";
+import { readCurrentOfficeLabels } from "../modules/registry/current-office-storage";
 import {
   getOwnRegistrationDetails,
   saveKakaoApplicationSession,
@@ -29,6 +30,7 @@ import {
 const memberRegistrationStorage = { getOwnRegistrationDetails, saveOwnRegistrationDetails };
 
 export type RouteDependencies = {
+  readCurrentOfficeLabels?: typeof readCurrentOfficeLabels;
   saveKakaoApplicationSession?: typeof saveKakaoApplicationSession;
   memberRegistrationStorage?: typeof memberRegistrationStorage;
   registeredRosterCount?: () => Promise<number>;
@@ -117,6 +119,7 @@ export function createRouteContext(dependencies: RouteDependencies = {}) {
   const eventParseTimeoutMs = 60_000;
 
   return {
+    readCurrentOfficeLabels: dependencies.readCurrentOfficeLabels ?? readCurrentOfficeLabels,
     saveKakaoApplicationSession:
       dependencies.saveKakaoApplicationSession ?? saveKakaoApplicationSession,
     memberRegistrationStorage: dependencies.memberRegistrationStorage ?? memberRegistrationStorage,

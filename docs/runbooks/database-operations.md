@@ -83,7 +83,7 @@ psql -X -v ON_ERROR_STOP=1 -v apply=true -f scripts/add-roster-cohort-developmen
 
 UUID 누락·중복·기등록 등 충돌이 있으면 입력을 정정한다. 공란·정상 상태인 신규 동문은 `미가입`으로 등록한다. 사망자로 등재하는 경우 `사망` 상태·`본인사망` 그룹·고유 대체번호를 함께 확인한다. 카카오 연결·가입 승인·가입일은 새 기수 등록으로 부여하지 않는다. 등록 후 새 연결에서 대상 UUID와 건수를 대조한다.
 
-**직책.** 본회 직책은 `alumni_position`, 지역 한의사회 직책은 `regional_association_position`에 원문대로 입력한다. 겸직이면 같은 UUID의 두 필드를 각각 채운다. 신규 기수 CSV의 직책 칸에는 본회 직책만 기입하고, 지역 직책과 직장·직함은 해당 UUID로 별도 입력한다. 직책란의 ‘정회원’은 메모·자격으로 옮기지 않고 폐기한다. 기존 혼합 직책 정리는 [컬럼 추가](../../scripts/add-regional-association-position.sql) 후 [직책 분류](../../scripts/split-roster-positions.sql)를 실행한다. 각각 기본 미리보기에서 대상과 건수를 확인한 뒤 같은 SQL에 `-v apply=true`를 지정한다. 운영에서는 승인된 연결에 `-v expected_database=neondb`를 추가한다.
+**직책.** 현직 본회 임원 변경은 [대수별 임원명단](../../shared/heritage/officers.json) 한 곳에 반영한다. 동명이인은 공개 학적으로 먼저 구분한다. 후보가 여럿이면 사무국이 확인한 동문 UUID와 임원명단의 성명만 대수별 [서버 전용 설정](../../replit.md#환경변수)에 기록한다. 설정을 바꾸기 전 대상 환경의 UUID와 성명·별칭을 대조하고, 반영 후 임원명단의 인원수와 연결된 UUID 수를 비교한다. 과거 재임·명예회장·기장 등 보충 직책은 `alumni_position`, 지역 한의사회 직책은 `regional_association_position`에 기록한다. 신규 기수 CSV의 직책 칸에는 보충 본회 직책만 기입하고, 지역 직책과 직장·직함은 해당 UUID로 별도 입력한다. 직책란의 ‘정회원’은 메모·자격으로 옮기지 않고 폐기한다. 기존 혼합 직책 정리는 [컬럼 추가](../../scripts/add-regional-association-position.sql) 후 [직책 분류](../../scripts/split-roster-positions.sql)를 실행한다. 각각 기본 미리보기에서 대상과 건수를 확인한 뒤 같은 SQL에 `-v apply=true`를 지정한다. 운영에서는 승인된 연결에 `-v expected_database=neondb`를 추가한다.
 
 **기존 동문 정정.** UUID로 해당 행 하나를 잠그고 확인한 명부 필드만 수정한다. 예를 들어 휴대전화 정정은 `alumni_mobile`에 적용하며 사망자의 대체번호는 [사망 처리 절차](#동문-사망-처리)를 따른다. 가입 프로필·권한을 보존하고, 예상한 한 행만 바뀐 것을 확인한 뒤 커밋한다. 결과가 다르면 롤백한다.
 

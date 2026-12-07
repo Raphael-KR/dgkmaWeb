@@ -2,7 +2,8 @@ import { desc, eq, sql } from "drizzle-orm";
 import { users } from "@shared/schema";
 import type { AdminApprovedMemberDto } from "@shared/contracts";
 import { db } from "../../db";
-import { adminAlumniColumns } from "./admin-alumni-record";
+import { adminAlumniColumns, withDirectoryPosition } from "./admin-alumni-record";
+import { readCurrentOfficeLabels } from "./current-office-storage";
 
 export async function getApprovedMemberDetails(): Promise<AdminApprovedMemberDto[]> {
   const members = await db
@@ -23,6 +24,7 @@ export async function getApprovedMemberDetails(): Promise<AdminApprovedMemberDto
     .from(users)
     .where(eq(users.isVerified, true))
     .orderBy(sql`${users.joinedAt} desc nulls last`, desc(users.id));
+  const current = await readCurrentOfficeLabels();
   return members.map((member) => ({
     id: member.id,
     memberId: member.id,
@@ -40,6 +42,6 @@ export async function getApprovedMemberDetails(): Promise<AdminApprovedMemberDto
       isLeapMonth: member.isLeapMonth,
       activityRegion: member.activityRegion,
     },
-    linkedAlumni: member.roster.name ? [member.roster] : [],
+    linkedAlumni: member.roster.name ? [withDirectoryPosition(member.roster, current)] : [],
   }));
 }
