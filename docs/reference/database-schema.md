@@ -6,17 +6,17 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 
 ## 기준 소스와 마지막 DB 관찰
 
-카탈로그 기준일은 **2026-11-30 KST**다. 표는 [스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 확인한 각 환경의 `public` 스키마를 나타낸다.
+개발·운영의 `public` 스키마는 **2026-12-07 KST**에 대조했다. 표는 [스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 확인한 각 환경의 `public` 스키마를 나타낸다.
 
 구조 정의는 [Drizzle 테이블 12개](../../server/db/schema/index.ts), [런타임 세션 테이블](../../server/index.ts), [회원 상태 제약과 트리거](../../scripts/lib/member-status-contract.sql), [회비 원장과 배분](../../scripts/lib/dues-ledger-contract.sql), [연도별 회비 판정 구조를 정의하는 개발용 SQL](../../scripts/add-annual-dues-development.sql)에 있다. `shared/schema.ts`는 Drizzle 정의와 타입을 다시 내보낸다.
 
 | 객체 | 개발 | 운영 |
 |---|---|---|
 | DB / PostgreSQL | heliumdb / 16.10 | neondb / 16.16 |
-| tables / columns | 18 / 175 | 18 / 175 |
-| PK / FK / non-PK UNIQUE / CHECK | 18 / 18 / 13 / 42 | 18 / 18 / 13 / 42 |
+| tables / columns | 18 / 180 | 18 / 180 |
+| PK / FK / non-PK UNIQUE / CHECK | 18 / 18 / 13 / 44 | 18 / 18 / 13 / 44 |
 | indexes / sequences | 39 / 12 | 39 / 12 |
-| view / trigger / policy / routine / enum / domain | 0 / 4 / 0 / 5 / 0 / 0 | 0 / 4 / 0 / 5 / 0 / 0 |
+| view / trigger / policy / routine / enum / domain | 0 / 5 / 0 / 6 / 0 / 0 | 0 / 4 / 0 / 5 / 0 / 0 |
 | RLS | 모든 public 테이블 비활성 | 모든 public 테이블 비활성 |
 
 공통 테이블 18개의 컬럼 이름·타입·NULL 허용 여부·기본값, PK·FK·UNIQUE·CHECK, 인덱스 정의와 공통 함수 5개의 정의가 일치한다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
@@ -81,6 +81,13 @@ erDiagram
 | `alumni_position` | `text` | 허용 | — |
 | `alumni_memo` | `text` | 허용 | — |
 | `membership_history` | `jsonb` | 불가 | `'[]'::jsonb` |
+| `birth_date` | `date` | 허용 | — |
+| `residence_address` | `text` | 허용 | — |
+| `member_details_confirmed_at` | `timestamp with time zone` | 허용 | — |
+| `member_details_version` | `text` | 허용 | — |
+| `admission_record` | `jsonb` | 허용 | — |
+
+`users_member_details_check`는 생년월일·주소·확인 시각·문안 버전 네 값이 함께 비어 있거나 함께 채워지도록 하고, 주소는 앞뒤 공백을 제외해 3~300자로 제한한다. `users_admission_record_check`는 입회 근거가 입력되면 문안 버전, 방식과 그 방식에 필요한 시각을 검사한다. 운영에서 다섯 컬럼은 기본값 없이 비어 있으며 문안 공개 버전은 값을 수집하지 않는다. 개발에는 탈퇴·사망 시 이 정보를 정리하는 `users_clear_ended_member_details` 트리거와 `public.clear_ended_member_details()` 함수가 있다.
 
 소속·직함은 `affiliation` 한 곳에 입력한다. 앞뒤 공백을 제거한 최대 100자이며 빈 입력은 NULL이다. `affiliation_title`은 현재 프로필 응답·수정에서 사용하지 않는다.
 

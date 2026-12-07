@@ -106,6 +106,8 @@ WHERE current_database() = 'heliumdb' AND id = :'roster_id'::uuid
 - 탈퇴원은 카카오 연결 해제를 확인한 뒤 회원 상태·가입 프로필·세션을 정리하는 트랜잭션에서 접수하고, 그 트랜잭션의 시작 시각을 기록한다. 명부의 고정 UUID는 유지하고 게시 콘텐츠와 납부의 회원 연결을 해제한다. 실패하면 처리 결과를 요청자에게 알려 재시도할 수 있게 한다. [회원 자료 처리 범위](../reference/database-schema.md#무결성과-수명)
 - 회원 상태 변동은 DB 트리거가 `users.membership_history`에 기록한다. 최초 가입·재승인·재가입은 모두 ‘가입 확정’으로 기록한다. 사무국은 권한 있는 연결에서 UUID를 바인딩해 `SELECT alumni_status, membership_history FROM public.users WHERE id = $1`로 확인한다. 회원 검색에는 이력을 노출하지 않는다.
 
+가입 안내·동의문만 먼저 공개할 때는 운영 `users`의 생년월일·주소·확인 시각·문안 버전·입회 근거 다섯 컬럼과 두 CHECK의 정의를 개발과 대조한다. 운영 회원 수와 다섯 값이 모두 NULL인 행 수를 새 읽기 전용 연결에서 확인한다. 탈퇴·사망 시 정리 함수와 트리거는 새 가입 기능을 운영에 적용할 때 별도로 처리한다. [회원 테이블](../reference/database-schema.md#table_row-users)
+
 ### 동문 사망 처리
 
 사무국은 해당 동문의 고정 UUID를 대조한 뒤 Replit 개발 워크스페이스에서 [사망 처리 CLI](../../scripts/record-alumni-death.ts)를 사용한다. `ROSTER_ID`는 대상 UUID다. 실제 사망일이 확인된 경우에만 두 명령에 같은 `--date YYYY-MM-DD`를 추가한다.
