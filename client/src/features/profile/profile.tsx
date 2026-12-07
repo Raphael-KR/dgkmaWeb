@@ -1,7 +1,8 @@
-import { formatKoreanDate } from "@/lib/utils";
 import { APP_VERSION } from "@/lib/config";
+import { OWN_BIRTH_DATE_ENDPOINT, type OwnBirthDate } from "@shared/contracts/member-registration";
+import { formatKoreanCalendarDate, koreaCalendarDay } from "@shared/domain/korea-date";
 import { SITE_SHORT_NAME } from "@shared/site";
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useAuth } from "@/features/auth";
@@ -10,28 +11,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { QueryError } from "@/components/query-error";
-import { LogOut, Edit, Settings, Shield } from "lucide-react";
+import { LogOut, Shield } from "lucide-react";
 import { MembershipBadge } from "@/components/membership-badge";
-import { ProfileEditDialog } from "./components/profile-edit-dialog";
-import { SettingsDialog } from "./components/settings-dialog";
-import { DeleteAccountDialog } from "./components/delete-account-dialog";
+import { AccountManagementDialog } from "./components/account-management-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { MembershipStatus } from "@shared/contracts";
 import { PaymentSection } from "./components/payment-section";
-import { RegistrationDetailsDialog } from "./components/registration-details-dialog";
 
 export default function Profile() {
   const { user, logout } = useAuth();
 
   const [location, setLocation] = useLocation();
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
-
-  const openDeleteAccount = () => {
-    setSettingsOpen(false);
-    setDeleteAccountOpen(true);
-  };
-
   const {
     data: membership,
     isError: membershipError,
@@ -42,6 +32,12 @@ export default function Profile() {
     enabled: !!user,
     staleTime: 0,
     refetchOnWindowFocus: true,
+  });
+  const birthDateQuery = useQuery<OwnBirthDate>({
+    queryKey: [OWN_BIRTH_DATE_ENDPOINT],
+    enabled: !!user,
+    staleTime: 0,
+    gcTime: 0,
   });
 
   // 페이지 로드 시 스크롤 처리
@@ -65,12 +61,9 @@ export default function Profile() {
     return null;
   }
 
-  const birthdayLabel =
-    user.birthday && user.birthdayType
-      ? `${user.birthday.slice(0, 2)}월 ${user.birthday.slice(2, 4)}일 (${
-          user.birthdayType === "SOLAR" ? "양력" : user.isLeapMonth ? "음력 윤달" : "음력"
-        })`
-      : null;
+  const birthDate = birthDateQuery.data?.birthDate;
+  const birthDatePlaceholder = birthDateQuery.isPending ? "불러오는 중…" : "미확인";
+  const admissionPlaceholder = membershipError ? "조회 실패" : "불러오는 중…";
 
   return (
     <div className="member-screen">
@@ -82,27 +75,12 @@ export default function Profile() {
             {/* Profile Card */}
             <Card className="min-w-0 shadow-sm md:col-start-1 md:row-start-1">
               <CardHeader className="text-center">
-                <ProfileEditDialog user={user}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="relative mx-auto mb-4 h-20 w-20 rounded-full"
-                    aria-label="프로필 수정"
-                    title="프로필 수정"
-                    data-testid="button-edit-profile"
-                  >
-                    <Avatar className="h-full w-full">
-                      {user.profileImage && <AvatarImage src={user.profileImage} alt="" />}
-                      <AvatarFallback className="kakao text-2xl font-bold">
-                        {user.name?.charAt(0) || "?"}
-                      </AvatarFallback>
-                    </Avatar>
-                    <span className="absolute bottom-0 right-0 rounded-full border bg-background p-1 text-foreground shadow-sm">
-                      <Edit aria-hidden="true" />
-                    </span>
-                  </Button>
-                </ProfileEditDialog>
+                <Avatar className="mx-auto mb-4 h-20 w-20">
+                  {user.profileImage && <AvatarImage src={user.profileImage} alt="" />}
+                  <AvatarFallback className="kakao text-2xl font-bold">
+                    {user.name?.charAt(0) || "?"}
+                  </AvatarFallback>
+                </Avatar>
                 <CardTitle className="break-words text-xl">{user.name}</CardTitle>
                 <p className="text-muted-foreground">{user.academicLabel || "학적 정보 미등록"}</p>
                 <dl className="space-y-1 text-sm">
@@ -147,18 +125,47 @@ export default function Profile() {
                     <p className="font-medium">{user.phoneNumber}</p>
                   </div>
                 )}
-                {birthdayLabel && (
+                <div>
+                  <p className="text-sm text-gray-600 mb-1">생년월일</p>
+                  {birthDateQuery.isError ? (
+                    <QueryError
+                      message="생년월일을 불러오지 못했습니다."
+                      onRetry={() => void birthDateQuery.refetch()}
+                      retrying={birthDateQuery.isFetching}
+                    />
+                  ) : (
+                    <p className="font-medium">
+                      {birthDate
+                        ? `${formatKoreanCalendarDate(birthDate)} (양력)`
+                        : birthDatePlaceholder}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <p className="text-sm text-gray-600 mb-1">동문회 최초 입회일</p>
+                  <p className="font-medium">
+                    {membership?.firstAdmissionOn
+                      ? formatKoreanCalendarDate(membership.firstAdmissionOn)
+                      : membership
+                        ? "기록 없음"
+                        : admissionPlaceholder}
+                  </p>
+                </div>
+                {membership?.readmittedOn && (
                   <div>
-                    <p className="text-sm text-gray-600 mb-1">생일</p>
-                    <p className="font-medium">{birthdayLabel}</p>
+                    <p className="text-sm text-gray-600 mb-1">최근 재입회일</p>
+                    <p className="font-medium">
+                      {formatKoreanCalendarDate(membership.readmittedOn)}
+                    </p>
                   </div>
                 )}
                 <div>
-                  <p className="text-sm text-gray-600 mb-1">가입일</p>
-                  <p className="font-medium">{formatKoreanDate(user.joinedAt)}</p>
-                </div>
-                <div className="lg:col-span-2">
-                  <RegistrationDetailsDialog />
+                  <p className="text-sm text-gray-600 mb-1">홈페이지 가입일</p>
+                  <p className="font-medium">
+                    {user.joinedAt
+                      ? formatKoreanCalendarDate(koreaCalendarDay(new Date(user.joinedAt)))
+                      : "기록 없음"}
+                  </p>
                 </div>
               </CardContent>
             </Card>
@@ -168,15 +175,7 @@ export default function Profile() {
             {/* Actions */}
             <Card className="min-w-0 shadow-sm md:col-start-1 md:row-start-2">
               <CardContent className="p-4 space-y-2">
-                <Button
-                  variant="ghost"
-                  className="w-full justify-start"
-                  onClick={() => setSettingsOpen(true)}
-                  data-testid="button-open-settings"
-                >
-                  <Settings className="mr-3" size={20} />
-                  설정
-                </Button>
+                <AccountManagementDialog user={user} />
                 {user.isAdmin && (
                   <>
                     <Separator />
@@ -215,13 +214,6 @@ export default function Profile() {
           </div>
         </div>
       </div>
-
-      <SettingsDialog
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        onDeleteAccount={openDeleteAccount}
-      />
-      <DeleteAccountDialog open={deleteAccountOpen} onOpenChange={setDeleteAccountOpen} />
     </div>
   );
 }

@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { type ReactElement, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -10,15 +9,11 @@ import {
 } from "@/components/ui/dialog";
 import { MemberDetailsForm } from "@/features/auth/components/member-details-form";
 
-export function RegistrationDetailsDialog() {
+export function RegistrationDetailsDialog({ children }: { children: ReactElement }) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button type="button" variant="outline">
-          회원 기본정보 확인·수정
-        </Button>
-      </DialogTrigger>
+      <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>회원 기본정보</DialogTitle>

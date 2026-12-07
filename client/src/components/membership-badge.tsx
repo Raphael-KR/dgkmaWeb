@@ -2,7 +2,14 @@ import { Badge } from "@/components/ui/badge";
 import { Crown } from "lucide-react";
 import type { MembershipTier } from "@shared/contracts";
 
-export function DirectoryMembershipBadge({ isMember }: { isMember: boolean }) {
+export function DirectoryMembershipBadge({
+  isMember,
+  isRightsMember,
+}: {
+  isMember: boolean;
+  isRightsMember: boolean;
+}) {
+  if (isMember && isRightsMember) return <MembershipBadge tier="권리회원" className="shrink-0" />;
   return (
     <Badge variant={isMember ? "default" : "outline"} className="shrink-0">
       {isMember ? "회원" : "동문회 미가입자"}

@@ -1,7 +1,9 @@
 import { users, type User } from "@shared/schema";
 import { eq, and, like, or, asc, count, sql } from "drizzle-orm";
-import { db } from "../../db";
+import { db, pool } from "../../db";
+import { directoryAcademicDetails } from "../../lib/member-labels";
 import type { DirectoryResult } from "@shared/contracts/directory";
+import { readAnnualMembership } from "../dues/annual-membership";
 import { inRoster, rosterName } from "./roster";
 
 export class DirectoryStorage {
@@ -16,29 +18,30 @@ export class DirectoryStorage {
     if (!viewer.isAdmin && !generation && !region)
       return { alumni: [], total: 0, hasScope: false, scope };
 
-    const visible = and(
-      inRoster,
-      viewer.isAdmin
-        ? undefined
-        : or(
+    const isMember = sql<boolean>`${users.isVerified} is true`;
+    const visible = viewer.isAdmin
+      ? inRoster
+      : and(
+          inRoster,
+          isMember,
+          or(
             generation ? eq(users.generation, generation) : undefined,
-            region ? and(eq(users.isVerified, true), eq(users.activityRegion, region)) : undefined,
+            region ? eq(users.activityRegion, region) : undefined,
           ),
-    );
+        );
     const term = q?.trim();
     const [{ total }] = await db.select({ total: count() }).from(users).where(visible);
     const rows = await db
       .select({
+        id: users.id,
         name: rosterName,
+        profileImage: users.profileImage,
         generation: users.generation,
         department: users.department,
+        admissionDate: users.admissionDate,
         graduationDate: users.graduationDate,
-        position: viewer.isAdmin
-          ? users.alumniPosition
-          : sql<
-              string | null
-            >`case when ${users.alumniStatus} <> '동문회 탈퇴자' then ${users.alumniPosition} end`,
-        isMatched: users.isVerified,
+        position: users.alumniPosition,
+        isMatched: isMember,
       })
       .from(users)
       .where(
@@ -52,18 +55,25 @@ export class DirectoryStorage {
       .orderBy(asc(users.generation), asc(users.alumniName), asc(users.id))
       .limit(5000);
 
+    const memberIds = rows.filter((row) => row.isMatched).map((row) => row.id);
+    const memberships = memberIds.length ? await readAnnualMembership(pool, memberIds) : [];
+    const rightsMemberIds = new Set(
+      memberships.filter(({ status }) => status.eligible === true).map(({ id }) => id),
+    );
+
     return {
       total,
       scope,
       hasScope: true,
-      alumni: rows.map(({ graduationDate, generation, department, isMatched, ...row }) => ({
-        ...row,
-        generation: generation ?? "",
-        department: department ?? "",
-        graduationYear: graduationDate
-          ? parseInt(graduationDate.substring(0, 4), 10) || null
-          : null,
-        isMatched: isMatched === true,
+      alumni: rows.map((row) => ({
+        name: row.name,
+        profileImage: row.isMatched ? row.profileImage : null,
+        generation: row.generation ?? "",
+        department: row.department ?? "",
+        ...directoryAcademicDetails(row),
+        position: row.position,
+        isMatched: row.isMatched,
+        isRightsMember: rightsMemberIds.has(row.id),
       })),
     };
   }

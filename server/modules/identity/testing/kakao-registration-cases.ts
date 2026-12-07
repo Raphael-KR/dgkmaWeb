@@ -198,6 +198,44 @@ export function registerKakaoRegistrationCases() {
     }
   });
 
+  test("an applicant can correct the solar date suggested for a leap lunar birthday", async () => {
+    const userInfo = {
+      ...newKakaoUserInfo,
+      kakao_account: {
+        ...newKakaoUserInfo.kakao_account,
+        birthyear: "2023",
+        birthday: "0201",
+        birthday_type: "LUNAR",
+        is_leap_month: true,
+      },
+    };
+    let submittedDate: string | undefined;
+    const server = await startServer({
+      getKakaoOAuthConfig: () => ({ ...config, birthDateScopeEnabled: true }),
+      kakaoFetch: kakaoResponses(userInfo),
+      kakaoAuthStorage: kakaoAuthStorageDouble({
+        findAlumniByName: async () => [alumniRecord],
+        createUserWithAlumniClaim: async (_user, _name, _phone, _startedAt, application) => {
+          submittedDate = application?.details?.birthDate;
+          return createdUser;
+        },
+      }),
+    });
+    try {
+      const identity = await exchangeKakaoAuthorization(server.baseUrl);
+      assert.equal(identity.status, 202);
+      assert.deepEqual((await identity.clone().json()).suggestion, {
+        suggestedBirthDate: "2023-03-22",
+        convertedFromLunar: true,
+      });
+      const submitted = await submitKakaoApplication(server.baseUrl, identity);
+      assert.equal(submitted.status, 200);
+      assert.equal(submittedDate, registrationDetails.birthDate);
+    } finally {
+      await server.close();
+    }
+  });
+
   test("logging in again after address confirmation does not read shipping or change the branch", async () => {
     const member = {
       ...createdUser,

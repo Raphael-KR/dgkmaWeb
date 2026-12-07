@@ -108,6 +108,9 @@ export const memberRegistrationUpdateSchema = z
   .strict();
 
 export type RegistrationDetails = z.infer<typeof registrationDetailsSchema>;
+export const MEMBER_DETAILS_ENDPOINT = "/api/users/registration-details";
+export const OWN_BIRTH_DATE_ENDPOINT = `${MEMBER_DETAILS_ENDPOINT}?field=birthDate`;
+export type OwnBirthDate = { birthDate: string | null };
 // Constructed on the server from the applicant's final submission and Kakao's own response.
 export type MembershipApplication = {
   applicationVersion: string;
@@ -129,4 +132,4 @@ export type OwnRegistration = {
   hasCurrentTerms: boolean;
   termsAvailable: boolean;
 };
-export type RegistrationSuggestion = { suggestedBirthDate?: string };
+export type RegistrationSuggestion = { suggestedBirthDate: string; convertedFromLunar?: true };

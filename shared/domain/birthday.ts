@@ -8,6 +8,25 @@ type Birthday = {
 
 const KOREA_TIME_ZONE = "Asia/Seoul";
 
+export function lunarBirthDateToSolar(
+  lunarYear: number,
+  lunarMonth: number,
+  lunarDay: number,
+  isLeapMonth: boolean | null,
+): string | undefined {
+  const calendar = new KoreanLunarCalendar();
+  const candidates = isLeapMonth === null ? [false, true] : [isLeapMonth];
+  let solarDate: string | undefined;
+  for (const leap of candidates) {
+    if (!calendar.setLunarDate(lunarYear, lunarMonth, lunarDay, leap)) continue;
+    // 윤달 여부가 빠졌고 평달과 윤달이 모두 가능하면 회원이 직접 입력한다.
+    if (solarDate) return undefined;
+    const { year, month, day } = calendar.getSolarCalendar();
+    solarDate = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  }
+  return solarDate;
+}
+
 function koreaDateParts(now: Date): { year: number; month: number; day: number } {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: KOREA_TIME_ZONE,

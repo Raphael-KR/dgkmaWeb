@@ -1,11 +1,14 @@
 // 회원 명부 목록의 노출 허용 필드. 연락처·주소·메모는 포함하지 않는다.
 export type DirectoryAlumni = {
   name: string;
+  profileImage: string | null;
   generation: string;
   department: string;
+  academicLabel: string;
   graduationYear: number | null;
   position: string | null;
   isMatched: boolean;
+  isRightsMember: boolean;
 };
 
 export type DirectoryResult = {

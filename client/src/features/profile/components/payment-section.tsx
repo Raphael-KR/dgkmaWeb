@@ -1,94 +1,92 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Receipt } from "lucide-react";
+import { ChevronDown, Receipt } from "lucide-react";
 import type { PaymentSummary } from "@shared/contracts";
-import { koreaCalendarYear } from "@shared/domain/korea-date";
-import { Badge } from "@/components/ui/badge";
+import { koreaCalendarDay } from "@shared/domain/korea-date";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
-import { Separator } from "@/components/ui/separator";
 import { QueryError } from "@/components/query-error";
-import { LedgerReviewLabel } from "@/components/ledger-review-label";
+import { LedgerReviewTime } from "@/components/ledger-review-label";
 import { apiRequest } from "@/lib/queryClient";
-import { formatKoreanDate } from "@/lib/utils";
 
-const PREVIEW_COUNT = 3;
-const statusLabels = new Map([
-  ["completed", "납부"],
-  ["pending", "대기"],
-  ["failed", "실패"],
-]);
+const won = new Intl.NumberFormat("ko-KR");
 
-function PaymentHistory({ payments }: { payments: PaymentSummary[] }) {
+function YearPayments({ year, payments }: { year: number; payments: PaymentSummary[] }) {
   const [expanded, setExpanded] = useState(false);
-  const year = koreaCalendarYear();
-  const annualPaid = payments.reduce(
-    (total, payment) =>
-      payment.year === year && payment.type === "연회비" && payment.status === "completed"
-        ? total + payment.amount
-        : total,
-    0,
-  );
-  const visiblePayments = expanded ? payments : payments.slice(0, PREVIEW_COUNT);
+  const total = payments.reduce((sum, payment) => sum + payment.amount, 0);
+  const listId = `member-payments-${year}`;
+  const action = expanded ? "납부내역 닫기" : "납부내역 열기";
 
   return (
-    <>
-      <div className="dues-payment-row flex-wrap gap-2 bg-muted">
-        <p className="text-sm font-medium">{year}년 귀속 연회비 납부액</p>
-        <p className="font-bold tabular-nums">{annualPaid.toLocaleString("ko-KR")}원</p>
+    <section className="overflow-hidden rounded-lg border">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 bg-muted p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+        <h3 className="text-sm font-medium">{year}년도 회비 납부 총액</h3>
+        <p className="whitespace-nowrap text-right font-bold tabular-nums">{won.format(total)}원</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="col-span-2 justify-self-end sm:col-span-1"
+          aria-label={`${year}년도 ${action}`}
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {action}
+          <ChevronDown aria-hidden="true" className={expanded ? "rotate-180" : undefined} />
+        </Button>
       </div>
-      <Button asChild variant="kakao" size="sm" className="mt-3 w-full">
+      <ul id={listId} hidden={!expanded} className="divide-y border-t px-3">
+        {payments.map((payment) => {
+          const day =
+            payment.receivedOn ??
+            (payment.createdAt && koreaCalendarDay(new Date(payment.createdAt)));
+          return (
+            <li
+              key={payment.id}
+              className="flex items-baseline justify-between gap-3 py-2 text-sm tabular-nums"
+            >
+              {day ? (
+                <time dateTime={day} title={payment.receivedOn ? "입금일" : "등록일"}>
+                  {day.replaceAll("-", ". ")}.
+                </time>
+              ) : (
+                <span>날짜 기록 없음</span>
+              )}
+              <span className="whitespace-nowrap">{won.format(payment.amount)}원</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function PaymentHistory({ payments }: { payments: PaymentSummary[] }) {
+  const byYear = new Map<number, PaymentSummary[]>();
+  for (const payment of payments) {
+    if (payment.type !== "연회비" || payment.status !== "completed") continue;
+    const group = byYear.get(payment.year);
+    if (group) group.push(payment);
+    else byYear.set(payment.year, [payment]);
+  }
+  const years = Array.from(byYear).sort(([a], [b]) => b - a);
+
+  return (
+    <div className="space-y-3">
+      {years.length ? (
+        years.map(([year, rows]) => <YearPayments key={year} year={year} payments={rows} />)
+      ) : (
+        <p className="py-3 text-center text-sm text-muted-foreground">납부 내역이 없습니다.</p>
+      )}
+      <Button asChild variant="kakao" size="sm" className="w-full">
         <Link href="/about/dues" data-testid="button-dues-guide">
           <Receipt aria-hidden="true" /> 회비 납부 안내 보기
         </Link>
       </Button>
-      <Separator className="my-4" />
-      <h3 className="mb-3 text-sm font-medium">납부 내역</h3>
-      {payments.length === 0 ? (
-        <p className="py-3 text-center text-sm text-muted-foreground">납부 내역이 없습니다.</p>
-      ) : (
-        <ul id="member-payment-list" className="space-y-2">
-          {visiblePayments.map((payment) => (
-            <li
-              key={payment.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm"
-            >
-              <div>
-                <p className="font-medium">
-                  {payment.year}년 귀속 · {payment.type}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {payment.receivedOn
-                    ? `입금일 ${formatKoreanDate(payment.receivedOn)}`
-                    : `등록일 ${formatKoreanDate(payment.createdAt)}`}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="font-bold tabular-nums">{payment.amount.toLocaleString("ko-KR")}원</p>
-                <Badge variant={payment.status === "completed" ? "default" : "secondary"}>
-                  {statusLabels.get(payment.status ?? "") ?? "상태 미확인"}
-                </Badge>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {payments.length > PREVIEW_COUNT && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="mt-2 w-full"
-          aria-expanded={expanded}
-          aria-controls="member-payment-list"
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? `최근 ${PREVIEW_COUNT}건만 보기` : `전체 ${payments.length}건 보기`}
-        </Button>
-      )}
-    </>
+    </div>
   );
 }
 
@@ -114,7 +112,14 @@ export function PaymentSection({
       <CardHeader>
         <CardTitle className="text-lg">회비 관리</CardTitle>
         {ledgerVerifiedThrough !== undefined && (
-          <LedgerReviewLabel through={ledgerVerifiedThrough} />
+          <p className="text-sm text-muted-foreground">
+            최종 정산 일시:{" "}
+            {ledgerVerifiedThrough ? (
+              <LedgerReviewTime through={ledgerVerifiedThrough} />
+            ) : (
+              "기록 없음"
+            )}
+          </p>
         )}
       </CardHeader>
       <CardContent>

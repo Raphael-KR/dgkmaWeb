@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import {
@@ -10,6 +10,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,12 +18,8 @@ import { useAuth } from "@/features/auth";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 
-type DeleteAccountDialogProps = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-};
-
-export function DeleteAccountDialog({ open, onOpenChange }: DeleteAccountDialogProps) {
+export function DeleteAccountDialog({ children }: { children: ReactElement }) {
+  const [open, setOpen] = useState(false);
   const [confirmation, setConfirmation] = useState("");
   const { setUser } = useAuth();
   const { toast } = useToast();
@@ -47,7 +44,7 @@ export function DeleteAccountDialog({ open, onOpenChange }: DeleteAccountDialogP
       }
     },
     onSuccess: () => {
-      onOpenChange(false);
+      setOpen(false);
       setConfirmation("");
       setUser(null);
       queryClient.clear();
@@ -69,11 +66,12 @@ export function DeleteAccountDialog({ open, onOpenChange }: DeleteAccountDialogP
   const handleOpenChange = (nextOpen: boolean) => {
     if (mutation.isPending) return;
     if (!nextOpen) setConfirmation("");
-    onOpenChange(nextOpen);
+    setOpen(nextOpen);
   };
 
   return (
     <AlertDialog open={open} onOpenChange={handleOpenChange}>
+      <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
       <AlertDialogContent className="max-w-md">
         <AlertDialogHeader>
           <AlertDialogTitle>회원 탈퇴</AlertDialogTitle>

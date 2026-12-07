@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { REGISTRATION_CONSENT_VERSION } from "@shared/contracts/member-registration";
+import {
+  OWN_BIRTH_DATE_ENDPOINT,
+  REGISTRATION_CONSENT_VERSION,
+} from "@shared/contracts/member-registration";
 import { storage } from "../../../storage";
 import { confirmedMemberDetails } from "../member-registration-storage";
 import {
@@ -89,8 +92,10 @@ export function registerKakaoMemberSessionCases() {
       return exchangeKakaoAuthorization(server.baseUrl);
     }
     const detailsUrl = server.baseUrl + "/api/users/registration-details";
+    const birthDateUrl = server.baseUrl + OWN_BIRTH_DATE_ENDPOINT;
     const paymentsUrl = server.baseUrl + "/api/payments/me";
     try {
+      assert.equal((await fetch(birthDateUrl)).status, 401);
       const first = await login();
       assert.equal(first.status, 200);
       assert.equal((await first.json()).requiresMemberDetails, true);
@@ -124,6 +129,10 @@ export function registerKakaoMemberSessionCases() {
       const saved = await fetch(detailsUrl, update);
       assert.equal(saved.status, 200);
       assert.equal((await saved.json()).activityRegion, "부산광역시");
+      const ownBirthDate = await fetch(birthDateUrl, { headers });
+      assert.equal(ownBirthDate.status, 200);
+      assert.equal(ownBirthDate.headers.get("cache-control"), "no-store");
+      assert.deepEqual(await ownBirthDate.json(), { birthDate: details.birthDate });
       assert.equal((await fetch(paymentsUrl, { headers })).status, 200);
       assert.equal(payments.mock.callCount(), 1);
       const next = await login();
@@ -143,6 +152,7 @@ export function registerKakaoMemberSessionCases() {
         termsAvailable: true,
         hasCurrentTerms: false,
       });
+      assert.deepEqual(await (await fetch(birthDateUrl, { headers })).json(), { birthDate: null });
       assert.equal((await fetch(detailsUrl, update)).status, 403);
       assert.equal((await login()).status, 403);
       assert.equal(confirmationCount, 1);
@@ -202,6 +212,9 @@ export function registerKakaoMemberSessionCases() {
       graduationYear: 2004,
       generation: null,
       admissionDate: null,
+      department: null,
+      graduationDate: null,
+      alumniPosition: null,
       isVerified: true,
       isAdmin: false,
       kakaoSyncEnabled: true,
@@ -271,6 +284,7 @@ export function registerKakaoMemberSessionCases() {
         name: "홍길동",
         graduationYear: 2004,
         academicLabel: null,
+        directoryDetails: { academicLabel: "", position: null },
         isVerified: true,
         isAdmin: false,
         profileImage: "https://cdn.example.com/profile.jpg",

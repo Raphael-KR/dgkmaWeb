@@ -51,6 +51,8 @@ export default function SearchPage() {
     isError: alumniError,
   } = useQuery<DirectoryResult>({
     queryKey: ["/api/alumni", searchTerm],
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     queryFn: async ({ signal }) => {
       const response = await apiRequest(
         "GET",
@@ -255,7 +257,10 @@ export default function SearchPage() {
                           </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
-                          <DirectoryMembershipBadge isMember={person.isMatched} />
+                          <DirectoryMembershipBadge
+                            isMember={person.isMatched}
+                            isRightsMember={person.isRightsMember}
+                          />
                           <Users size={16} className="text-gray-400" />
                         </div>
                       </div>

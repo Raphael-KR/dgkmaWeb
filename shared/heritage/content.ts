@@ -13,12 +13,7 @@ export const currentOfficerTerm = officersData.currentTerm;
 export const awards: Award[] = awardsData as Award[];
 export const documents: HeritageDocument[] = documentsData;
 
-export function formatHeritageDate(date: string) {
-  const [year, month, day] = date.split("-").map(Number);
-  return [`${year}년`, month ? `${month}월` : undefined, day ? `${day}일` : undefined]
-    .filter(Boolean)
-    .join(" ");
-}
+export { formatKoreanCalendarDate as formatHeritageDate } from "../domain/korea-date";
 
 export function heritageYear(date: string) {
   return Number(date.slice(0, 4));

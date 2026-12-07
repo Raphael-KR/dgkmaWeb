@@ -4,12 +4,15 @@ import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { formatKoreanDate } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
-import type { OwnRegistration } from "@shared/contracts/member-registration";
+import {
+  MEMBER_DETAILS_ENDPOINT,
+  OWN_BIRTH_DATE_ENDPOINT,
+  type OwnBirthDate,
+  type OwnRegistration,
+} from "@shared/contracts/member-registration";
 import { useAuth } from "../hooks/use-auth";
 import { KAKAO_LOGIN_START } from "../lib/auth";
 import { readRegistrationDetails, RegistrationDetailsFields } from "./registration-details-fields";
-
-const detailsApi = "/api/users/registration-details";
 
 export function MemberDetailsForm({ onSaved }: { onSaved: () => void }) {
   const { user, setUser, clearRegistrationSuggestion } = useAuth();
@@ -21,7 +24,7 @@ export function MemberDetailsForm({ onSaved }: { onSaved: () => void }) {
 
   useEffect(() => {
     const abort = new AbortController();
-    fetch(detailsApi, { signal: abort.signal, cache: "no-store" })
+    fetch(MEMBER_DETAILS_ENDPOINT, { signal: abort.signal, cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error("회원 기본정보를 불러오지 못했습니다.");
         const data = await response.json();
@@ -41,13 +44,16 @@ export function MemberDetailsForm({ onSaved }: { onSaved: () => void }) {
     setSaving(true);
     setError("");
     try {
-      const response = await fetch(detailsApi, {
+      const response = await fetch(MEMBER_DETAILS_ENDPOINT, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ details }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || "회원 기본정보를 저장하지 못했습니다.");
+      const birthDateQuery = { queryKey: [OWN_BIRTH_DATE_ENDPOINT] };
+      await queryClient.cancelQueries(birthDateQuery);
+      queryClient.setQueriesData<OwnBirthDate>(birthDateQuery, { birthDate: details.birthDate });
       if (result.activityRegion !== user.activityRegion)
         queryClient.removeQueries({ queryKey: ["/api/alumni"] });
       setUser({ ...user, activityRegion: result.activityRegion, needsMemberDetails: false });

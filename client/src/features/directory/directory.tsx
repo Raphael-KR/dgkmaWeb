@@ -4,19 +4,23 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { DirectoryMembershipBadge } from "@/components/membership-badge";
+import { DirectoryMemberCard } from "@/components/directory-member-card";
 import { QueryError } from "@/components/query-error";
+import { useAuth } from "@/features/auth";
 import { Search, Users, Info } from "lucide-react";
 import { KakaoGroupCard } from "./kakao-group-card";
 
 export default function Directory() {
   const [searchTerm, setSearchTerm] = useState("");
+  const { user } = useAuth();
 
   // 페이지 로드 시 최상단으로 스크롤
   useScrollToTop();
 
   const { data, isLoading, isError, isFetching, refetch } = useQuery<DirectoryResult>({
     queryKey: ["/api/alumni"],
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
 
   const alumni = data?.alumni ?? [];
@@ -37,9 +41,11 @@ export default function Directory() {
     <div className="member-screen">
       <div className="member-container">
         <div>
-          <h1 className="mb-2 text-xl font-bold  md:text-3xl">동문록</h1>
+          <h1 className="mb-2 text-xl font-bold md:text-3xl">명부</h1>
           <p className="text-sm text-gray-500 mb-6">
-            같은 기수 또는 같은 지역 동문을 볼 수 있어요.
+            {user?.isAdmin
+              ? "전체 동문 명부를 볼 수 있어요."
+              : "홈페이지에 가입한, 같은 기수 또는 같은 지역 동문을 볼 수 있어요."}
           </p>
 
           <div className="mb-6 grid items-center gap-4 md:grid-cols-[minmax(0,1fr)_18rem]">
@@ -106,8 +112,7 @@ export default function Directory() {
                 </div>
                 <h3 className="font-bold text-gray-800 mb-2">동문을 보려면 정보가 필요해요</h3>
                 <p className="text-sm text-gray-600">
-                  기수 또는 활동 지역 정보가 없어 열람할 수 있는 동문을 정할 수 없습니다.
-                  <br />내 정보에 기수·지역을 등록하면 같은 기수·지역 동문을 볼 수 있어요.
+                  등록된 졸업기수와 지부가 없어 열람할 회원을 찾을 수 없습니다.
                 </p>
               </CardContent>
             </Card>
@@ -122,32 +127,7 @@ export default function Directory() {
           ) : (
             <div className="directory-grid">
               {filteredAlumni.map((person, index) => (
-                <Card key={index} className="min-w-0 shadow-sm">
-                  <CardContent className="p-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-200">
-                          <span className="font-bold text-gray-600">{person.name.charAt(0)}</span>
-                        </div>
-                        <div className="min-w-0 [overflow-wrap:anywhere]">
-                          <p className="font-bold">
-                            {person.name}
-                            {person.position && (
-                              <span className="ml-2 text-xs font-normal text-kakao-brown">
-                                {person.position}
-                              </span>
-                            )}
-                          </p>
-                          <p className="text-sm text-gray-600">
-                            {person.generation}기 · {person.department}
-                            {person.graduationYear ? ` · ${person.graduationYear}년 졸업` : ""}
-                          </p>
-                        </div>
-                      </div>
-                      <DirectoryMembershipBadge isMember={person.isMatched} />
-                    </div>
-                  </CardContent>
-                </Card>
+                <DirectoryMemberCard key={index} member={person} />
               ))}
             </div>
           )}

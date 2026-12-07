@@ -15,6 +15,7 @@ export function readRegistrationDetails(form: FormData) {
 export function RegistrationDetailsFields({ details }: { details?: OwnRegistration["details"] }) {
   const id = useId();
   const { registrationSuggestion } = useAuth();
+  const showLunarHint = !details?.birthDate && registrationSuggestion?.convertedFromLunar;
   return (
     <fieldset className="space-y-4">
       <legend className="sr-only">회원 기본정보</legend>
@@ -29,9 +30,15 @@ export function RegistrationDetailsFields({ details }: { details?: OwnRegistrati
           min="0001-01-01"
           max={koreaCalendarDay()}
           defaultValue={details?.birthDate ?? registrationSuggestion?.suggestedBirthDate}
+          aria-describedby={showLunarHint ? id + "-birth-hint" : undefined}
           autoComplete="bday"
           required
         />
+        {showLunarHint && (
+          <p id={id + "-birth-hint"} className="text-sm text-muted-foreground">
+            카카오에 등록된 음력 생일을 양력으로 바꿔 미리 입력했습니다.
+          </p>
+        )}
       </div>
       <ResidenceAddressField initialAddress={details?.residenceAddress} />
     </fieldset>

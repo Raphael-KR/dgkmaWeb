@@ -7,12 +7,10 @@ import { useToast } from "@/hooks/use-toast";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { DirectoryMemberCard } from "@/components/directory-member-card";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { QueryError } from "@/components/query-error";
 import { HeartHandshake, Users, Calendar } from "lucide-react";
-import { MembershipBadge } from "@/components/membership-badge";
 import { KAKAO_CHANNEL_URL } from "@/lib/config";
 import { type MembershipStatus, type PostWithCategory } from "@shared/contracts";
 import { isBirthdayToday } from "@shared/birthday";
@@ -93,48 +91,18 @@ export default function Home() {
           </div>
         )}
 
-        <div className="mb-6 rounded-lg bg-white p-4 shadow-sm md:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center space-x-3">
-              <Link
-                href="/profile"
-                aria-label="내 정보로 이동"
-                className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              >
-                <Avatar className="h-12 w-12">
-                  {user.profileImage && (
-                    <AvatarImage src={user.profileImage} alt={`${user.name} 프로필 사진`} />
-                  )}
-                  <AvatarFallback className="bg-kakao-yellow text-kakao-brown font-bold text-lg">
-                    {user.name?.charAt(0) || "?"}
-                  </AvatarFallback>
-                </Avatar>
-              </Link>
-
-              <div className="min-w-0">
-                <p className="break-words text-base font-bold text-gray-800 md:text-lg">
-                  {user.name}
-                </p>
-                <p className="text-sm text-gray-600">{user.graduationYear}년 졸업</p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {!membershipError && membership && <MembershipBadge tier={membership.tier} />}
-              {user.isAdmin && (
-                <Link
-                  href="/admin"
-                  aria-label="관리자 화면으로 이동"
-                  className="inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
-                  data-testid="link-admin-panel"
-                >
-                  <Badge className="bg-red-100 text-red-800 text-xs px-3 py-1 transition-colors hover:bg-red-200">
-                    관리자
-                  </Badge>
-                </Link>
-              )}
-            </div>
-          </div>
+        <div className="mb-6">
+          <DirectoryMemberCard
+            member={{
+              ...user.directoryDetails,
+              name: user.name,
+              profileImage: user.profileImage,
+              isMatched: user.isVerified === true,
+              isRightsMember:
+                !membershipError && membership ? membership.eligible === true : undefined,
+            }}
+            ownProfile={user}
+          />
         </div>
 
         <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2 lg:grid-cols-[20rem_minmax(0,1fr)]">
