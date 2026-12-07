@@ -26,11 +26,6 @@ async function readReview(path) {
 function remote(mode, input) {
   return new Promise((resolve, reject) => {
     // The private review (including its HMAC secret) stays on the Mac.
-    const runner =
-      mode.startsWith("production-") ||
-      (mode === "verify" && (input?.onboarding || input?.pendingWindows))
-        ? "node --import tsx"
-        : "node";
     const p = spawn(
       "ssh",
       [
@@ -46,9 +41,7 @@ function remote(mode, input) {
         "-p",
         "22",
         destination,
-        "cd /home/runner/workspace && " +
-          runner +
-          " scripts/sync-dues-development.mjs --worker " +
+        "cd /home/runner/workspace && node --import tsx scripts/sync-dues-development.mjs --worker " +
           mode,
       ],
       { stdio: ["pipe", "pipe", "pipe"] },
@@ -88,6 +81,7 @@ async function main() {
     options: {
       apply: { type: "boolean" },
       verify: { type: "boolean" },
+      "record-review": { type: "boolean" },
       production: { type: "boolean" },
       "initial-evidence": { type: "boolean" },
       review: { type: "string" },
@@ -99,7 +93,7 @@ async function main() {
   });
   if (values.help) {
     console.log(
-      "node scripts/sync-dues-development.mjs [--apply | --verify] [--review 비공개대조표] [--production [--initial-evidence]]",
+      "node scripts/sync-dues-development.mjs [--apply | --verify | --record-review] [--review 비공개대조표] [--production [--initial-evidence]]",
     );
     return;
   }
@@ -117,6 +111,9 @@ async function main() {
     return;
   }
   if (values.apply && values.verify) throw new Error("적용과 조회 전용 검산 중 하나를 지정하세요.");
+  const recordOnly = Boolean(values["record-review"]);
+  if (recordOnly && (values.apply || values.verify || values.production))
+    throw new Error("--record-review는 개발 검산 기록만 저장하는 독립 명령입니다.");
   const onboarding = values["onboarding-scope"]
     ? JSON.parse(values["onboarding-scope"])
     : undefined;
@@ -154,7 +151,13 @@ async function main() {
     pendingWindows: pending ? pendingWindows(pending) : undefined,
     checkCurrent: checkIds.length ? { ids: checkIds, on: checkOn } : undefined,
   };
-  const mode = values.apply ? "apply" : values.verify ? "verify" : "preview";
+  const mode = recordOnly
+    ? "record-review"
+    : values.apply
+      ? "apply"
+      : values.verify
+        ? "verify"
+        : "preview";
   const result = await remote(mode, input);
   // Print the committed change count before read-back so a lost response can be retried safely.
   console.log(
@@ -165,7 +168,13 @@ async function main() {
       changedRows: result.changedRows,
     }),
   );
-  const checked = values.apply ? await remote("verify", input) : result;
+  const checked = values.apply || recordOnly ? await remote("verify", input) : result;
+  if (
+    (values.apply || recordOnly) &&
+    checked.reviewTimeInstalled &&
+    checked.recordedThrough !== result.checkedThrough
+  )
+    throw new Error("새 연결에서 읽은 검산 범위가 대조한 마지막 입금과 다릅니다.");
   console.log(
     JSON.stringify(
       {
@@ -175,6 +184,8 @@ async function main() {
         unidentified: checked.unidentified,
         mismatches: checked.mismatches,
         remaining: checked.added + checked.corrected,
+        checkedThrough: checked.checkedThrough,
+        recordedThrough: checked.recordedThrough,
       },
       null,
       2,
@@ -199,8 +210,16 @@ async function main() {
       }
       console.log(JSON.stringify({ production: await remote("production-apply", request) }));
     }
-    if (values.apply || values.verify)
-      console.log(JSON.stringify({ production: await remote("production-verify", request) }));
+    if (values.apply || values.verify) {
+      const verified = await remote("production-verify", request);
+      if (
+        values.apply &&
+        verified.reviewTimeInstalled &&
+        verified.recordedThrough !== checked.recordedThrough
+      )
+        throw new Error("새 연결에서 읽은 개발·운영 원장 검산 범위가 다릅니다.");
+      console.log(JSON.stringify({ production: verified }));
+    }
   }
   if (onboarding) {
     if (!checked.onboarding) throw new Error("개발 DB에서 기장 전후 회원 자격을 받지 못했습니다.");

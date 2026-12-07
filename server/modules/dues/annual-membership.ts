@@ -9,6 +9,7 @@ import {
   type AnnualDuesSchedule,
 } from "./annual-eligibility";
 import type { AssociationMembershipHistory } from "./association-membership-period";
+import { latestLedgerReviewSql } from "./ledger-review";
 
 type Role = NonNullable<AnnualEligibilityInput["roles"]>[number]["role"];
 type Rate = {
@@ -29,6 +30,7 @@ type Evidence = {
   rolesUnconfirmed: boolean;
   ledgerReview: number | null;
   through: string | null;
+  ledgerVerifiedThrough: string | null;
   relinkedOn: string | null;
   rates: Rate[];
   roles: { role: Role | "명예회원"; on: string; until: string | null }[];
@@ -77,6 +79,7 @@ export async function readAnnualMembership(
           AND year=p.year AND reviewed_on <= p.as_of
         ORDER BY reviewed_on DESC, member_id NULLS LAST, id DESC LIMIT 1),false) AS "rolesUnconfirmed",
       ledger.id AS "ledgerReview", to_char(ledger.data_through,'YYYY-MM-DD') AS through,
+      (${latestLedgerReviewSql("$2::date")}) AS "ledgerVerifiedThrough",
       (SELECT to_char(max(reviewed_on),'YYYY-MM-DD') FROM public.dues_source_reviews
         WHERE member_id=u.id AND kind='relink' AND year=p.year AND confirmed AND reviewed_on <= p.paid_through) AS "relinkedOn",
       coalesce((SELECT jsonb_agg(to_jsonb(rates)-'as_of') FROM rates WHERE rates.as_of=p.as_of),'[]') AS rates,
@@ -181,6 +184,7 @@ export function evaluateMember(row: Evidence, prior?: Evidence) {
     annualDues: assessment.rate?.annual ?? null,
     paidAmount: assessment.paid,
     dataThrough: row.through,
+    ledgerVerifiedThrough: row.ledgerVerifiedThrough,
     lastPaidOn: last?.paidOn ?? null,
     currentYearPayment: last ? { createdAt: last.createdAt } : null,
   };

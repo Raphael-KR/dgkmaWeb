@@ -13,13 +13,13 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 | 객체 | 개발 | 운영 |
 |---|---|---|
 | DB / PostgreSQL | heliumdb / 16.10 | neondb / 16.16 |
-| tables / columns | 18 / 180 | 18 / 180 |
+| tables / columns | 18 / 181 | 18 / 181 |
 | PK / FK / non-PK UNIQUE / CHECK | 18 / 18 / 13 / 44 | 18 / 18 / 13 / 44 |
 | indexes / sequences | 39 / 12 | 39 / 12 |
 | view / trigger / policy / routine / enum / domain | 0 / 5 / 0 / 6 / 0 / 0 | 0 / 5 / 0 / 6 / 0 / 0 |
 | RLS | 모든 public 테이블 비활성 | 모든 public 테이블 비활성 |
 
-두 환경의 테이블·컬럼·제약·인덱스와 공통 함수 정의가 일치한다. 두 환경 모두 회원 신상정보 정리 트리거가 활성화되어 있다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
+개발·운영 모두 원장 검산 시각을 `dues_source_reviews.data_through_time`에 저장한다. 두 환경의 테이블·컬럼·제약·인덱스와 공통 함수 정의가 일치하며 회원 신상정보 정리 트리거가 활성화되어 있다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
 
 운영에는 Replit이 관리하는 `_system.replit_database_migrations_v1`이 별도로 있다. 컬럼 5개, PK 1개, 인덱스 2개이며 앱 테이블을 참조하는 FK는 없다. 개발의 사용자 테이블은 모두 `public`에 있다.
 
@@ -217,16 +217,16 @@ PK `dues_receipts_pkey(id)`가 원거래의 중복을 막는다. CHECK 5개가 �
 
 ### 연도별 회비 자격
 
-개발과 운영은 같은 구조를 쓴다. 당일 판정은 요율·직책·자료 확인 테이블과 원장의 회원별 배분을 읽는다. 운영 초기 등록에는 검산된 거래와 판정 근거를 이전한다. [회비 판정 SQL](../../scripts/add-annual-dues-development.sql) · [회비 정책](../product/annual-dues-database-design.md)
+당일 판정은 요율·직책·자료 확인 테이블과 원장의 회원별 배분을 읽는다. 운영 초기 등록에는 검산된 거래와 판정 근거를 이전한다. [회비 판정 SQL](../../scripts/add-annual-dues-development.sql) · [회비 정책](../product/annual-dues-database-design.md)
 
 | 테이블 | 컬럼 | 보관하는 근거 |
 |---|---|---|
 | `dues_rates` | `id`, `year`, `role`, `version`, `effective_on`, `monthly`, `annual`, `source` | 회비연도·효력일·버전·직책별 월납 및 연납 기준과 규정 출처 |
-| `dues_source_reviews` | `id`, `year`, `reviewed_on`, `data_through`, `kind`, `member_id`, `confirmed`, `source` | 원장 검산 범위, 연도별 직책·명예회원과 회비 재연결의 확인 근거. 과거 판정이 참조한 출처도 보관한다. |
+| `dues_source_reviews` | `id`, `year`, `reviewed_on`, `data_through`, `kind`, `member_id`, `confirmed`, `source`, `data_through_time` | 원장 검산 범위, 연도별 직책·명예회원과 회비 재연결의 확인 근거. 과거 판정이 참조한 출처도 보관한다. |
 | `dues_member_roles` | `id`, `member_id`, `year`, `role`, `observed_on`, `term_from`, `term_to`, `review_id` | 동문·연도·직책, 실제 임기가 확인된 경우의 효력 기간 또는 직책이 확인된 기준일, 자료 출처 |
 | `dues_decisions` | `id`, `member_id`, `as_of`, `kind`, `eligible`, `reason`, `paid`, `payment_count`, `rate_id`, `member_review_id`, `ledger_review_id`, `version`, `is_current`, `previous_id`, `correction_reason` | 동문별 기준일·월말 확정, 판정 사유·회비표·자료 확인 기록·당해 납부액, 정정 버전 |
 
-홈페이지는 전체 `users.id`를 기준으로 회원 기간과 직책을 확인하고, 1~10일의 권리 유지를 포함해 해당 UUID에 기장된 회비로 자격을 계산한다. `dues_decisions`의 월말 구분은 기존 기록에 남을 수 있다. 원장 검산 범위인 `dues_source_reviews.data_through`는 날짜형이고, 원장에 시각이 있는 거래는 `dues_receipts.source_rows`의 `occurredAt`에 그 값을 보존한다. [판정 설계](../product/annual-dues-database-design.md)
+홈페이지는 전체 `users.id`를 기준으로 회원 기간과 직책을 확인하고, 1~10일의 권리 유지를 포함해 해당 UUID에 기장된 회비로 자격을 계산한다. `dues_decisions`의 월말 구분은 기존 기록에 남을 수 있다. `reviewed_on`은 대조를 수행한 날짜, `data_through`는 대조한 마지막 입금의 날짜다. 원본에 시각이 있으면 같은 행의 `data_through_time`(한국 시간, `time(0) without time zone`, NULL 허용)에 초까지 저장한다. 마지막 날에 시각을 알 수 없는 입금이 있으면 이 값은 NULL이다. 원본의 정밀도는 `dues_receipts.source_rows`의 `occurredAt`에서 확인한다. [판정 설계](../product/annual-dues-database-design.md)
 
 개발·운영 DB 모두 탈퇴 시 개인별 과거 납부액을 복원할 수 있는 판정 연결을 정리한다. [환경별 트리거](#비테이블-객체와-재검증)
 
