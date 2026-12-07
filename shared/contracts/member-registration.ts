@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { koreaCalendarDay } from "../domain/korea-date";
+import { profileAffiliationSchema } from "./member-profile";
 import {
   MAX_RESIDENCE_ADDRESS_LENGTH,
   regionFromResidenceAddress,
@@ -104,6 +105,10 @@ export const membershipApplicationSchema = z
 export const memberRegistrationUpdateSchema = z
   .object({
     details: registrationDetailsSchema,
+    affiliation: profileAffiliationSchema.optional(),
+    expected: registrationDetailsSchema
+      .extend({ affiliation: profileAffiliationSchema.optional() })
+      .optional(),
   })
   .strict();
 

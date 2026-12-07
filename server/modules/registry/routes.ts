@@ -14,6 +14,7 @@ import { getPendingKakaoId, InvalidPendingKakaoIdError } from "./pending-registr
 import { RegistrationStateConflictError } from "./registration-decision-storage";
 import { toAdminPendingRegistrationDto } from "./admin-pending-registration";
 import type { RouteContext } from "../../lib/route-context";
+import { registerDirectoryManagementRoutes } from "./directory-management-routes";
 
 const adminPendingRegistrationUpdateSchema = z.object({
   params: z
@@ -92,6 +93,7 @@ export function registerRegistryAdminRoutes(
 ): void {
   // Admin routes
   app.use("/api/admin", requireAdmin);
+  registerDirectoryManagementRoutes(app);
 
   app.get("/api/admin/pending-registrations", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");

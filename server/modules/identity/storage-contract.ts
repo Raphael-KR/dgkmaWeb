@@ -6,7 +6,11 @@ export interface IdentityStorageContract {
   getUserByEmail(email: string): Promise<User | undefined>;
   getUserByKakaoId(kakaoId: string): Promise<User | undefined>;
   getUserByNormalizedPhone(phoneNumber: string): Promise<User | undefined>;
-  updateUser(id: string, user: Partial<InsertUser>): Promise<User | undefined>;
+  updateUser(
+    id: string,
+    user: Partial<InsertUser>,
+    expectedAffiliation?: string | null,
+  ): Promise<User | undefined>;
   finalizeKakaoLogin(
     userId: string,
     login: KakaoMemberLogin,

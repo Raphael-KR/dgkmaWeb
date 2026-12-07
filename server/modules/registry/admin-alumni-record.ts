@@ -12,5 +12,6 @@ export const adminAlumniColumns = {
   group: users.alumniGroup,
   status: users.alumniStatus,
   alumniPosition: users.alumniPosition,
+  regionalAssociationPosition: users.regionalAssociationPosition,
   memo: users.alumniMemo,
 };

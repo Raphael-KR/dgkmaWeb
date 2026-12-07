@@ -91,6 +91,7 @@ export const createdUser: User = {
   department: null,
   graduationDate: alumniRecord.graduationDate,
   alumniPosition: null,
+  regionalAssociationPosition: null,
   isVerified: true,
   isAdmin: false,
   kakaoSyncEnabled: true,

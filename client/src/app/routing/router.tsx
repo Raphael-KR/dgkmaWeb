@@ -97,6 +97,13 @@ export function Router() {
             <Directory />
           </AuthGate>
         </Route>
+        <Route path="/directory/:id">
+          {({ id }) => (
+            <AuthGate requireAdmin reason="관리자 전용 메뉴입니다.">
+              <Profile key={id} managedId={id} />
+            </AuthGate>
+          )}
+        </Route>
         <Route path="/profile">
           <AuthGate>
             <Profile />

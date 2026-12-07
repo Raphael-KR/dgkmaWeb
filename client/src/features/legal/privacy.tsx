@@ -6,7 +6,7 @@ export default function Privacy() {
   usePublicPageSeo("/privacy");
 
   return (
-    <LegalPage title="개인정보 처리방침" revisionDate="2026년 12월 7일">
+    <LegalPage title="개인정보 처리방침" revisionDate="2026년 12월 8일">
       {/* 제1조 개인정보의 처리목적 */}
       <section>
         <h3 className="text-lg font-semibold mb-3 tp-text-body">제1조 (개인정보의 처리목적)</h3>
@@ -71,6 +71,12 @@ export default function Privacy() {
             ⑥ 생년월일과 현재 주소는 회원 자격 유지 기간 동안 관리합니다. 탈퇴·사망으로 회원 신상
             정보의 이용 목적이 끝나면 파기합니다. 본인은 내 정보에서 입력값을 확인·수정할 수 있으며
             사무국에 처리 정지나 동의 철회를 요청할 수 있습니다.
+          </p>
+          <p>
+            ⑦ 계정 정보 정정 내역을 확인할 수 있도록 대상과 수정자의 동문 식별번호, 수정 주체, 수정
+            시각, 변경한 항목명을 영구 보관합니다. 이전 값과 새 값은 이력에 저장하지 않습니다.
+            본인은 계정 관리에서 자신의 이력을, 관리자는 명부에서 해당 동문의 이력을 열람할 수
+            있습니다.
           </p>
         </div>
       </section>

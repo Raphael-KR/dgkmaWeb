@@ -92,8 +92,10 @@ function PaymentHistory({ payments }: { payments: PaymentSummary[] }) {
 
 export function PaymentSection({
   ledgerVerifiedThrough,
+  payments,
 }: {
   ledgerVerifiedThrough?: string | null;
+  payments?: PaymentSummary[];
 }) {
   const { data, isError, isFetching, refetch } = useQuery<PaymentSummary[]>({
     queryKey: ["/api/payments/me"],
@@ -102,6 +104,7 @@ export function PaymentSection({
       return response.json();
     },
     staleTime: 0,
+    enabled: payments === undefined,
   });
 
   return (
@@ -123,7 +126,9 @@ export function PaymentSection({
         )}
       </CardHeader>
       <CardContent>
-        {isError ? (
+        {payments ? (
+          <PaymentHistory payments={payments} />
+        ) : isError ? (
           <QueryError
             message="회비 납부 내역을 불러오지 못했습니다."
             onRetry={() => void refetch()}

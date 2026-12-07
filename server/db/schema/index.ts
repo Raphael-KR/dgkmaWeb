@@ -23,6 +23,7 @@ import type { PostDocument } from "@shared/contracts/post-document";
 import type { NoticeData } from "@shared/contracts/notices";
 import type { PendingRegistrationUserData } from "@shared/contracts";
 import type { AdmissionRecord } from "@shared/contracts/member-registration";
+import type { AccountChange, AccountField } from "@shared/contracts/account-management";
 
 export const sourceCollectionRules = pgTable(
   "source_collection_rules",
@@ -107,6 +108,7 @@ export const users = pgTable(
       .notNull()
       .default([]),
     alumniPosition: text("alumni_position"),
+    regionalAssociationPosition: text("regional_association_position"),
     alumniMemo: text("alumni_memo"),
   },
   (table) => [
@@ -143,6 +145,34 @@ export const users = pgTable(
   ],
 );
 
+export const accountChangeHistory = pgTable(
+  "account_change_history",
+  {
+    id: serial("id").primaryKey(),
+    memberId: uuid("member_id").notNull(),
+    actorId: uuid("actor_id"),
+    actorKind: text("actor_kind").$type<AccountChange["actorKind"]>().notNull(),
+    changedAt: timestamp("changed_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+    fields: text("fields").array().$type<AccountField[]>().notNull(),
+  },
+  (table) => [
+    index("account_change_member_idx").on(table.memberId, table.id),
+    check(
+      "account_change_actor_check",
+      sql`(${table.actorKind} = 'system' AND ${table.actorId} IS NULL) OR
+    (${table.actorKind} = 'self' AND ${table.actorId} IS NOT NULL AND ${table.actorId} = ${table.memberId}) OR
+    (${table.actorKind} = 'admin' AND ${table.actorId} IS NOT NULL)`,
+    ),
+    check(
+      "account_change_fields_check",
+      sql`cardinality(${table.fields}) > 0 AND ${table.fields} <@
+    ARRAY['name','email','phoneNumber','profileImage','kakaoBirthday','birthDate','residenceAddress','activityRegion','affiliation','joinedAt','alumniPosition','regionalAssociationPosition']::text[]`,
+    ),
+  ],
+);
+
 // Account reads omit private roster data, including the office memo and roster phone.
 export const accountUserColumns = {
   id: users.id,
@@ -156,6 +186,7 @@ export const accountUserColumns = {
   admissionDate: users.admissionDate,
   graduationDate: users.graduationDate,
   alumniPosition: users.alumniPosition,
+  regionalAssociationPosition: users.regionalAssociationPosition,
   isVerified: users.isVerified,
   isAdmin: users.isAdmin,
   kakaoSyncEnabled: users.kakaoSyncEnabled,

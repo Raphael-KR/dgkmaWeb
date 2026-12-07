@@ -8,6 +8,11 @@ export * from "./directory";
 export * from "./post-management";
 export * from "./comments";
 export * from "./post-import";
+export {
+  PROFILE_AFFILIATION_MAX_LENGTH,
+  updateProfileSchema,
+  type UpdateProfile,
+} from "./member-profile";
 
 export const PENDING_REGISTRATION_CONFLICT_REASONS = [
   "email_conflict",
@@ -44,7 +49,10 @@ export type ClientUser = {
   name: string;
   graduationYear: number | null;
   academicLabel: string | null;
-  directoryDetails: Pick<import("./directory").DirectoryAlumni, "academicLabel" | "position">;
+  directoryDetails: Pick<
+    import("./directory").DirectoryAlumni,
+    "academicLabel" | "position" | "regionalAssociationPosition"
+  >;
   isVerified: boolean | null;
   isAdmin: boolean | null;
   profileImage: string | null;
@@ -132,6 +140,7 @@ export type AdminAlumniRecordDto = {
   group: string | null;
   status: string | null;
   alumniPosition: string | null;
+  regionalAssociationPosition: string | null;
   memo: string | null;
 };
 
@@ -233,21 +242,3 @@ export type MembershipStatus = {
 
 export const KAKAO_GROUP_INVITE_ENDPOINT = "/api/membership/kakao-group";
 export type KakaoGroupInvite = { url: string };
-
-export const PROFILE_AFFILIATION_MAX_LENGTH = 100;
-
-const profileAffiliationSchema = z
-  .string()
-  .trim()
-  .max(PROFILE_AFFILIATION_MAX_LENGTH)
-  .nullable()
-  .transform((value) => value || null)
-  .optional();
-
-// 프로필에서 본인이 수정 가능한 항목만 허용 (이름·졸업년도 등 검증 항목 제외).
-export const updateProfileSchema = z
-  .object({
-    affiliation: profileAffiliationSchema,
-  })
-  .refine((change) => change.affiliation !== undefined, "소속·직함을 입력해 주세요.");
-export type UpdateProfile = z.infer<typeof updateProfileSchema>;

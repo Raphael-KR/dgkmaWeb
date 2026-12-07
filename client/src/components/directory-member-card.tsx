@@ -7,8 +7,37 @@ import { Card, CardContent } from "@/components/ui/card";
 
 type CardMember = Pick<
   DirectoryAlumni,
-  "name" | "profileImage" | "position" | "academicLabel" | "isMatched"
-> & { isRightsMember?: boolean };
+  | "name"
+  | "profileImage"
+  | "position"
+  | "regionalAssociationPosition"
+  | "academicLabel"
+  | "isMatched"
+> &
+  Pick<DirectoryAlumni, "management"> & { isRightsMember?: boolean };
+
+export function DirectoryPositions({
+  position,
+  regionalAssociationPosition,
+}: Pick<DirectoryAlumni, "position" | "regionalAssociationPosition">) {
+  if (!position && !regionalAssociationPosition) return null;
+  return (
+    <dl className="space-y-0.5 text-xs font-normal">
+      {position && (
+        <div>
+          <dt className="inline text-muted-foreground">본회 직책 </dt>
+          <dd className="inline">{position}</dd>
+        </div>
+      )}
+      {regionalAssociationPosition && (
+        <div>
+          <dt className="inline text-muted-foreground">지역 한의사회 직책 </dt>
+          <dd className="inline">{regionalAssociationPosition}</dd>
+        </div>
+      )}
+    </dl>
+  );
+}
 
 export function DirectoryMemberCard({
   member,
@@ -42,23 +71,26 @@ export function DirectoryMemberCard({
             avatar
           )}
           <div className="min-w-0 [overflow-wrap:anywhere]">
-            <p className="font-bold">
-              {member.name}
-              {member.position && (
-                <span className="ml-2 text-xs font-normal text-kakao-brown">{member.position}</span>
-              )}
-            </p>
+            <p className="font-bold">{member.name}</p>
+            <DirectoryPositions {...member} />
             {member.academicLabel && (
               <p className="text-sm text-gray-600">{member.academicLabel}</p>
             )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {member.isRightsMember !== undefined && (
-            <DirectoryMembershipBadge
-              isMember={member.isMatched}
-              isRightsMember={member.isRightsMember}
-            />
+          {member.management?.filters.includes("사망") ? (
+            <Badge variant="outline">사망</Badge>
+          ) : (
+            member.isRightsMember !== undefined && (
+              <DirectoryMembershipBadge
+                isMember={member.isMatched}
+                isRightsMember={member.isRightsMember}
+              />
+            )
+          )}
+          {member.management && !member.isMatched && member.isRightsMember && (
+            <Badge variant="secondary">권리회원</Badge>
           )}
           {ownProfile?.isAdmin && (
             <Link

@@ -10,7 +10,8 @@ const registryFields = [
   ["mobile", "핸드폰"],
   ["group", "그룹"],
   ["status", "상태"],
-  ["alumniPosition", "동문회 직책"],
+  ["alumniPosition", "본회 직책"],
+  ["regionalAssociationPosition", "지역 한의사회 직책"],
   ["memo", "메모"],
 ] as const;
 

@@ -19,6 +19,8 @@ BEGIN
   IF EXISTS (SELECT FROM new_alumni WHERE coalesce(nullif(btrim(alumni_status),''),'미가입')
        NOT IN ('미가입','정상','사망') OR (alumni_group = '본인사망' AND btrim(alumni_status) IS DISTINCT FROM '사망'))
     THEN RAISE EXCEPTION 'Unexpected initial cohort status'; END IF;
+  IF EXISTS (SELECT FROM new_alumni WHERE alumni_position ~ '(한의사회|분회장|학장)')
+    THEN RAISE EXCEPTION 'Use only alumni association offices in the cohort CSV. Enter other titles in their dedicated fields by UUID.'; END IF;
   IF NOT EXISTS (SELECT FROM new_alumni) OR EXISTS (
     SELECT FROM new_alumni JOIN users USING (id)
   ) THEN RAISE EXCEPTION 'empty batch or previously registered UUID'; END IF;
@@ -51,7 +53,8 @@ INSERT INTO users (id, name, department, generation, alumni_name, admission_date
   graduation_date, alumni_mobile, alumni_group, alumni_status, alumni_position, alumni_memo)
 SELECT id, alumni_name, department, generation, alumni_name, admission_date,
   graduation_date, alumni_mobile, alumni_group,
-  CASE WHEN btrim(alumni_status)='사망' THEN '사망' ELSE '미가입' END, alumni_position, alumni_memo
+  CASE WHEN btrim(alumni_status)='사망' THEN '사망' ELSE '미가입' END,
+  CASE WHEN btrim(alumni_position) <> '정회원' THEN alumni_position END, alumni_memo
 FROM new_alumni;
 COMMIT;
 \else

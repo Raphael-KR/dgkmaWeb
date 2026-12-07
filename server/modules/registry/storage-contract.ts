@@ -29,7 +29,7 @@ export interface RegistryStorageContract {
   getAlumniRecordByUserId(userId: string): Promise<AlumniRecord | undefined>;
   findAlumniByName(name: string): Promise<AlumniRecord[]>;
   findAlumniByNameOrAlias(name: string): Promise<AlumniRecord[]>;
-  getDirectoryAlumni(viewer: User, q?: string): Promise<DirectoryResult>;
+  getDirectoryAlumni(viewer: User, q?: string, management?: boolean): Promise<DirectoryResult>;
   getPendingRegistrations(status?: "pending" | "rejected"): Promise<PendingRegistration[]>;
   getKakaoRegistrationHold(kakaoId: string): Promise<PendingRegistration | undefined>;
   getPendingRegistrationReviews(

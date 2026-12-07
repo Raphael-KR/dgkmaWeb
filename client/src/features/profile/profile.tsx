@@ -4,7 +4,8 @@ import { formatKoreanCalendarDate, koreaCalendarDay } from "@shared/domain/korea
 import { SITE_SHORT_NAME } from "@shared/site";
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
+import { DirectoryPositions } from "@/components/directory-member-card";
 import { useAuth } from "@/features/auth";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,25 +18,35 @@ import { AccountManagementDialog } from "./components/account-management-dialog"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { MembershipStatus } from "@shared/contracts";
 import { PaymentSection } from "./components/payment-section";
+import { ADMIN_DIRECTORY_ENDPOINT } from "@shared/contracts/directory";
+import type { ManagedAccount } from "@shared/contracts/account-management";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 
-export default function Profile() {
-  const { user, logout } = useAuth();
+export default function Profile({ managedId }: { managedId?: string }) {
+  const { user: viewer, logout } = useAuth();
+  const endpoint = `${ADMIN_DIRECTORY_ENDPOINT}/${managedId}`;
+  const managedQuery = useQuery<ManagedAccount>({
+    queryKey: [endpoint],
+    enabled: !!managedId && viewer?.isAdmin === true,
+    gcTime: 0,
+    staleTime: 0,
+  });
 
   const [location, setLocation] = useLocation();
   const {
-    data: membership,
-    isError: membershipError,
+    data: ownMembership,
+    isError: ownMembershipError,
     isFetching: membershipFetching,
     refetch: refetchMembership,
   } = useQuery<MembershipStatus>({
     queryKey: ["/api/membership/status"],
-    enabled: !!user,
+    enabled: !!viewer && !managedId,
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
   const birthDateQuery = useQuery<OwnBirthDate>({
     queryKey: [OWN_BIRTH_DATE_ENDPOINT],
-    enabled: !!user,
+    enabled: !!viewer && !managedId,
     staleTime: 0,
     gcTime: 0,
   });
@@ -57,19 +68,47 @@ export default function Profile() {
     }
   }, [location]);
 
-  if (!user) {
+  if (!viewer || (managedId && !viewer.isAdmin)) {
     return null;
   }
 
-  const birthDate = birthDateQuery.data?.birthDate;
-  const birthDatePlaceholder = birthDateQuery.isPending ? "불러오는 중…" : "미확인";
+  const managed = managedId ? managedQuery.data : undefined;
+  if (managedId && (managedQuery.isError || !managed))
+    return (
+      <div className="member-container space-y-4">
+        <Link href="/directory" className="underline">
+          명부로 돌아가기
+        </Link>
+        {managedQuery.isError ? (
+          <QueryError
+            message="선택한 동문의 정보를 불러오지 못했습니다."
+            retrying={managedQuery.isFetching}
+            onRetry={() => void managedQuery.refetch()}
+          />
+        ) : (
+          <LoadingSpinner />
+        )}
+      </div>
+    );
+  const user = managed ? managed.account : viewer;
+  const membership = managed ? managed.membership : ownMembership;
+  const membershipError = !managedId && ownMembershipError;
+  const birthDate = managed ? managed.birthDate : birthDateQuery.data?.birthDate;
+  const birthDatePlaceholder = !managedId && birthDateQuery.isPending ? "불러오는 중…" : "미확인";
   const admissionPlaceholder = membershipError ? "조회 실패" : "불러오는 중…";
 
   return (
     <div className="member-screen">
       <div className="member-container">
         <div>
-          <h1 className="mb-6 text-xl font-bold  md:text-3xl">내 정보</h1>
+          {managed && (
+            <Link href="/directory" className="mb-2 inline-block text-sm underline">
+              명부로 돌아가기
+            </Link>
+          )}
+          <h1 className="mb-6 text-xl font-bold md:text-3xl">
+            {managed ? `${user.name} 회원 상세` : "내 정보"}
+          </h1>
 
           <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[18rem_minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)]">
             {/* Profile Card */}
@@ -83,13 +122,14 @@ export default function Profile() {
                 </Avatar>
                 <CardTitle className="break-words text-xl">{user.name}</CardTitle>
                 <p className="text-muted-foreground">{user.academicLabel || "학적 정보 미등록"}</p>
+                <DirectoryPositions {...(managed?.positions ?? viewer.directoryDetails)} />
                 <dl className="space-y-1 text-sm">
                   <div className="flex flex-wrap justify-center gap-x-2">
                     <dt className="text-muted-foreground">소속 지부</dt>
                     <dd>{user.activityRegion || "미등록"}</dd>
                   </div>
                   <div className="flex flex-wrap justify-center gap-x-2">
-                    <dt className="text-muted-foreground">소속·직함</dt>
+                    <dt className="text-muted-foreground">직장·직함</dt>
                     <dd className="min-w-0 [overflow-wrap:anywhere]">
                       {user.affiliation || "미등록"}
                     </dd>
@@ -103,7 +143,14 @@ export default function Profile() {
                       retrying={membershipFetching}
                     />
                   ) : (
-                    membership && <MembershipBadge tier={membership.tier} />
+                    <>
+                      {managed && !managed.hasAccount && (
+                        <span className="text-sm">{managed.status}</span>
+                      )}
+                      {membership && (!managed || managed.hasAccount || membership.eligible) && (
+                        <MembershipBadge tier={membership.tier} />
+                      )}
+                    </>
                   )}
                 </div>
               </CardHeader>
@@ -117,7 +164,7 @@ export default function Profile() {
               <CardContent className="grid grid-cols-1 gap-4 [overflow-wrap:anywhere] lg:grid-cols-2">
                 <div>
                   <p className="text-sm text-gray-600 mb-1">이메일</p>
-                  <p className="font-medium">{user.email}</p>
+                  <p className="font-medium">{user.email || "미등록"}</p>
                 </div>
                 {user.phoneNumber && (
                   <div>
@@ -127,7 +174,7 @@ export default function Profile() {
                 )}
                 <div>
                   <p className="text-sm text-gray-600 mb-1">생년월일</p>
-                  {birthDateQuery.isError ? (
+                  {!managedId && birthDateQuery.isError ? (
                     <QueryError
                       message="생년월일을 불러오지 못했습니다."
                       onRetry={() => void birthDateQuery.refetch()}
@@ -170,13 +217,18 @@ export default function Profile() {
               </CardContent>
             </Card>
 
-            <PaymentSection ledgerVerifiedThrough={membership?.ledgerVerifiedThrough} />
+            <PaymentSection
+              ledgerVerifiedThrough={membership?.ledgerVerifiedThrough}
+              payments={managed?.payments}
+            />
 
             {/* Actions */}
             <Card className="min-w-0 shadow-sm md:col-start-1 md:row-start-2">
               <CardContent className="p-4 space-y-2">
-                <AccountManagementDialog user={user} />
-                {user.isAdmin && (
+                <AccountManagementDialog
+                  managed={managed ? { endpoint, target: managed } : undefined}
+                />
+                {!managed && viewer.isAdmin && (
                   <>
                     <Separator />
                     <Button
@@ -193,18 +245,20 @@ export default function Profile() {
             </Card>
 
             {/* Logout */}
-            <Card className="min-w-0 shadow-sm md:col-start-1 md:row-start-3">
-              <CardContent className="p-4">
-                <Button
-                  variant="ghost"
-                  className="w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50"
-                  onClick={logout}
-                >
-                  <LogOut className="mr-3" size={20} />
-                  로그아웃
-                </Button>
-              </CardContent>
-            </Card>
+            {!managed && (
+              <Card className="min-w-0 shadow-sm md:col-start-1 md:row-start-3">
+                <CardContent className="p-4">
+                  <Button
+                    variant="ghost"
+                    className="w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50"
+                    onClick={logout}
+                  >
+                    <LogOut className="mr-3" size={20} />
+                    로그아웃
+                  </Button>
+                </CardContent>
+              </Card>
+            )}
 
             {/* App Info */}
             <div className="mt-2 text-center text-gray-500 md:col-span-2">
