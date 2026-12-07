@@ -111,7 +111,7 @@ WHERE current_database() = 'heliumdb' AND id = :'roster_id'::uuid
 회원 신상 정보와 입회 근거는 `users`가 정본이다. 자동·관리자 승인 시 최초 접수 시각, 승인 시각과 카카오가 확인한 회칙·회원 개인정보 수집이용 두 약관의 동의 근거를 동문 UUID에 연결한다. 본인이 확인한 양력 생년월일과 현재 주소, 주소에서 결정한 지부는 함께 저장한다. 기존 회원의 신상정보 보완은 보완 시각으로만 기록한다. [제품 기준](../product/planning-proposal.md#비영리민간단체-등록용-회원명부)
 
 - [회원 신상 정보 SQL](../../scripts/add-member-details.sql)의 대상 DB와 `users` 변경을 확인한다. 개발 기본 실행은 트랜잭션 검토 후 롤백한다. 적용할 때만 `psql -X -v ON_ERROR_STOP=1 -v apply=true -f scripts/add-member-details.sql`을 사용하고 새 연결에서 카탈로그를 대조한다.
-- 운영에 다섯 컬럼과 두 CHECK가 있으면 같은 DDL을 다시 실행하지 않는다. 가입 개편을 게시하기 전에 개발에서 검증한 `clear_ended_member_details()` 함수와 `users_clear_ended_member_details` 트리거의 정의를 운영에 적용한다. 전후 회원 수와 신상정보가 입력된 행 수를 대조하고, 새 읽기 전용 연결에서 두 환경의 함수·트리거 정의와 활성 상태를 확인한다.
+- 개발·운영에는 다섯 컬럼, 검증된 CHECK 두 개와 탈퇴·사망 정리 트리거가 있다. 상태 변경 후 `clear_ended_member_details()`의 정의와 `users_clear_ended_member_details`의 활성 상태를 새 읽기 전용 연결에서 확인한다. 새 환경에 설치할 때는 기존 객체를 먼저 대조하고 필요한 DDL만 실행한다.
 - 사무국은 기준일 회원의 입회·의결권과 신상정보를 확인하고 서울시 제출 명부를 직접 작성한다. [회원명부 제출 기준](../product/planning-proposal.md#비영리민간단체-등록용-회원명부)
 
 ### 동문 사망 처리
