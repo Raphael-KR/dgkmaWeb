@@ -1,5 +1,6 @@
+import { accountingCore } from "./accounting-core.mjs";
 import { join } from "node:path";
-import { home, readJson, writeJson } from "./rights-onboarding-files.mjs";
+import { home, readJson, serializeRecord, writeJson } from "./rights-onboarding-files.mjs";
 import { alreadyNamed, welcomePreview } from "./rights-onboarding-plan.mjs";
 import { ensureNotice, verifyPersonal } from "./rights-onboarding-direct.mjs";
 import * as k from "./rights-kakao.mjs";
@@ -189,7 +190,7 @@ export async function executePlan(
 ) {
   if (apply && k.mcpOnly()) hold("카카오톡 쓰기는 수동 처리 대기");
   let journal = await readJournal();
-  let saved = JSON.stringify(journal);
+  let saved = serializeRecord(journal);
   const issues = new Map(),
     entrants = [],
     welcomeChecks = [];
@@ -205,7 +206,7 @@ export async function executePlan(
   }
   async function save() {
     if (!apply || blockWrites) return;
-    const value = JSON.stringify(journal);
+    const value = serializeRecord(journal);
     if (value === saved) return;
     await writeJson(journalPath, journal);
     saved = value;
@@ -222,7 +223,7 @@ export async function executePlan(
     // Reload the platform's reservation and receipt even when the child timed out.
     try {
       journal = await readJson(journalPath);
-      saved = JSON.stringify(journal);
+      saved = serializeRecord(journal);
     } catch (cause) {
       const error = new Error("환영 처리 후 진행 원장을 다시 열 수 없습니다.", { cause });
       error.journalUnavailable = true;
@@ -241,16 +242,18 @@ export async function executePlan(
         Object.keys(journal.welcomes).filter((h) => journal.welcomes[h]?.keys?.includes(key)),
       );
       if (s.welcomeClaim) linked.add(s.welcomeClaim);
-      if (linked.size > 1 || (s.welcomed && !linked.size))
-        hold("회원별 환영 게시 예약·영수증 연결 확인 필요");
+      const action = accountingCore("route", {
+        claimCount:linked.size, welcomed:!!s.welcomed, apply:!!apply, target:!!p.target, hasIssue:!!p.issue,
+        hasPersonalEvidence:!!(s.firstGreeting || s.direct || s.invite),
+      });
       for (const hash of linked) claims.add(hash);
       if (s.allocations && !p.fees.some((f) => s.allocations.includes(f.allocation)))
         hold("해당 연도에 다른 입금으로 처리한 이력 있음 · 재초대 확인 필요");
       s.allocations ??= p.fees.map((f) => f.allocation);
-      if (apply && !linked.size) {
+      if (action === "advance") {
         delete s.issue;
         await one(plan, p, s, unlocked, save, beforeWrite);
-      } else if (p.target && !p.issue && (linked.size || s.firstGreeting || s.direct || s.invite)) {
+      } else if (action === "verify") {
         delete s.issue;
         const f = assertIdentity(plan, p, verifyScope);
         if (s.targetId && s.targetId !== f.id) hold("이 회원의 이전 작업과 친구 ID 불일치");

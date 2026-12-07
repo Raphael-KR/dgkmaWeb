@@ -163,7 +163,7 @@ export default function Profile() {
               </CardContent>
             </Card>
 
-            <PaymentSection />
+            <PaymentSection ledgerVerifiedThrough={membership?.ledgerVerifiedThrough} />
 
             {/* Actions */}
             <Card className="min-w-0 shadow-sm md:col-start-1 md:row-start-2">

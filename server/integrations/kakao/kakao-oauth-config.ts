@@ -21,8 +21,6 @@ export class KakaoOAuthConfigurationError extends Error {
   }
 }
 
-const KAKAO_BASE_SCOPE = "name,profile_image,account_email,birthday,phone_number";
-const KAKAO_PRODUCTION_SCOPE = `${KAKAO_BASE_SCOPE},plusfriends`;
 const DGKMA_DEV_DOMAIN =
   /^dc5e5541-525b-4ad6-b914-2d2db70cb4a9-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.replit\.dev$/;
 const KAKAO_REDIRECT_URIS = {
@@ -88,19 +86,14 @@ export function buildKakaoAuthorizeUrl(
   state: string,
   requestBirthConsent = false,
 ): string {
-  const scope = config.environment === "production" ? KAKAO_PRODUCTION_SCOPE : KAKAO_BASE_SCOPE;
   const params = new URLSearchParams({
     client_id: config.restApiKey,
     redirect_uri: config.redirectUri,
     response_type: "code",
-    scope: config.birthDateScopeEnabled ? `${scope},birthyear` : scope,
     state,
   });
   if (config.registrationTerms)
     params.set("service_terms", Object.values(config.registrationTerms).join(","));
-  // Normal signup uses the app's configured required and optional account items.
-  if (config.registrationTerms && config.birthDateScopeEnabled)
-    params.delete("scope");
   if (config.birthDateScopeEnabled && requestBirthConsent)
     params.set("scope", "birthyear,birthday");
   return `https://kauth.kakao.com/oauth/authorize?${params.toString()}`;

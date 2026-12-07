@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
+import { accountingCore } from "./accounting-core.mjs";
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
@@ -8,12 +9,27 @@ export const home =
   process.env.DGKMA_AUTOMATION_APP === "1"
     ? join(userInfo().homedir, "Playground/dgkmaWeb/local-backups/rights-onboarding/")
     : fileURLToPath(new URL("../../local-backups/rights-onboarding/", import.meta.url));
-export const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+// JSON transport uses ordered entries so Swift sees the original property order.
+function recordValue(value) {
+  if (value === null || value === undefined) return { kind: "null" };
+  if (Array.isArray(value)) return {kind:"array", items:Array.from(value,recordValue)};
+  switch (typeof value) {
+    case "object": return {kind:"object", fields:Object.entries(value)
+      .filter(([,v]) => v !== undefined)
+      .map(([key,v]) => ({key,value:recordValue(v)}))};
+    case "string": return {kind:"string",value};
+    case "number": return Number.isFinite(value) ? {kind:"number",number:value} : {kind:"null"};
+    case "boolean": return {kind:String(value)};
+    default: throw new Error("승인 기록에 지원되지 않는 값이 있습니다.");
+  }
+}
+export const digest = value => accountingCore("digest",recordValue(value));
+export const serializeRecord = value => accountingCore("record",recordValue(value));
 export const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
 export async function writeJson(path, value) {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const tmp = path + "." + randomUUID() + ".tmp";
-  await writeFile(tmp, JSON.stringify(value, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+  await writeFile(tmp, serializeRecord(value), { flag: "wx", mode: 0o600 });
   await rename(tmp, path);
 }
 export function receiptPath(scope) {

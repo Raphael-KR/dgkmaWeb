@@ -18,13 +18,16 @@ install -m 0755 "$project/../Extensions/kakao/scripts/accounting-kakaocli" "$wor
 for script in dgkma-automation-daily.mjs ibk-daily-ledger.mjs general-ledger-review.mjs rights-member-onboarding.mjs; do
     cp "$project/scripts/$script" "$workflow/scripts/"
 done
-for module in rights-kakao rights-onboarding-files rights-onboarding-daily rights-onboarding-pending rights-onboarding-plan rights-onboarding-run rights-onboarding-direct ledger-review-notion ledger-classification ledger-evidence; do
+for module in accounting-core rights-kakao rights-onboarding-files rights-onboarding-daily rights-onboarding-pending rights-onboarding-plan rights-onboarding-run rights-onboarding-direct ledger-review-notion ledger-classification ledger-evidence; do
     cp "$project/scripts/lib/$module.mjs" "$workflow/scripts/lib/"
 done
 cp "$project/scripts/lib/ibk-worker-report.schema.json" "$workflow/scripts/lib/"
 cp "$project/$assets/kakao-invite.txt" "$project/$assets/kakao-welcome.txt" "$workflow/$assets/"
 cp "$project/$ledger/ibk-transactions.mjs" "$project/$ledger/compare-ibk.mjs" "$workflow/$ledger/"
 
+/usr/bin/xcrun swiftc -O -target "$(uname -m)-apple-macosx14.0" \
+    -module-cache-path "$build/module-cache" "$project/scripts/lib/AccountingCore.swift" -o "$workflow/scripts/lib/AccountingCore"
+/usr/bin/codesign --force --sign - --options runtime --timestamp=none "$workflow/scripts/lib/AccountingCore"
 /usr/bin/xcrun swiftc -O -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$build/module-cache" "$src/main.swift" -o "$executable"
 /usr/bin/codesign --force --sign - --options runtime --timestamp=none "$app"

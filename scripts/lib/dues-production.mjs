@@ -2,6 +2,12 @@ import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import pg from "pg";
 import { readAnnualMembership } from "../../server/modules/dues/annual-membership.ts";
+import {
+  hasLedgerReviewTime,
+  lastVerifiedDeposit,
+  readLedgerReview,
+  recordVerifiedLedgerReview,
+} from "../../server/modules/dues/ledger-review.ts";
 import { koreaCalendarDay } from "../../shared/domain/korea-date.ts";
 import { developmentClient } from "./dues-db-preview.mjs";
 import {
@@ -48,7 +54,9 @@ async function evidence(db) {
     rows: [result],
   } = await db.query(`SELECT
     (SELECT coalesce(jsonb_agg(to_jsonb(r)-'id' ORDER BY year,role,version),'[]') FROM public.dues_rates r) AS rates,
-    (SELECT coalesce(jsonb_agg(to_jsonb(r)-'id' ORDER BY year,reviewed_on,kind,member_id),'[]')
+    (SELECT coalesce(jsonb_agg(CASE WHEN to_jsonb(r)->>'data_through_time' IS NULL
+      THEN to_jsonb(r)-'id'-'data_through_time' ELSE to_jsonb(r)-'id' END
+      ORDER BY year,reviewed_on,kind,member_id),'[]')
       FROM public.dues_source_reviews r WHERE r.kind IN ('ledger','roles','relink')
       OR EXISTS (SELECT 1 FROM public.dues_member_roles mr WHERE mr.review_id=r.id)) AS reviews,
     (SELECT coalesce(jsonb_agg((to_jsonb(r)-'id'-'review_id') || jsonb_build_object(
@@ -59,14 +67,19 @@ async function evidence(db) {
 }
 
 async function installEvidence(db, source) {
+  const reviewTimeColumn = (await hasLedgerReviewTime(db)) ? ",data_through_time" : "";
+  requireMatch(
+    reviewTimeColumn || !source.reviews.some((review) => review.data_through_time != null),
+    "입금 시각이 있는 검산 근거를 이전하려면 운영 검산 시각 컬럼을 먼저 적용하세요.",
+  );
   await db.query(
     `INSERT INTO public.dues_rates(year,role,version,effective_on,monthly,annual,source)
     SELECT year,role,version,effective_on,monthly,annual,source FROM jsonb_populate_recordset(NULL::public.dues_rates,$1)`,
     [JSON.stringify(source.rates)],
   );
   await db.query(
-    `INSERT INTO public.dues_source_reviews(year,reviewed_on,data_through,kind,member_id,confirmed,source)
-    SELECT year,reviewed_on,data_through,kind,member_id,confirmed,source FROM jsonb_populate_recordset(NULL::public.dues_source_reviews,$1)`,
+    `INSERT INTO public.dues_source_reviews(year,reviewed_on,data_through,kind,member_id,confirmed,source${reviewTimeColumn})
+    SELECT year,reviewed_on,data_through,kind,member_id,confirmed,source${reviewTimeColumn} FROM jsonb_populate_recordset(NULL::public.dues_source_reviews,$1)`,
     [JSON.stringify(source.reviews)],
   );
   await db.query(
@@ -287,6 +300,7 @@ export async function runProduction(mode, input) {
       expectedProductionTotals(input.totals, receipts, target),
     );
     let membership;
+    const reviewTimeInstalled = await hasLedgerReviewTime(prod);
     if (mode !== "preview") {
       requireMatch(
         !reconciliation.mismatches,
@@ -298,9 +312,18 @@ export async function runProduction(mode, input) {
           !remaining.added.length && !remaining.corrected.length,
           "반영 후 운영 원입금 차이가 있습니다.",
         );
+        if (reviewTimeInstalled) {
+          const through = lastVerifiedDeposit(receipts);
+          requireMatch(
+            (await readLedgerReview(dev)) === through,
+            "개발의 검산 기록과 실제 입금 범위가 다릅니다.",
+          );
+          await recordVerifiedLedgerReview(prod, through);
+        }
       }
       if (input.initial) membership = await compareMembers(dev, prod, koreaCalendarDay());
     }
+    const recordedThrough = await readLedgerReview(prod);
     await prod.query("COMMIT");
     return {
       mode,
@@ -309,6 +332,8 @@ export async function runProduction(mode, input) {
       added: changes.added.length,
       corrected: changes.corrected.length,
       memberYearDifferences: reconciliation.mismatches,
+      recordedThrough,
+      reviewTimeInstalled,
       protectedTarget,
       referenceCounts,
       membership,

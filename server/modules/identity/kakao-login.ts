@@ -120,15 +120,17 @@ export async function completeKakaoAuthorization(
       const needsDetails = Boolean(
         candidate && !candidate.hasAccount && candidate.status !== "동문회 탈퇴자",
       );
-      await regenerateSession(req);
-      req.session.cookie.maxAge = applicationSessionDuration;
-      req.session.kakaoApplication = {
-        profile,
-        needsDetails,
-        startedAt: oauthGeneration.startedAt.getTime(),
-        expiresAt: Date.now() + applicationSessionDuration,
-      };
-      await saveSession(req);
+      await context.saveKakaoApplicationSession(oauthGeneration, async () => {
+        await regenerateSession(req);
+        req.session.cookie.maxAge = applicationSessionDuration;
+        req.session.kakaoApplication = {
+          profile,
+          needsDetails,
+          startedAt: oauthGeneration.startedAt.getTime(),
+          expiresAt: Date.now() + applicationSessionDuration,
+        };
+        await saveSession(req);
+      });
       const suggestion = needsDetails ? birthSuggestion : undefined;
       return res.status(202).json({ requiresApplication: true, ...(suggestion && { suggestion }) });
     }

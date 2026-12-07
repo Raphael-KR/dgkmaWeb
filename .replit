@@ -9,7 +9,12 @@ packages = ["vim", "chromium"]
 [deployment]
 deploymentTarget = "autoscale"
 build = ["npm", "run", "build"]
-run = ["npm", "run", "start"]
+run = [
+  "env",
+  "KAKAO_PROD_REGISTRATION_TERMS=dgkma_bylaws_20260228,dgkma_member_privacy_20261207",
+  "KAKAO_PROD_BIRTH_DATE_SCOPE_ENABLED=1",
+  "npm", "run", "start",
+]
 
 [[ports]]
 localPort = 5000

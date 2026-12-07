@@ -26,13 +26,17 @@ export async function enterAccountPassword(page, keyCenters) {
     const accountInput = document.getElementById('in_cus_acn');
     const passwordInput = document.getElementById('acnt_pwd');
     const image = document.querySelector('#acnt_pwd_layout img[id="imgSingle"]');
+    const businessNumberReady = document.getElementById('rnno')?.value.length === 7;
     if (accountInput?.value.replace(/[^0-9]/g, '') !== account || passwordInput?.value !== '' || !image) return null;
     const { left, right, top, bottom } = image.getBoundingClientRect();
     if (right <= left || bottom <= top || getComputedStyle(image).visibility !== 'visible') return null;
-    return { left, right, top, bottom };
+    return { left, right, top, bottom, businessNumberReady };
   }, { origin: bankOrigin, path: inquiryPath, account: accountNumber });
   if (!keypad) {
     throw new Error('일반회계 계좌의 기업은행 빠른조회 화면에서 비밀번호 칸을 비우고 키패드를 열어 주세요.');
+  }
+  if (!keypad.businessNumberReady) {
+    throw new Error('사업자번호 7자리를 먼저 입력한 뒤 계좌비밀번호 키패드를 열어 주세요.');
   }
 
   if (!Array.isArray(keyCenters) || keyCenters.length !== 10) {

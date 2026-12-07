@@ -87,7 +87,7 @@ test("missing selected variables are reported by name only", () => {
   );
 });
 
-test("development authorization excludes the production-only channel scope", () => {
+test("development authorization uses the app's consent settings and matching callback", () => {
   const config = resolveKakaoOAuthConfig({ ...completeEnv });
   const state = "request-specific-oauth-state";
   const authorizeUrl = new URL(buildKakaoAuthorizeUrl(config, state));
@@ -98,15 +98,7 @@ test("development authorization excludes the production-only channel scope", () 
   assert.equal(authorizeUrl.searchParams.get("response_type"), "code");
   assert.equal(authorizeUrl.searchParams.get("state"), state);
   assert.equal(authorizeUrl.searchParams.has("client_secret"), false);
-  const scope = authorizeUrl.searchParams.get("scope") ?? "";
-  assert.deepEqual(scope.split(",").sort(), [
-    "account_email",
-    "birthday",
-    "name",
-    "phone_number",
-    "profile_image",
-  ]);
-  assert.doesNotMatch(scope, /account_ci|ci/);
+  assert.equal(authorizeUrl.searchParams.has("scope"), false);
 
   const tokenBody = buildKakaoTokenBody(config, "authorization-code");
   assert.equal(tokenBody.get("client_id"), "dev-rest");
@@ -115,36 +107,27 @@ test("development authorization excludes the production-only channel scope", () 
   assert.equal(tokenBody.get("code"), "authorization-code");
 });
 
-test("Kakao birthyear is requested only for the enabled environment", () => {
+test("only a birth consent retry in an enabled app requests birthyear and birthday", () => {
   const environment = { ...completeEnv, KAKAO_DEV_BIRTH_DATE_SCOPE_ENABLED: "1" };
   const development = resolveKakaoOAuthConfig(environment);
   const production = resolveKakaoOAuthConfig({ ...environment, REPLIT_DEPLOYMENT: "1" });
-  const scope = (config: typeof development) =>
-    new URL(buildKakaoAuthorizeUrl(config, "request-specific-oauth-state")).searchParams
-      .get("scope")
-      ?.split(",") ?? [];
-  assert.ok(scope(development).includes("birthyear"));
-  assert.ok(scope(development).includes("birthday"));
-  assert.ok(!scope(development).includes("shipping_address"));
-  assert.ok(!scope(production).includes("birthyear"));
+  const scope = (config: typeof development, retry: boolean) => {
+    const url = new URL(buildKakaoAuthorizeUrl(config, "request-specific-oauth-state", retry));
+    return url.searchParams.get("scope");
+  };
+  assert.equal(scope(development, false), null);
+  assert.equal(scope(development, true), "birthyear,birthday");
+  assert.equal(scope(production, true), null);
 });
 
-test("production authorization includes the Kakao channel scope", () => {
+test("production authorization uses the production app's consent settings", () => {
   const config = resolveKakaoOAuthConfig({
     ...completeEnv,
     REPLIT_DEPLOYMENT: "1",
   });
   const authorizeUrl = new URL(buildKakaoAuthorizeUrl(config, "production-state"));
-  const scope = authorizeUrl.searchParams.get("scope") ?? "";
-
-  assert.deepEqual(scope.split(",").sort(), [
-    "account_email",
-    "birthday",
-    "name",
-    "phone_number",
-    "plusfriends",
-    "profile_image",
-  ]);
+  assert.equal(authorizeUrl.searchParams.get("client_id"), config.restApiKey);
+  assert.equal(authorizeUrl.searchParams.has("scope"), false);
 });
 
 test("legacy production redirect URI is rejected without exposing its value", () => {

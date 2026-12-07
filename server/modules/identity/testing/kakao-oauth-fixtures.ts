@@ -224,7 +224,11 @@ export async function startServer(
       next();
     });
   }
-  const server = await registerRoutes(app, { ...dependencies, kakaoOAuthStateStore });
+  const server = await registerRoutes(app, {
+    saveKakaoApplicationSession: (_generation, save) => save(),
+    ...dependencies,
+    kakaoOAuthStateStore,
+  });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);

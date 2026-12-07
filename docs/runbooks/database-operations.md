@@ -111,6 +111,7 @@ WHERE current_database() = 'heliumdb' AND id = :'roster_id'::uuid
 회원 신상 정보와 입회 근거는 `users`가 정본이다. 자동·관리자 승인 시 최초 접수 시각, 승인 시각과 카카오가 확인한 회칙·회원 개인정보 수집이용 두 약관의 동의 근거를 동문 UUID에 연결한다. 본인이 확인한 양력 생년월일과 현재 주소, 주소에서 결정한 지부는 함께 저장한다. 기존 회원의 신상정보 보완은 보완 시각으로만 기록한다. [제품 기준](../product/planning-proposal.md#비영리민간단체-등록용-회원명부)
 
 - [회원 신상 정보 SQL](../../scripts/add-member-details.sql)의 대상 DB와 `users` 변경을 확인한다. 개발 기본 실행은 트랜잭션 검토 후 롤백한다. 적용할 때만 `psql -X -v ON_ERROR_STOP=1 -v apply=true -f scripts/add-member-details.sql`을 사용하고 새 연결에서 카탈로그를 대조한다.
+- 개발·운영에는 다섯 컬럼, 검증된 CHECK 두 개와 탈퇴·사망 정리 트리거가 있다. 상태 변경 후 `clear_ended_member_details()`의 정의와 `users_clear_ended_member_details`의 활성 상태를 새 읽기 전용 연결에서 확인한다. 새 환경에 설치할 때는 기존 객체를 먼저 대조하고 필요한 DDL만 실행한다.
 - 사무국은 기준일 회원의 입회·의결권과 신상정보를 확인하고 서울시 제출 명부를 직접 작성한다. [회원명부 제출 기준](../product/planning-proposal.md#비영리민간단체-등록용-회원명부)
 
 ### 동문 사망 처리
@@ -150,9 +151,9 @@ node --import tsx scripts/record-alumni-death.ts --id "$ROSTER_ID" --apply "$PRE
 
 ### 개발 권리회원 판정
 
-회비수입원장과 회원별 배분을 대조한 뒤, 실제 확인한 마지막 입금 일시를 한국 시간으로 기록한다. 예를 들어 12월 1일 정오 입금까지 대조했다면 ‘12월 1일 12시 00분 입금까지 검산 완료’로 표시한다. 원장에 날짜만 있으면 그 정밀도를 유지한다. 사무국은 월말 마감이나 월별 자격 명단 확정 작업을 수행하지 않는다.
+회비수입원장과 회원별 배분을 대조한 뒤, 실제 확인한 마지막 입금 일시를 한국 시간으로 기록한다. 예를 들어 12월 1일 정오 입금까지 대조했다면 ‘12월 1일 12시 00분 입금까지 검산 완료’로 표시한다. 각 환경에서 실제로 대조가 끝난 입금까지만 표시한다. 같은 날 뒤에 들어온 미반영 입금은 해당 환경의 검산 범위에서 제외한다. 원장에 날짜만 있으면 그 정밀도를 유지한다. 사무국은 월말 마감이나 월별 자격 명단 확정 작업을 수행하지 않는다.
 
-현행 [개발 CLI](../../scripts/annual-dues-decisions.ts)의 `--ledger-through YYYY-MM-DD --on YYYY-MM-DD`는 각각 마지막 입금일과 검산한 날짜만 저장한다. Replit 개발 셸에서 `node --import tsx scripts/annual-dues-decisions.ts`에 두 인수를 전달하면 미리보기 후 롤백하고, `--apply`를 추가하면 반영한다. 같은 날 어느 입금까지 대조했는지는 이 기록으로 구분할 수 없다. 홈페이지 등급은 기장된 납부액으로 조회 때 계산한다. [권리회원 판정 설계](../product/annual-dues-database-design.md#판정과-홈페이지-표시)
+Mac 프로젝트 루트의 [회비 동기화 CLI](../../scripts/sync-dues-development.mjs)에서 `--verify`로 원장·피벗·회원별 배분을 읽기 전용으로 대조한다. `--record-review`는 같은 대조에서 차이가 0건일 때 개발 DB의 검산 기록만 저장한다. 일반 기장의 `--apply`도 거래 반영과 대조가 모두 성공한 뒤 같은 트랜잭션에서 검산 범위를 기록한다. 두 명령 모두 원본 입금 일시를 읽으며 시각을 수동으로 입력할 필요가 없다. 관리자 ‘회비수입’과 회원 ‘내 정보 → 회비 관리’에서 확인할 수 있다. [권리회원 판정 설계](../product/annual-dues-database-design.md#판정과-홈페이지-표시)
 
 ## 게시판·사진첩 이전
 

@@ -3,6 +3,12 @@ import { isDeepStrictEqual } from "node:util";
 import { developmentClient, sameReceipt } from "./dues-db-preview.mjs";
 import { bankKey, memberIdentity, uniqueRosterId } from "./dues-sync-plan.mjs";
 import { readDuesSheets } from "./dues-sheets.mjs";
+import {
+  hasLedgerReviewTime,
+  lastVerifiedDeposit,
+  readLedgerReview,
+  recordVerifiedLedgerReview,
+} from "../../server/modules/dues/ledger-review.ts";
 
 const hash = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 
@@ -218,13 +224,14 @@ export async function reconcileMembers(client, wanted) {
 }
 
 export async function runWorker(mode, input) {
-  if (!["snapshot", "preview", "apply", "verify"].includes(mode))
+  if (!["snapshot", "preview", "apply", "record-review", "verify"].includes(mode))
     throw new Error("개발 DB 실행 모드를 확인하세요.");
   const { grid, bank, unidentified } = await readDuesSheets(true);
   const sourceVersion = hash([grid.map((r) => [r.slice(0, 14), r.slice(16, 26)]), bank]);
   if (mode !== "snapshot" && sourceVersion !== input.sourceVersion)
     throw new Error("대조 도중 구글 장부가 바뀌었습니다. 현재 원장으로 다시 실행하세요.");
-  const write = mode === "apply";
+  const applyReceipts = mode === "apply";
+  const write = applyReceipts || mode === "record-review";
   const client = developmentClient({ write });
   try {
     await client.connect();
@@ -233,7 +240,7 @@ export async function runWorker(mode, input) {
       .rows[0];
     if (target.db !== "heliumdb" || target.role !== process.env.PGUSER)
       throw new Error("Replit 개발 DB 확인 실패");
-    if (write) {
+    if (applyReceipts) {
       // Same lock order as the original import and withdrawal paths.
       if (Object.keys(input.inferred).length)
         await client.query("LOCK TABLE public.users IN SHARE ROW EXCLUSIVE MODE");
@@ -245,6 +252,8 @@ export async function runWorker(mode, input) {
       await client.query(
         "LOCK TABLE public.dues_receipts,public.payments IN SHARE ROW EXCLUSIVE MODE",
       );
+    } else if (mode === "record-review") {
+      await client.query("LOCK TABLE public.dues_receipts,public.payments IN SHARE MODE");
     }
     const state = await readState(client);
     if (mode === "snapshot") {
@@ -283,13 +292,15 @@ export async function runWorker(mode, input) {
     const changes = classify(state, input.receipts);
     confirmBank(changes, state, bank, input.proofs);
     await eligible(client, changes, state);
-    if (write) await applyChanges(client, changes);
+    if (applyReceipts) await applyChanges(client, changes);
     const added = changes.added.length,
       corrected = changes.corrected.length;
     const members = await reconcileMembers(client, input.totals);
     if (mode !== "preview") {
       const pending =
-        write && (added || corrected) ? classify(await readState(client), input.receipts) : changes;
+        applyReceipts && (added || corrected)
+          ? classify(await readState(client), input.receipts)
+          : changes;
       if (pending.added.length || pending.corrected.length || members.mismatches)
         throw new Error(
           "재검산 차이: 원입금 " +
@@ -299,6 +310,16 @@ export async function runWorker(mode, input) {
             "건",
         );
     }
+    const checkedThrough =
+      mode === "preview" && (added || corrected || members.mismatches)
+        ? null
+        : lastVerifiedDeposit(input.receipts);
+    const reviewTimeInstalled = await hasLedgerReviewTime(client);
+    if (mode === "record-review" && !reviewTimeInstalled)
+      throw new Error("개발 DB의 원장 검산 시각 컬럼을 먼저 적용하세요.");
+    if (write && reviewTimeInstalled && checkedThrough)
+      await recordVerifiedLedgerReview(client, checkedThrough);
+    const recordedThrough = await readLedgerReview(client);
     let onboarding, currentRights;
     if (mode === "verify" && input.checkCurrent?.ids?.length) {
       const memberChecks = await import("./rights-ledger-members.mjs");
@@ -324,6 +345,9 @@ export async function runWorker(mode, input) {
     return {
       added,
       corrected,
+      checkedThrough,
+      recordedThrough,
+      reviewTimeInstalled,
       onboarding,
       pendingResults,
       currentRights,

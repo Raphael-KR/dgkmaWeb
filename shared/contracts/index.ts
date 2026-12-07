@@ -223,6 +223,8 @@ export type MembershipStatus = {
   annualDues: number | null;
   lastPaidOn: string | null;
   dataThrough: string | null;
+  // Global reconciled deposit cutoff, ISO day or a Korea timestamp when the source has a time.
+  ledgerVerifiedThrough: string | null;
   currentYearPayment: { createdAt: string | null } | null;
 };
 

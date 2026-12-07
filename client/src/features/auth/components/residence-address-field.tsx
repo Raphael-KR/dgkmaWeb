@@ -94,7 +94,9 @@ export function ResidenceAddressField({ initialAddress = "" }: { initialAddress?
         />
       )}
       {searchError && (
-        <p role="status" className="text-sm text-muted-foreground">{searchError}</p>
+        <p role="status" className="text-sm text-muted-foreground">
+          {searchError}
+        </p>
       )}
       {parts.base && (
         <>
@@ -132,7 +134,9 @@ export function ResidenceAddressField({ initialAddress = "" }: { initialAddress?
           {residenceAddressHint}
         </p>
       )}
-      <p aria-live="polite" className="text-sm">{branch && "소속 지부 · " + branch}</p>
+      <p aria-live="polite" className="text-sm">
+        {branch && "소속 지부 · " + branch}
+      </p>
     </div>
   );
 }

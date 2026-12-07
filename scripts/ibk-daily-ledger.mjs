@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { accountingCore } from "./lib/accounting-core.mjs";
 import { randomUUID } from "node:crypto";
 import { link, mkdir, readFile, readdir, unlink } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
@@ -200,33 +201,13 @@ export async function verifyDailyProof(job, window, proof, now = new Date()) {
   requireMatch(
     plan.ledger === receiptPath(ledger.scope) &&
       plan.ledgerHash === digest(ledger) &&
-      ledger.checks.database === "heliumdb" &&
-      sameWindow(window, ledger.scope),
+      ledger.checks.database === "heliumdb",
     "ledger_mismatch",
   );
-  requireMatch(
-    count(window.bankAdded) &&
-      count(window.annualAdded) &&
-      window.bankAdded <= ledger.scope.newCount &&
-      window.annualAdded <= ledger.scope.newCount,
-    "invalid_counts",
-  );
-  requireMatch(
-    Array.isArray(proof.unclassifiedRows) &&
-      proof.unclassifiedRows.every((row) => Number.isSafeInteger(row) && row >= 4),
-    "invalid_unclassified_rows",
-  );
-  const rows = new Set([
-    ...proof.unclassifiedRows,
-    ...ledger.scope.unclassified.map((item) => item.row),
-  ]);
-  return {
-    status: "verified",
-    newTransactions: ledger.scope.newCount,
-    bankAdded: window.bankAdded,
-    annualAdded: window.annualAdded,
-    unclassified: rows.size,
-  };
+  return accountingCore("proof", {
+    window, scope:ledger.scope, bankAdded:window.bankAdded, annualAdded:window.annualAdded,
+    rows:proof.unclassifiedRows, previouslyOpen:ledger.scope.unclassified.map(item => item.row),
+  });
 }
 // A submit marker is written before the bank click and may disappear after collection.
 // Only an exact, current marker can authorize reading the previously submitted result.

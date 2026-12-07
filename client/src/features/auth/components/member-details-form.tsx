@@ -6,6 +6,7 @@ import { formatKoreanDate } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import type { OwnRegistration } from "@shared/contracts/member-registration";
 import { useAuth } from "../hooks/use-auth";
+import { KAKAO_LOGIN_START } from "../lib/auth";
 import { readRegistrationDetails, RegistrationDetailsFields } from "./registration-details-fields";
 
 const detailsApi = "/api/users/registration-details";
@@ -81,7 +82,7 @@ export function MemberDetailsForm({ onSaved }: { onSaved: () => void }) {
             </Button>
           </form>
         ) : registration.termsAvailable ? (
-          <a className="underline" href="/api/auth/kakao/start">
+          <a className="underline" href={KAKAO_LOGIN_START}>
             카카오에서 동의 항목 확인하기
           </a>
         ) : (

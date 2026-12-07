@@ -1,3 +1,4 @@
+import { accountingCore } from "./lib/accounting-core.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdir, readdir, rmdir } from "node:fs/promises";
 import { resolve, join } from "node:path";
@@ -199,14 +200,12 @@ export function reviewRows(window, bank, annual) {
 }
 
 export async function questionMarker(dir, command, date, count, now = new Date()) {
-  requireValue(day(date) === dates.format(now), "question_date_mismatch");
+  const action = accountingCore("question", {command,date:day(date),today:dates.format(now),count:Number.isSafeInteger(count) ? count : null});
   const reservation = join(dir, date + ".question");
-  if (command === "claim") {
-    requireValue(Number.isSafeInteger(count) && count > 0, "empty_question");
+  if (action === "claim") {
     await mkdir(dir, { recursive: true, mode: 0o700 });
     return { status: (await marker(reservation)) ? "claimed" : "already_reserved" };
   }
-  requireValue(command === "asked", "unknown_question_action");
   // A missing reservation gives ENOENT. Do not acknowledge a question that was never claimed.
   await marker(join(reservation, "asked"));
   return { status: "asked" };

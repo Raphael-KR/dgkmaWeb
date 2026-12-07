@@ -1,3 +1,4 @@
+import { accountingCore } from "./accounting-core.mjs";
 import { buildDuesReceipts, duesSheetSections, isAnonymous, stableKey } from "./dues-source.mjs";
 import { reconcileDuesPivots } from "./dues-pivots.mjs";
 
@@ -178,7 +179,7 @@ export function prepareDues({ grid, bank, anchors, detached, roster }, originalR
   const keys = new Set(result.receipts.map((r) => r.receiptKey));
   if (!keys.size || keys.size !== result.receipts.length)
     throw new Error("원입금 식별자 중복 또는 빈 원장");
-  const byMember = new Map(),
+  const allocations = [],
     anonymous = new Set(review.unallocated),
     cleared = new Set(detached);
   for (const row of rows) {
@@ -188,17 +189,13 @@ export function prepareDues({ grid, bank, anchors, detached, roster }, originalR
     else if (anonymous.has(row.sourceKey) || isAnonymous(row)) member = "unallocated";
     else member = review.overrides[row.sourceKey] ?? review.members[row.label];
     if (!member) throw new Error("회원 연결이 없는 회비수입 " + row.sheetRow + "행");
-    const k = member.toLowerCase() + "/" + row.year;
-    const values = byMember.get(k) ?? { count: 0, amount: 0 };
-    values.count++;
-    values.amount += row.amount;
-    byMember.set(k, values);
+    allocations.push({member, year:row.year, amount:row.amount});
   }
   return {
     receipts: result.receipts,
     proofs,
     inferred,
-    totals: Object.fromEntries(byMember),
+    totals: accountingCore("dues", allocations),
     years: pivots.years,
   };
 }

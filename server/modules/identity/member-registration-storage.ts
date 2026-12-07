@@ -10,6 +10,22 @@ import { regionFromResidenceAddress } from "@shared/domain/residence-address";
 import { users } from "@shared/schema";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { db } from "../../db";
+import type { KakaoOAuthGeneration } from "./kakao-identity";
+import {
+  assertKakaoOAuthGenerationActive,
+  lockRegistrationIdentities,
+} from "./registration-support";
+
+export async function saveKakaoApplicationSession(
+  generation: KakaoOAuthGeneration,
+  save: () => Promise<void>,
+) {
+  await db.transaction(async (tx) => {
+    await lockRegistrationIdentities(tx, generation.kakaoId, generation.email);
+    await assertKakaoOAuthGenerationActive(tx, generation);
+    await save();
+  });
+}
 
 export function admissionRecord(
   applicationVersion: string,

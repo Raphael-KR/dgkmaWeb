@@ -1,19 +1,18 @@
 import { PublicHeading } from "@/components/public-heading";
 import { useScrollToTop } from "@/hooks/use-scroll-to-top";
-import { useState } from "react";
 import { Link } from "wouter";
 import { PublicLayout } from "@/app/layout/public-layout";
 import { usePublicPageSeo } from "@/lib/seo";
 import { trackEvent } from "@/lib/analytics";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { LoginModal } from "@/features/auth";
+import { kakaoLogin } from "@/features/auth";
 import { CheckCircle2, LogIn } from "lucide-react";
 
 const steps = [
   {
-    title: "카카오로 본인 확인",
-    desc: "이름과 휴대전화번호를 확인하고 동문회 회칙과 개인정보 동의 항목을 확인합니다.",
+    title: "카카오 간편가입",
+    desc: "카카오에서 본인을 확인하고 동문회 회칙과 개인정보 수집·이용에 동의합니다.",
   },
   {
     title: "회원 신상신고와 입회 신청",
@@ -37,7 +36,6 @@ const duties = [
 ];
 
 export default function AboutJoin() {
-  const [loginOpen, setLoginOpen] = useState(false);
   usePublicPageSeo("/about/join");
   useScrollToTop();
 
@@ -134,14 +132,13 @@ export default function AboutJoin() {
             className="font-bold"
             onClick={() => {
               trackEvent("membership_join_started", { provider: "kakao" });
-              setLoginOpen(true);
+              kakaoLogin("/");
             }}
           >
             <LogIn size={18} className="mr-2" /> 카카오로 가입하기
           </Button>
         </div>
       </div>
-      <LoginModal open={loginOpen} onOpenChange={setLoginOpen} returnTo="/" />
     </PublicLayout>
   );
 }

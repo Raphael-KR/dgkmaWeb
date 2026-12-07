@@ -1,10 +1,9 @@
 import { PublicHeading } from "@/components/public-heading";
 import { useScrollToTop } from "@/hooks/use-scroll-to-top";
-import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { LoginModal, useAuth } from "@/features/auth";
+import { kakaoLogin, useAuth } from "@/features/auth";
 import { PublicLayout } from "@/app/layout/public-layout";
 import { publicQuickLinks } from "@/app/layout/nav-items";
 import { usePublicPageSeo } from "@/lib/seo";
@@ -14,7 +13,6 @@ import { SITE_NAME } from "@shared/site";
 import communityLogoSvg from "@assets/public-home/community-logo-white.svg?raw";
 
 export function PublicHome() {
-  const [loginOpen, setLoginOpen] = useState(false);
   const [location] = useLocation();
   const { user } = useAuth();
 
@@ -49,7 +47,7 @@ export function PublicHome() {
                   </Link>
                 </Button>
               ) : (
-                <Button size="lg" variant="kakao" onClick={() => setLoginOpen(true)}>
+                <Button size="lg" variant="kakao" onClick={() => kakaoLogin("/")}>
                   <LogIn size={18} className="mr-2" /> 카카오로 로그인
                 </Button>
               )}
@@ -162,14 +160,12 @@ export function PublicHome() {
               </Link>
             </Button>
           ) : (
-            <Button size="lg" variant="kakao" onClick={() => setLoginOpen(true)}>
+            <Button size="lg" variant="kakao" onClick={() => kakaoLogin("/")}>
               <LogIn size={18} className="mr-2" /> 카카오로 시작하기
             </Button>
           )}
         </div>
       </section>
-
-      <LoginModal open={loginOpen} onOpenChange={setLoginOpen} returnTo="/" />
     </PublicLayout>
   );
 }

@@ -1,4 +1,5 @@
-import { day, timestamp, won } from './ibk-transactions.mjs';
+import { accountingCore } from '../../../../scripts/lib/accounting-core.mjs';
+import { day, timestamp, won, warmColumn } from './ibk-transactions.mjs';
 
 function sheetBlock(input, startColumn) {
   const parsed = input?.structuredContent ?? input;
@@ -52,6 +53,10 @@ function entries(block, type, from, to) {
   if (!Number.isSafeInteger(block?.firstRow) || block.firstRow < 1 || !Array.isArray(block.values)) {
     throw new Error(type + '에는 실제 범위의 firstRow와 values가 필요합니다.');
   }
+  const bank = type === 'bank';
+  warmColumn('timestamp',block.values.map(r => r[bank ? 1 : 0]));
+  warmColumn('won',bank ? block.values.map(r => r[4]) : block.values.flatMap(r => [r[2],r[3]]));
+  if (bank) warmColumn('blankWon',block.values.flatMap(r => [r[2],r[3]]));
   const found = [], issues = [];
   let splitTime = null;
   for (const [i, cells] of block.values.entries()) {
@@ -98,29 +103,23 @@ export function ledgerEntries(input, type, from, to) {
   return entries(sheetBlock(input, type === 'bank' ? 'A' : 'B'), type, from, to);
 }
 
-function differences(expected, actual) {
-  const groups = new Map();
-  for (const row of actual) {
-    const key = keyOf(row);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(row);
-  }
-  const missing = [], matches = [], conflicts = [];
-  const norm = value => String(value ?? '').normalize('NFKC').trim();
-  for (const item of expected) {
-    const group = groups.get(keyOf(item));
-    if (!group?.length) { missing.push(item.number); continue; }
-    const differing = row => ['description','bankMemo'].filter(field => norm(row[field]) && norm(item[field]) && norm(row[field]) !== norm(item[field]));
-    const best = group.findIndex(row => differing(row).length === 0);
-    const [actualRow] = group.splice(Math.max(0,best), 1);
-    matches.push({transaction:item.number, row:actualRow.row});
-    const fields = differing(actualRow);
-    if (fields.length) conflicts.push({row:actualRow.row, fields});
-  }
-  return { matches, missing, extraRows: [...groups.values()].flat().map(r => r.row), conflicts };
+function encodePair(expected, actual) {
+  const codes = new Map([['', 0]]);
+  const code = value => {
+    if (!codes.has(value)) codes.set(value, codes.size);
+    return codes.get(value);
+  };
+  const text = value => code(String(value ?? '').normalize('NFKC').trim());
+  const encode = (row, index) => ({
+    key:code(keyOf(row)), index, description:text(row.description), memo:text(row.bankMemo),
+  });
+  return {
+    expected:expected.map(row => encode(row, row.number)),
+    actual:actual.map(row => encode(row, row.row)),
+  };
 }
 
-export function compareBooks({ inquiry, bank, annual, checkpoint, settlement }) {
+export function prepareComparison({ inquiry, bank, annual, checkpoint, settlement }) {
   if (inquiry?.account !== '기업' || !Array.isArray(inquiry.transactions)) throw new Error('기업은행 기장용 결과 전체가 필요합니다.');
   const { from, to } = inquiry;
   const expected = inquiry.transactions.map((r, i) => ({ number: i + 1, at: r.at, amount: r.credit - r.debit, balance: r.balance, description:r.description, bankMemo:r.bankMemo }));
@@ -137,20 +136,31 @@ export function compareBooks({ inquiry, bank, annual, checkpoint, settlement }) 
       if (anchors.length !== 1) issues.push(type + ' 검산 기준 거래의 시트 출현 횟수 ' + anchors.length);
       else relevant = relevant.filter(r => r.row >= anchors[0].row);
     }
-    return differences(expected, relevant);
+    return encodePair(expected, relevant);
   };
-  const bankResult = compare(bank, 'bank'), annualResult = compare(annual, 'annual');
-  let totals = null;
+  const pairs = [compare(bank, 'bank'), compare(annual, 'annual')];
+  let amounts = null;
   if (settlement) {
-    settlement = settlementValues(settlement);
-    const checksum = won(settlement.checksum), pivot = won(settlement.pivot);
-    totals = { checksum, pivot, difference: checksum - pivot };
-    if (settlement.opening != null && settlement.closing != null) {
-      totals.balanceChange = won(settlement.closing) - won(settlement.opening);
-      if (totals.balanceChange !== checksum) issues.push('계좌 기초·기말잔액 차이와 체크썸 불일치');
+    const s = settlementValues(settlement);
+    amounts = {checksum:won(s.checksum), pivot:won(s.pivot)};
+    if (s.opening != null && s.closing != null) {
+      amounts.opening = won(s.opening);
+      amounts.closing = won(s.closing);
     }
-    if (totals.difference !== 0) issues.push('체크썸과 결산 피벗 불일치');
   }
-  const matched = [bankResult,annualResult].every(r => r.missing.length === 0 && r.extraRows.length === 0 && r.conflicts.length === 0);
-  return { from, to, count: expected.length, matched: matched && issues.length === 0, issues, bank: bankResult, annual: annualResult, totals };
+  return {from,to,count:expected.length,issues,calculation:{pairs,settlement:amounts}};
+}
+
+export function finishComparison(prepared, result) {
+  const {from,to,count} = prepared;
+  const [bank, annual] = result.books;
+  const totals = result.totals ?? null;
+  const issues = [...prepared.issues, ...result.issues];
+  const matched = [bank,annual].every(r => !r.missing.length && !r.extraRows.length && !r.conflicts.length);
+  return {from,to,count,matched:matched && !issues.length,issues,bank,annual,totals};
+}
+
+export function compareBooks(input) {
+  const prepared = prepareComparison(input);
+  return finishComparison(prepared, accountingCore('books', prepared.calculation));
 }

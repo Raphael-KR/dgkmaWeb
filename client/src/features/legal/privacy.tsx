@@ -6,7 +6,7 @@ export default function Privacy() {
   usePublicPageSeo("/privacy");
 
   return (
-    <LegalPage title="개인정보 처리방침" revisionDate="2026년 12월 6일">
+    <LegalPage title="개인정보 처리방침" revisionDate="2026년 12월 7일">
       {/* 제1조 개인정보의 처리목적 */}
       <section>
         <h3 className="text-lg font-semibold mb-3 tp-text-body">제1조 (개인정보의 처리목적)</h3>
@@ -40,7 +40,7 @@ export default function Privacy() {
           제2조 (개인정보의 처리 및 보유기간)
         </h3>
         <div className="space-y-2 text-gray-700">
-          <p>① 회원 개인정보는 회원 탈퇴 시 지체없이 삭제합니다.</p>
+          <p>① 회원이 탈퇴하면 홈페이지 가입 프로필을 지체 없이 삭제합니다.</p>
           <p>
             ② 가입 승인 거부·승인 취소 후에는 관리자 재심사를 위해 신청정보와 기존 회원정보를
             보존합니다. 카카오 연결과 기존 게시물·회비·명부 연결을 유지하며, 다시 승인되기 전에는
@@ -48,11 +48,8 @@ export default function Privacy() {
             뒤 신청정보만 삭제하며, 기존 계정과 글·회비·명부 연결은 미승인 상태로 보존합니다.
           </p>
           <p>
-            ③ 탈퇴·가입 거부·승인 취소 이전에 시작한 로그인이 종료 처리를 우회하지 못하도록, 카카오
-            회원번호와 소문자 이메일의 원문 대신 SESSION_SECRET 기반 HMAC-SHA-256 identity hash와
-            종료 시각을 보안 목적으로 보유합니다. 각 identity key별 최신 marker 1건만 유지하며,
-            종료보다 먼저 시작된 OAuth를 차단하고 새로 시작한 OAuth에는 현재 회원 승인 상태를 다시
-            적용합니다.
+            ③ 탈퇴·가입 거부·승인 취소 전에 시작된 로그인 요청을 차단하기 위해, 홈페이지는 계정을
+            구별하는 값을 만들어 마지막 처리 시각과 함께 보관합니다.
           </p>
           <p>④ 다만, 다음의 정보에 대해서는 아래의 이유로 명시한 기간 동안 보존합니다:</p>
           <ul className="list-disc list-inside ml-4 space-y-1">
@@ -67,8 +64,8 @@ export default function Privacy() {
             </li>
           </ul>
           <p>
-            ⑤ 회원 탈퇴는 내 정보의 설정 화면에서 신청할 수 있으며, 카카오 연결 해제와 회원 개인정보
-            삭제를 함께 처리합니다.
+            ⑤ 회원은 내 정보의 설정 화면에서 탈퇴를 신청할 수 있습니다. 탈퇴하면 홈페이지와 카카오
+            계정의 연결을 해제합니다.
           </p>
           <p>
             ⑥ 생년월일과 현재 주소는 회원 자격 유지 기간 동안 관리합니다. 탈퇴·사망으로 회원 신상
@@ -123,13 +120,11 @@ export default function Privacy() {
                 카카오가 제공한 출생연도와 양력 생일을 본인이 확인합니다. 값이 없거나 음력이면
                 홈페이지에서 양력 생년월일을 입력합니다.
               </li>
-              <li>
-                선택 동의항목: 프로필 이미지, 운영 앱의 카카오톡 채널 추가 상태 및 내역
-              </li>
+              <li>선택 동의항목: 프로필 이미지, 운영 앱의 카카오톡 채널 추가 상태 및 내역</li>
               <li>
                 국내 주소는 카카오 우편번호 서비스에서 기본주소를 선택한 뒤 홈페이지에서 상세주소를
-                입력할 수 있습니다. 해외 주소를 포함해 전체 주소를 직접 입력할 수도 있습니다.
-                회원이 확인한 주소를 저장하고 그 주소로 지부를 정합니다.
+                입력할 수 있습니다. 해외 주소를 포함해 전체 주소를 직접 입력할 수도 있습니다. 회원이
+                확인한 주소를 저장하고 그 주소로 지부를 정합니다.
               </li>
               <li>
                 카카오 회원번호: 동의항목과 구분되는 로그인 및 계정 식별용 내부 연결 식별자로
@@ -143,9 +138,7 @@ export default function Privacy() {
                 ※ 카카오톡 채널 추가 상태 및 내역은 동문회 공지 및 경조사 알림 수신을 위한 공식 채널
                 추가와 채널 관계 확인에 사용합니다.
               </li>
-              <li>
-                ※ 선택 항목에 동의하지 않아도 가입할 수 있습니다.
-              </li>
+              <li>※ 선택 항목에 동의하지 않아도 가입할 수 있습니다.</li>
               <li>※ 카카오 닉네임은 수집하지 않습니다.</li>
             </ul>
           </div>
@@ -167,11 +160,11 @@ export default function Privacy() {
       </section>
 
       {/* 제4조 개인정보의 제3자 제공 */}
-      <section>
+      <section id="third-party-provision">
         <h3 className="text-lg font-semibold mb-3 tp-text-body">제4조 (개인정보의 제3자 제공)</h3>
         <div className="space-y-2 text-gray-700">
           <p>① 동문회는 원칙적으로 이용자의 개인정보를 제3자에게 제공하지 않습니다.</p>
-          <p>② 다만, 다음의 경우에는 예외로 합니다:</p>
+          <p>② 동문회는 다음의 경우에 필요한 범위에서 개인정보를 제공합니다.</p>
           <ul className="list-disc list-inside ml-4 space-y-1">
             <li>이용자가 사전에 동의한 경우</li>
             <li>
@@ -179,6 +172,32 @@ export default function Privacy() {
               요구가 있는 경우
             </li>
           </ul>
+          <h4 className="font-medium pt-2">③ 서울특별시에 제출하는 회원명부</h4>
+          <p>
+            동문회는 비영리민간단체 등록을 신청하거나 등록 후 서울특별시가 법령에 따라 등록요건
+            확인을 위해 회원명부를 요구하는 경우, 명부에 기재해야 하는 회원의 정보만 별도 동의 없이
+            제공합니다.
+          </p>
+          <dl className="legal-detail-grid">
+            <dt className="font-medium">제공받는 자</dt>
+            <dd>서울특별시</dd>
+            <dt className="font-medium">이용 목적</dt>
+            <dd>비영리민간단체 등록 심사 및 등록요건 유지 여부 점검</dd>
+            <dt className="font-medium">제공 항목</dt>
+            <dd>성명, 생년월일, 주소, 연락처(전화번호), 동문회 가입일자</dd>
+            <dt className="font-medium">서울특별시의 보유·이용기간</dt>
+            <dd>서울특별시가 공공기록물 관리 법령에 따라 해당 등록 서류에 적용하는 보존기간</dd>
+            <dt className="font-medium">제공 근거</dt>
+            <dd>
+              「개인정보 보호법」 제15조제1항제2호 및 제17조제1항제2호, 「비영리민간단체 지원법」
+              제4조제1항 및 같은 법 시행령 제3조제1항제4호
+            </dd>
+          </dl>
+          <p>
+            <a href="https://news.seoul.go.kr/gov/archives/78765" className="underline">
+              서울특별시 등록 안내 및 회원명부 서식
+            </a>
+          </p>
         </div>
       </section>
 
@@ -297,9 +316,8 @@ export default function Privacy() {
             신청 삭제는 카카오 연결 해제 후 신청정보만 삭제하며 회원 탈퇴로 처리하지 않습니다.
           </p>
           <p>
-            ③ 회원 탈퇴 시 동일 카카오 회원번호 또는 소문자 기준 동일 이메일의 신청정보를 함께
-            삭제하며, 복원 곤란한 카카오 회원번호·소문자 이메일 HMAC marker에는 원문·프로필 등
-            신청정보를 저장하지 않습니다.
+            ③ 회원이 탈퇴하면 같은 카카오 회원번호나 이메일로 접수한 가입 신청정보도 함께
+            삭제합니다. 로그인 보안 기록은 제2조제3항에 따라 보관합니다.
           </p>
           <p>④ 파기의 절차 및 방법은 다음과 같습니다:</p>
           <ul className="list-disc list-inside ml-4 space-y-1">

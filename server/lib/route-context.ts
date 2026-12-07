@@ -22,12 +22,14 @@ import { createDefaultEventSourceReader } from "../modules/events/routes";
 import { registeredRosterCount } from "../modules/registry/roster";
 import {
   getOwnRegistrationDetails,
+  saveKakaoApplicationSession,
   saveOwnRegistrationDetails,
 } from "../modules/identity/member-registration-storage";
 
 const memberRegistrationStorage = { getOwnRegistrationDetails, saveOwnRegistrationDetails };
 
 export type RouteDependencies = {
+  saveKakaoApplicationSession?: typeof saveKakaoApplicationSession;
   memberRegistrationStorage?: typeof memberRegistrationStorage;
   registeredRosterCount?: () => Promise<number>;
   getUserForAdmin?: AdminUserLookup;
@@ -115,6 +117,8 @@ export function createRouteContext(dependencies: RouteDependencies = {}) {
   const eventParseTimeoutMs = 60_000;
 
   return {
+    saveKakaoApplicationSession:
+      dependencies.saveKakaoApplicationSession ?? saveKakaoApplicationSession,
     memberRegistrationStorage: dependencies.memberRegistrationStorage ?? memberRegistrationStorage,
     getRegistrationTerms,
     requireAdmin,

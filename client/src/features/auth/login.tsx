@@ -6,8 +6,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { SiteLogo } from "@/components/site-brand";
 import { SITE_NAME } from "@shared/site";
-import { SignupConsentLinks } from "./components/signup-consent-links";
-import { kakaoLogin } from "./lib/auth";
+import { KAKAO_LOGIN_START } from "./lib/auth";
 
 export default function Login() {
   const [, setLocation] = useLocation();
@@ -18,11 +17,6 @@ export default function Login() {
       setLocation("/");
     }
   }, [user, setLocation]);
-
-  // 서버의 카카오 OAuth 시작 경로로 이동하므로 브라우저 SDK 초기화는 필요 없다.
-  const handleKakaoLogin = () => {
-    kakaoLogin();
-  };
 
   if (isLoading) {
     return (
@@ -46,35 +40,28 @@ export default function Login() {
                 동문 여러분과의 소통과 네트워킹을 위한 통합 플랫폼입니다.
               </p>
 
-              <Button
-                variant="kakao"
-                className="w-full py-4 px-6 rounded-xl mb-3"
-                onClick={handleKakaoLogin}
-                disabled={isLoading}
-              >
-                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M12 3c5.799 0 10.5 3.664 10.5 8.185 0 4.52-4.701 8.184-10.5 8.184a13.5 13.5 0 0 1-1.658-.1L5.5 21l1.072-3.85a7.55 7.55 0 0 1-1.997-5.065C4.575 6.664 9.201 3 15 3z" />
-                </svg>
-                <span>카카오로 시작하기</span>
+              <Button asChild variant="kakao" className="w-full py-4 px-6 rounded-xl mb-3">
+                <a href={KAKAO_LOGIN_START}>
+                  <svg
+                    aria-hidden="true"
+                    className="w-5 h-5"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                  >
+                    <path d="M12 3c5.799 0 10.5 3.664 10.5 8.185 0 4.52-4.701 8.184-10.5 8.184a13.5 13.5 0 0 1-1.658-.1L5.5 21l1.072-3.85a7.55 7.55 0 0 1-1.997-5.065C4.575 6.664 9.201 3 15 3z" />
+                  </svg>
+                  <span>카카오로 시작하기</span>
+                </a>
               </Button>
 
-              <div
-                aria-label="카카오 로그인 개인정보 안내"
-                className="text-sm text-gray-600 leading-relaxed mb-4 text-left"
+              <a
+                href="/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-gray-600 underline"
               >
-                <p>
-                  <strong>필수</strong> 이름, 이메일, 휴대전화번호, 출생연도, 생일
-                </p>
-                <p>
-                  <strong>선택</strong> 프로필 사진
-                </p>
-                <p>
-                  카카오에서 동문회 회칙과 회원 개인정보 수집·이용에 동의한 뒤, 홈페이지에서 양력
-                  생년월일과 현재 주소를 확인합니다. 확인한 주소로 지부가 정해집니다.
-                </p>
-              </div>
-
-              <SignupConsentLinks />
+                개인정보 처리방침
+              </a>
             </div>
           </CardContent>
         </Card>
