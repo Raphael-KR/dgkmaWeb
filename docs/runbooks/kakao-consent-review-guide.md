@@ -8,6 +8,8 @@
 
 ## 콘솔 설정값
 
+운영 앱에서 출생연도와 생일을 필수로 신청할 때에는 [가입 안내](https://dgkma.org/login), [개편 예정 개인정보 처리방침](https://dgkma.org/privacy#registration-update), [회원 개인정보 수집 및 이용 동의 전문](https://dgkma.org/documents/consent/member-privacy-20261207.html)이 비로그인으로 열리고 필수 항목·목적이 일치하는지 확인한다. 사전 공개 기간에는 현재 운영 가입 절차와 개편 후 적용할 문안을 구분해 표시한다. 아래 콘솔 설정은 운영 가입 개편 전까지 적용한다.
+
 카카오 디벨로퍼스 콘솔에서 아래 문구를 그대로 사용한다.
 
 ```text
