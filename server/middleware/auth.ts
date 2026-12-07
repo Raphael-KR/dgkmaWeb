@@ -1,4 +1,8 @@
 import type { RequestHandler } from "express";
+import {
+  needsMemberConfirmation,
+  type RegistrationTermTags,
+} from "@shared/contracts/member-registration";
 import { getErrorType } from "../lib/safe-logging";
 
 export const requireAuthenticated: RequestHandler = (req, res, next) => {
@@ -37,16 +41,49 @@ export function createRequireAdmin(getUser: AdminUserLookup): RequestHandler {
   };
 }
 
+const memberConfirmationPaths = new Set([
+  "/auth/me",
+  "/auth/logout",
+  "/auth/kakao/start",
+  "/auth/kakao/authorize",
+  "/auth/kakao/application",
+  "/users/registration-details",
+]);
+
 // 세션 행 삭제 후 늦게 저장된 요청도 다음 API 접근에서 승인 상태를 다시 확인한다.
 export function createVerifiedSessionGuard(
-  getUser: (userId: string) => Promise<{ isVerified: boolean | null } | undefined>,
+  getUser: (userId: string) => Promise<
+    | {
+        isVerified: boolean | null;
+        memberDetailsConfirmedAt?: Date | null;
+        memberDetailsVersion?: string | null;
+      }
+    | undefined
+  >,
+  getRegistrationTerms: () => RegistrationTermTags | undefined = () => undefined,
 ): RequestHandler {
   return async (req, res, next) => {
     if (!req.session?.userId) return next();
     try {
       const user =
         typeof req.session.userId === "string" ? await getUser(req.session.userId) : undefined;
-      if (user?.isVerified) return next();
+      if (user?.isVerified) {
+        if (
+          !needsMemberConfirmation(user, req.session.memberServiceTerms, getRegistrationTerms())
+        ) {
+          return next();
+        }
+        const path = req.path.replace(/\/$/, "");
+        const canContinue =
+          req.baseUrl === "/api" &&
+          (memberConfirmationPaths.has(path) || (req.method === "DELETE" && path === "/users/me"));
+        if (canContinue) return next();
+        res.set("Cache-Control", "private, no-store").status(403).json({
+          code: "MEMBER_DETAILS_REQUIRED",
+          message: "동문회 회원정보 확인을 마친 뒤 이용해 주세요.",
+        });
+        return;
+      }
       delete req.session.userId;
       req.session.destroy((error) => {
         if (error)

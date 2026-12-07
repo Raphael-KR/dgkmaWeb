@@ -3,15 +3,40 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import session from "express-session";
 import { kakaoLoginUpdates, type KakaoMemberLogin } from "../kakao-login-updates";
+
 import type { AlumniRecord, User } from "@shared/schema";
+import type { RegistrationTerms } from "@shared/contracts/member-registration";
 import { type KakaoOAuthConfig } from "../../../integrations/kakao/kakao-oauth-config";
 import type { PendingRegistrationReviewInput } from "../../../storage";
 import { registerRoutes, type RouteDependencies } from "../../../routes";
+import { createVerifiedSessionGuard } from "../../../middleware/auth";
 import type { KakaoOAuthStateBinding, KakaoOAuthStateStore } from "../kakao-oauth-state";
 import { KAKAO_OAUTH_STATE_TTL_MS } from "../kakao-oauth-state";
 
+export const termTags = { bylaws: "bylaws_v1", privacy: "privacy_v1" };
+const agreedAt = "2026-07-12T00:00:00Z";
+export const termProof = {
+  bylaws: { tag: termTags.bylaws, agreed: true, agreedAt },
+  privacy: { tag: termTags.privacy, agreed: true, agreedAt },
+} satisfies RegistrationTerms;
+export function kakaoTermsResponse(id: number | string, tags = termTags) {
+  return Response.json({
+    id,
+    service_terms: Object.values(tags).map((tag) => ({
+      tag,
+      agreed: true,
+      required: true,
+      agreed_at: agreedAt,
+    })),
+  });
+}
+export const registrationDetails = {
+  birthDate: "1999-03-01",
+  residenceAddress: "경기 성남시 분당구 판교역로 231",
+};
 export const config: KakaoOAuthConfig = {
   environment: "development",
+  registrationTerms: termTags,
   restApiKey: "route-rest-key",
   clientSecret: "route-client-secret",
   redirectUri: "https://dev.example/kakao-callback",
@@ -35,10 +60,11 @@ export function takeKakaoResponse(responses: Response[]): Response {
   return response;
 }
 
-export function kakaoResponses(userInfo = newKakaoUserInfo) {
+export function kakaoResponses(userInfo = newKakaoUserInfo, agreedTags = termTags) {
   const responses = [
     new Response(JSON.stringify({ access_token: "test-access-token" })),
     new Response(JSON.stringify(userInfo)),
+    kakaoTermsResponse(userInfo.id, agreedTags),
   ];
   return async () => takeKakaoResponse(responses);
 }
@@ -70,6 +96,8 @@ export const createdUser: User = {
   birthday: null,
   birthdayType: null,
   isLeapMonth: null,
+  memberDetailsConfirmedAt: null,
+  memberDetailsVersion: null,
   activityRegion: null,
   affiliation: null,
   joinedAt: null,
@@ -147,12 +175,23 @@ export async function startServer(
   options: {
     failStartSessionSave?: boolean;
     synchronizeAuthorizeRequests?: boolean;
+    enforceMemberConfirmation?: boolean;
   } = {},
 ) {
   const app = express();
   const kakaoOAuthStateStore = dependencies.kakaoOAuthStateStore ?? kakaoOAuthStateStoreDouble();
   app.use(express.json());
   app.use(session({ secret: "test-session-secret", resave: false, saveUninitialized: false }));
+  const authStorage = dependencies.kakaoAuthStorage;
+  if (options.enforceMemberConfirmation && authStorage) {
+    app.use(
+      ["/api", "/objects"],
+      createVerifiedSessionGuard(
+        (id) => authStorage.getUser(id),
+        () => dependencies.getKakaoOAuthConfig?.().registrationTerms,
+      ),
+    );
+  }
   if (options.failStartSessionSave) {
     app.use("/api/auth/kakao/start", (req, _res, next) => {
       const originalSave = req.session.save.bind(req.session);
@@ -185,7 +224,11 @@ export async function startServer(
       next();
     });
   }
-  const server = await registerRoutes(app, { ...dependencies, kakaoOAuthStateStore });
+  const server = await registerRoutes(app, {
+    saveKakaoApplicationSession: (_generation, save) => save(),
+    ...dependencies,
+    kakaoOAuthStateStore,
+  });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
@@ -211,7 +254,7 @@ export async function beginKakaoAuthorization(baseUrl: string) {
   return { cookie, location, state };
 }
 
-export async function postKakaoAuthorize(
+export async function exchangeKakaoAuthorization(
   baseUrl: string,
   body: Record<string, unknown> = { code: "test-code" },
   authorization?: { cookie: string; state: string },
@@ -225,6 +268,30 @@ export async function postKakaoAuthorize(
     },
     body: JSON.stringify({ ...body, state: started.state }),
   });
+}
+
+export async function submitKakaoApplication(baseUrl: string, response: Response) {
+  if (response.status !== 202 || !(await response.clone().json()).requiresApplication)
+    return response;
+  const cookie = response.headers.get("set-cookie");
+  assert.ok(cookie);
+  const info = await fetch(`${baseUrl}/api/auth/kakao/application`, { headers: { cookie } });
+  assert.equal(info.status, 200);
+  const { needsDetails } = await info.json();
+  return fetch(`${baseUrl}/api/auth/kakao/application`, {
+    method: "POST",
+    headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify(needsDetails ? { details: registrationDetails } : {}),
+  });
+}
+
+export async function postKakaoAuthorize(
+  baseUrl: string,
+  body?: Record<string, unknown>,
+  authorization?: { cookie: string; state: string },
+) {
+  const response = await exchangeKakaoAuthorization(baseUrl, body, authorization);
+  return submitKakaoApplication(baseUrl, response);
 }
 
 export async function createAdminSession(baseUrl: string): Promise<string> {

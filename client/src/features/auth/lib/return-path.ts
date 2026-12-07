@@ -1,5 +1,14 @@
 export const AUTH_RETURN_PATH_KEY = "auth:returnTo";
 
+export function rememberAuthReturnPath(path: string) {
+  if (!path.startsWith("/") || path.startsWith("//")) return;
+  try {
+    sessionStorage.setItem(AUTH_RETURN_PATH_KEY, path);
+  } catch {
+    // A blocked browser store falls back to the home page.
+  }
+}
+
 export function consumeAuthReturnPath(): string {
   let destination = "/";
   try {

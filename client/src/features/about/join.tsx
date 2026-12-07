@@ -1,20 +1,27 @@
 import { PublicHeading } from "@/components/public-heading";
 import { useScrollToTop } from "@/hooks/use-scroll-to-top";
-import { useState } from "react";
 import { Link } from "wouter";
 import { PublicLayout } from "@/app/layout/public-layout";
 import { usePublicPageSeo } from "@/lib/seo";
 import { trackEvent } from "@/lib/analytics";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { LoginModal } from "@/features/auth";
+import { kakaoLogin } from "@/features/auth";
 import { CheckCircle2, LogIn } from "lucide-react";
 
 const steps = [
-  { title: "카카오 로그인", desc: "카카오 계정으로 간편하게 로그인합니다." },
-  { title: "졸업생 정보 자동 매칭", desc: "이름·휴대폰 번호로 동문 명부와 자동 대조됩니다." },
-  { title: "본인 정보 확인 및 보완", desc: "기수, 연락처 등 누락된 정보를 입력합니다." },
-  { title: "관리자 승인", desc: "확인 후 회원으로 승인됩니다 (보통 1~2일 이내)." },
+  {
+    title: "카카오 간편가입",
+    desc: "카카오에서 본인을 확인하고 동문회 회칙과 개인정보 수집·이용에 동의합니다.",
+  },
+  {
+    title: "회원 신상신고와 입회 신청",
+    desc: "양력 생년월일과 현재 주소를 확인해 가입을 신청합니다. 현재 주소에 따라 지부가 정해집니다.",
+  },
+  {
+    title: "명부 대조와 승인",
+    desc: "동문 명부의 한 분과 일치하면 자동 승인합니다. 사무국 확인이 필요한 분은 승인 뒤 생년월일과 주소를 보완합니다.",
+  },
   {
     title: "전체 메뉴 이용",
     desc: "게시판, 동문 명부, 회비 납부 등 모든 메뉴를 이용할 수 있습니다.",
@@ -29,7 +36,6 @@ const duties = [
 ];
 
 export default function AboutJoin() {
-  const [loginOpen, setLoginOpen] = useState(false);
   usePublicPageSeo("/about/join");
   useScrollToTop();
 
@@ -44,9 +50,6 @@ export default function AboutJoin() {
               (회칙 제7조 ~ 제9조)
             </Link>
           </p>
-          <a href="/privacy#registration-update" className="text-sm tp-text-emphasis underline">
-            가입 개편 후 적용할 개인정보 처리방침과 동의문
-          </a>
         </PublicHeading>
 
         <Card className="mb-8 border-2">
@@ -129,14 +132,13 @@ export default function AboutJoin() {
             className="font-bold"
             onClick={() => {
               trackEvent("membership_join_started", { provider: "kakao" });
-              setLoginOpen(true);
+              kakaoLogin("/");
             }}
           >
             <LogIn size={18} className="mr-2" /> 카카오로 가입하기
           </Button>
         </div>
       </div>
-      <LoginModal open={loginOpen} onOpenChange={setLoginOpen} returnTo="/" />
     </PublicLayout>
   );
 }

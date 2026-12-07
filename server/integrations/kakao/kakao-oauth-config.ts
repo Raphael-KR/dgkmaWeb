@@ -1,3 +1,8 @@
+import {
+  registrationTermTags,
+  type RegistrationTermTags,
+} from "@shared/contracts/member-registration";
+
 export type KakaoOAuthEnvironment = "development" | "production";
 
 export type KakaoOAuthConfig = Readonly<{
@@ -5,6 +10,8 @@ export type KakaoOAuthConfig = Readonly<{
   restApiKey: string;
   clientSecret: string;
   redirectUri: string;
+  birthDateScopeEnabled?: boolean;
+  registrationTerms?: RegistrationTermTags;
 }>;
 
 export class KakaoOAuthConfigurationError extends Error {
@@ -14,8 +21,6 @@ export class KakaoOAuthConfigurationError extends Error {
   }
 }
 
-const KAKAO_BASE_SCOPE = "name,profile_image,account_email,birthday,phone_number";
-const KAKAO_PRODUCTION_SCOPE = `${KAKAO_BASE_SCOPE},plusfriends`;
 const DGKMA_DEV_DOMAIN =
   /^dc5e5541-525b-4ad6-b914-2d2db70cb4a9-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.replit\.dev$/;
 const KAKAO_REDIRECT_URIS = {
@@ -23,6 +28,17 @@ const KAKAO_REDIRECT_URIS = {
     "https://dc5e5541-525b-4ad6-b914-2d2db70cb4a9-00-9l7ud0m7ov7g.sisko.replit.dev/kakao-callback",
   production: "https://dgkma.org/kakao-callback",
 } as const;
+
+export function resolveKakaoRegistrationTerms(env: NodeJS.ProcessEnv = process.env) {
+  const key =
+    env.REPLIT_DEPLOYMENT === "1"
+      ? "KAKAO_PROD_REGISTRATION_TERMS"
+      : "KAKAO_DEV_REGISTRATION_TERMS";
+  const setting = env[key]?.trim();
+  const tags = registrationTermTags(setting);
+  if (setting && !tags) throw new KakaoOAuthConfigurationError([key]);
+  return tags;
+}
 
 export function resolveKakaoOAuthConfig(env: NodeJS.ProcessEnv = process.env): KakaoOAuthConfig {
   const environment: KakaoOAuthEnvironment =
@@ -38,7 +54,7 @@ export function resolveKakaoOAuthConfig(env: NodeJS.ProcessEnv = process.env): K
     clientSecret: env[names.clientSecret]?.trim() ?? "",
     redirectUri: env[names.redirectUri]?.trim() ?? "",
   };
-  const missingVariables = Object.entries(names)
+  const missingVariables: string[] = Object.entries(names)
     .filter(([key]) => !values[key as keyof typeof values])
     .map(([, variableName]) => variableName);
 
@@ -55,19 +71,31 @@ export function resolveKakaoOAuthConfig(env: NodeJS.ProcessEnv = process.env): K
   if (missingVariables.length > 0) {
     throw new KakaoOAuthConfigurationError(missingVariables);
   }
+  const tags = resolveKakaoRegistrationTerms(env);
 
-  return Object.freeze({ environment, ...values });
+  return Object.freeze({
+    environment,
+    ...values,
+    ...(env[`${prefix}_BIRTH_DATE_SCOPE_ENABLED`] === "1" && { birthDateScopeEnabled: true }),
+    ...(tags && { registrationTerms: tags }),
+  });
 }
 
-export function buildKakaoAuthorizeUrl(config: KakaoOAuthConfig, state: string): string {
-  const scope = config.environment === "production" ? KAKAO_PRODUCTION_SCOPE : KAKAO_BASE_SCOPE;
+export function buildKakaoAuthorizeUrl(
+  config: KakaoOAuthConfig,
+  state: string,
+  requestBirthConsent = false,
+): string {
   const params = new URLSearchParams({
     client_id: config.restApiKey,
     redirect_uri: config.redirectUri,
     response_type: "code",
-    scope,
     state,
   });
+  if (config.registrationTerms)
+    params.set("service_terms", Object.values(config.registrationTerms).join(","));
+  if (config.birthDateScopeEnabled && requestBirthConsent)
+    params.set("scope", "birthyear,birthday");
   return `https://kauth.kakao.com/oauth/authorize?${params.toString()}`;
 }
 

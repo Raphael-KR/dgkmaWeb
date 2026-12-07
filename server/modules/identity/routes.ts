@@ -3,6 +3,7 @@ import type { RouteContext } from "../../lib/route-context";
 import { getErrorType } from "../../lib/safe-logging";
 import { registerKakaoAuthorizationRoutes } from "./kakao-authorization";
 import { registerProfileRoutes } from "./profile-routes";
+import { registerMemberRegistrationRoutes } from "./member-registration-routes";
 
 export function registerIdentityRoutes(app: Express, context: RouteContext): void {
   app.post("/api/auth/logout", async (req, res) => {
@@ -19,4 +20,5 @@ export function registerIdentityRoutes(app: Express, context: RouteContext): voi
 
   registerKakaoAuthorizationRoutes(app, context);
   registerProfileRoutes(app, context);
+  registerMemberRegistrationRoutes(app, context);
 }

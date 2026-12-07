@@ -7,7 +7,9 @@ import {
 } from "@shared/schema";
 import { eq, and, isNull, sql } from "drizzle-orm";
 import { db } from "../../db";
+import type { MembershipApplication } from "@shared/contracts/member-registration";
 import { normalizeNameForComparison } from "./alumni-match";
+import { admissionRecord, confirmedMemberDetails } from "../identity/member-registration-storage";
 import {
   normalizePhoneForComparison,
   lockRegistrationIdentities,
@@ -56,6 +58,7 @@ export class AlumniRecordStorage {
     name: string,
     phoneNumber: string,
     oauthStartedAt?: Date,
+    application?: MembershipApplication,
   ): Promise<User | undefined> {
     const normalizedName = normalizeNameForComparison(name);
     const normalizedPhone = normalizePhoneForComparison(phoneNumber);
@@ -106,8 +109,21 @@ export class AlumniRecordStorage {
           .update(users)
           .set({
             ...insertUser,
+            ...(application?.details &&
+              insertUser.isVerified &&
+              confirmedMemberDetails(application.details, application.serviceTerms)),
             alumniStatus: insertUser.isVerified ? "가입 완료" : "가입 대기",
             joinedAt: insertUser.isVerified ? sql`statement_timestamp()` : undefined,
+            admissionRecord:
+              application && insertUser.isVerified
+                ? admissionRecord(
+                    application.applicationVersion,
+                    application.consentVersion,
+                    "automatic",
+                    undefined,
+                    application.serviceTerms,
+                  )
+                : undefined,
             updatedAt: new Date(),
           })
           .where(and(eq(users.id, alumni.id), isNull(users.kakaoId), eq(users.isVerified, false)))

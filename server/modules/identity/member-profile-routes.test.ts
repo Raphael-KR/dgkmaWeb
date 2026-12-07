@@ -5,6 +5,7 @@ import session from "express-session";
 import type { ClientUser, InsertUser, User } from "@shared/schema";
 import { registerRoutes } from "../../routes";
 import { storage } from "../../storage";
+import { config } from "./testing/kakao-oauth-fixtures";
 
 const sessionUser: User = {
   id: "00000000-0000-4000-8000-000000000051",
@@ -22,6 +23,8 @@ const sessionUser: User = {
   birthday: "0101",
   birthdayType: "SOLAR",
   isLeapMonth: false,
+  memberDetailsConfirmedAt: null,
+  memberDetailsVersion: null,
   activityRegion: "서울특별시",
   affiliation: null,
   joinedAt: new Date("2026-07-26T00:01:00.000Z"),
@@ -52,7 +55,9 @@ async function startServer(sessionUserId?: string): Promise<TestServer> {
     res.json({ ok: true });
   });
 
-  const server = await registerRoutes(app);
+  const server = await registerRoutes(app, {
+    getKakaoOAuthConfig: () => ({ ...config, registrationTerms: undefined }),
+  });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
@@ -93,6 +98,7 @@ function clientUserResponse(user: User): { readonly user: ClientUser } {
       birthdayType: user.birthdayType,
       isLeapMonth: user.isLeapMonth,
       activityRegion: user.activityRegion,
+      needsMemberDetails: false,
       affiliation: user.affiliation,
       joinedAt: user.joinedAt?.toISOString() ?? null,
       createdAt: user.createdAt?.toISOString() ?? null,
@@ -110,25 +116,6 @@ test("GET /api/auth/me returns 401 when anonymous", async () => {
     // Then
     assert.equal(response.status, 401);
     assert.deepEqual(await response.json(), { message: "Not authenticated" });
-  } finally {
-    await server.close();
-  }
-});
-
-test("POST /api/users/activity-region returns 401 when anonymous", async () => {
-  // Given
-  const server = await startServer();
-  try {
-    // When
-    const response = await fetch(`${server.baseUrl}/api/users/activity-region`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ activityRegion: "서울특별시" }),
-    });
-
-    // Then
-    assert.equal(response.status, 401);
-    assert.deepEqual(await response.json(), { message: "Unauthorized" });
   } finally {
     await server.close();
   }
@@ -194,67 +181,16 @@ test("GET /api/auth/me returns the missing-user error when the session user no l
   }
 });
 
-test("POST /api/users/activity-region ignores a spoofed body ID and returns exactly ClientUser", async (t) => {
-  // Given
-  const updateCalls: UpdateCall[] = [];
-  const updatedUser = { ...sessionUser, activityRegion: "경기도" };
-  t.mock.method(
-    storage,
-    "updateUser",
-    async (...[userId, data]: Parameters<typeof storage.updateUser>) => {
-      updateCalls.push({ userId, data });
-      return updatedUser;
-    },
-  );
+test("the retired region endpoint cannot change a member's directory visibility", async () => {
   const server = await startServer(sessionUser.id);
   try {
     const cookie = await createSession(server);
-
-    // When
     const response = await fetch(`${server.baseUrl}/api/users/activity-region`, {
       method: "POST",
       headers: { cookie, "content-type": "application/json" },
-      body: JSON.stringify({
-        userId: "00000000-0000-4000-8000-000000000999",
-        activityRegion: "경기도",
-      }),
+      body: JSON.stringify({ activityRegion: "경기도" }),
     });
-
-    // Then
-    assert.equal(response.status, 200);
-    assert.deepEqual(updateCalls, [{ userId: sessionUser.id, data: { activityRegion: "경기도" } }]);
-    assert.deepEqual(await response.json(), clientUserResponse(updatedUser));
-  } finally {
-    await server.close();
-  }
-});
-
-test("POST /api/users/activity-region avoids storage writes for an invalid region", async (t) => {
-  // Given
-  const updateCalls: UpdateCall[] = [];
-  t.mock.method(
-    storage,
-    "updateUser",
-    async (...[userId, data]: Parameters<typeof storage.updateUser>) => {
-      updateCalls.push({ userId, data });
-      return sessionUser;
-    },
-  );
-  const server = await startServer(sessionUser.id);
-  try {
-    const cookie = await createSession(server);
-
-    // When
-    const response = await fetch(`${server.baseUrl}/api/users/activity-region`, {
-      method: "POST",
-      headers: { cookie, "content-type": "application/json" },
-      body: JSON.stringify({ activityRegion: "유효하지 않은 지역" }),
-    });
-
-    // Then
-    assert.equal(response.status, 400);
-    assert.deepEqual(await response.json(), { message: "Invalid region" });
-    assert.deepEqual(updateCalls, []);
+    assert.equal(response.status, 404);
   } finally {
     await server.close();
   }
@@ -263,7 +199,7 @@ test("POST /api/users/activity-region avoids storage writes for an invalid regio
 test("PATCH /api/users/me uses the session user and strips protected fields", async (t) => {
   // Given
   const updateCalls: UpdateCall[] = [];
-  const updatedUser = { ...sessionUser, activityRegion: "경기도" };
+  const updatedUser = { ...sessionUser, affiliation: "한의원" };
   t.mock.method(
     storage,
     "updateUser",
@@ -286,12 +222,13 @@ test("PATCH /api/users/me uses the session user and strips protected fields", as
         email: "spoofed@example.com",
         isAdmin: true,
         activityRegion: "경기도",
+        affiliation: "한의원",
       }),
     });
 
     // Then
     assert.equal(response.status, 200);
-    assert.deepEqual(updateCalls, [{ userId: sessionUser.id, data: { activityRegion: "경기도" } }]);
+    assert.deepEqual(updateCalls, [{ userId: sessionUser.id, data: { affiliation: "한의원" } }]);
     assert.deepEqual(await response.json(), clientUserResponse(updatedUser));
   } finally {
     await server.close();
@@ -309,7 +246,7 @@ test("PATCH /api/users/me returns the missing-user error when storage cannot upd
     const response = await fetch(`${server.baseUrl}/api/users/me`, {
       method: "PATCH",
       headers: { cookie, "content-type": "application/json" },
-      body: JSON.stringify({ activityRegion: "경기도" }),
+      body: JSON.stringify({ affiliation: null }),
     });
 
     // Then

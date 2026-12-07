@@ -1,9 +1,10 @@
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "../hooks/use-auth";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { Button } from "@/components/ui/button";
-import { LoginModal } from "./login-modal";
+import { kakaoLogin } from "../lib/auth";
+import { rememberAuthReturnPath } from "../lib/return-path";
 
 interface AuthGateProps {
   children: ReactNode;
@@ -14,15 +15,16 @@ interface AuthGateProps {
 export function AuthGate({ children, requireAdmin, reason }: AuthGateProps) {
   const { user, isLoading } = useAuth();
   const [location, setLocation] = useLocation();
-  const [modalOpen, setModalOpen] = useState(false);
 
   useEffect(() => {
-    if (!isLoading && !user) {
-      setModalOpen(true);
+    if (isLoading) return;
+    if (user?.needsMemberDetails) {
+      rememberAuthReturnPath(location + window.location.search + window.location.hash);
+      setLocation("/onboarding/region", { replace: true });
     }
-  }, [isLoading, user]);
+  }, [isLoading, user, location, setLocation]);
 
-  if (isLoading) {
+  if (isLoading || user?.needsMemberDetails) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <LoadingSpinner size="large" />
@@ -35,8 +37,13 @@ export function AuthGate({ children, requireAdmin, reason }: AuthGateProps) {
       <div className="theme-public min-h-screen flex items-center justify-center px-4">
         <div className="text-center max-w-sm">
           <h2 className="text-xl font-bold tp-text-body mb-2">로그인이 필요한 메뉴입니다</h2>
-          <p className="text-sm text-gray-600 mb-6">카카오 로그인 후 이용해 주세요.</p>
-          <Button variant="kakao" onClick={() => setModalOpen(true)}>
+          <p className="text-sm text-gray-600 mb-6">
+            {reason || "카카오 로그인 후 이용해 주세요."}
+          </p>
+          <Button
+            variant="kakao"
+            onClick={() => kakaoLogin(location + window.location.search + window.location.hash)}
+          >
             카카오 로그인
           </Button>
           <div className="mt-4">
@@ -45,12 +52,6 @@ export function AuthGate({ children, requireAdmin, reason }: AuthGateProps) {
             </button>
           </div>
         </div>
-        <LoginModal
-          open={modalOpen}
-          onOpenChange={setModalOpen}
-          returnTo={location}
-          reason={reason}
-        />
       </div>
     );
   }
