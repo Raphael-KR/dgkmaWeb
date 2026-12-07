@@ -1,96 +1,148 @@
-import { currentOfficerTerm, officerTerms, presidents } from "@shared/heritage/content";
+import {
+  currentOfficerTerm,
+  currentOfficers,
+  officerTerms,
+  presidents,
+} from "@shared/heritage/content";
+import type { HeritagePerson } from "@shared/heritage/types";
 import { graduationClassLabel } from "../../lib/member-labels";
+import { normalizeNameForComparison, uniqueAlumniMatch } from "./alumni-match";
 
-type Entry = {
+type RosterPerson = {
   id: string;
   name: string;
   generation: string | null;
-  position: string | null;
   admissionDate: string | null;
 };
-type Office = { current: boolean; former: boolean; honorary: boolean };
+type Alias = { userId: string; name: string };
 
-export function directoryOffices(
-  rows: Entry[],
-  aliases: { userId: string; name: string }[],
+function rosterLookup(rows: RosterPerson[], aliases: Alias[]) {
+  const byName = new Map<string, Set<RosterPerson>>();
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  function indexName(name: string, person: RosterPerson) {
+    const key = normalizeNameForComparison(name);
+    const people = byName.get(key) ?? new Set();
+    people.add(person);
+    byName.set(key, people);
+  }
+  byId.forEach((person) => indexName(person.name, person));
+  for (const { name, userId } of aliases) {
+    const person = byId.get(userId);
+    if (person) indexName(name, person);
+  }
+  return (person: HeritagePerson & { subtitle?: string }, confirmedId?: string) => {
+    const listedCohort = person.subtitle?.match(/^(\d+)기(?:\s|$)/)?.[1];
+    const cohort = person.graduationClass ?? (listedCohort ? Number(listedCohort) : undefined);
+    const candidates = Array.from(byName.get(normalizeNameForComparison(person.name)) ?? []);
+    return uniqueAlumniMatch(
+      candidates.filter(
+        (row) =>
+          (!confirmedId || row.id === confirmedId) &&
+          (!cohort || graduationClassLabel(row.generation) === `${cohort}기`) &&
+          (!person.admissionYear ||
+            row.admissionDate?.slice(0, 4) === String(person.admissionYear)),
+      ),
+    )?.id;
+  };
+}
+
+function holdsOffice(group: { id: string }) {
+  return !group.id.startsWith("former-") && group.id !== "representatives";
+}
+
+export const incumbentOfficers =
+  currentOfficers?.groups.filter(holdsOffice).flatMap((group) => group.members) ?? [];
+export type CurrentOfficeLabels = ReadonlyMap<string, readonly string[]>;
+
+export function currentOfficeLabels(
+  rows: RosterPerson[],
+  aliases: Alias[],
+  confirmedIds: ReadonlyMap<string, string>,
+): CurrentOfficeLabels {
+  const find = rosterLookup(rows, aliases);
+  const labels = new Map<string, string[]>();
+  for (const officer of incumbentOfficers) {
+    const id = find(officer, confirmedIds.get(normalizeNameForComparison(officer.name)));
+    if (!id) continue;
+    const titles = labels.get(id) ?? [];
+    for (const label of [`${currentOfficerTerm}대 ${officer.title}`, officer.subtitle]) {
+      if (label && !titles.includes(label)) titles.push(label);
+    }
+    labels.set(id, titles);
+  }
+  return labels;
+}
+
+const termTitle = /^(?:제\s*)?(\d+)(?:\s*[~～–-]\s*(\d+))?\s*대\s*(.+)$/;
+const roleName = (title: string) => title.split("(")[0].replace(/\s+/g, "");
+const executiveRoles = new Set(
+  officerTerms.flatMap(({ groups }) =>
+    groups
+      .filter(holdsOffice)
+      .flatMap(({ members }) => members.map(({ title }) => roleName(title))),
+  ),
+);
+
+function supplementaryPosition(value: string | null) {
+  const saved = value?.trim();
+  if (!saved) return null;
+  const match = termTitle.exec(saved);
+  const role = match?.[3] ?? saved;
+  if (role === "명예회장" || /^(?:부?기장|고문)$/.test(role)) return saved;
+  if (!match) return executiveRoles.has(roleName(role)) ? null : saved;
+  const start = Number(match[1]);
+  const end = Number(match[2] ?? start);
+  if (end < currentOfficerTerm) return saved;
+  if (start >= currentOfficerTerm) return null;
+  const last = currentOfficerTerm - 1;
+  return `${start === last ? start : `${start}~${last}`}대 ${role}`;
+}
+
+export function directoryPosition(id: string, saved: string | null, current: CurrentOfficeLabels) {
+  const labels = current.get(id) ?? [];
+  const supplement = supplementaryPosition(saved);
+  if (
+    supplement &&
+    !labels.some((label) => label.replace(/^\d+기\s+/, "") === supplement || label === supplement)
+  )
+    return [...labels, supplement].join(" · ");
+  return labels.join(" · ") || null;
+}
+
+export function directoryOfficeHistory(
+  rows: (RosterPerson & { position: string | null })[],
+  aliases: Alias[],
   activeRoles: ReadonlyMap<string, readonly string[]>,
 ) {
-  const office = new Map<string, Office>();
-  const byName = new Map<string, Set<string>>();
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  function indexName(name: string, id: string) {
-    const key = name.replace(/\s+/g, "");
-    const ids = byName.get(key) ?? new Set();
-    ids.add(id);
-    byName.set(key, ids);
-  }
+  const find = rosterLookup(rows, aliases);
+  const history = new Map<string, { former: boolean; honorary: boolean }>();
   for (const row of rows) {
-    indexName(row.name, row.id);
     const title = row.position?.trim() ?? "";
-    const match = /^(?:제\s*)?(\d+)(?:\s*[~～–-]\s*(\d+))?\s*대\s*(.+)$/.exec(title);
-    const start = Number(match?.[1]);
-    const end = Number(match?.[2] ?? start);
+    const match = termTitle.exec(title);
     const role = match?.[3] ?? title;
-    const datedOffice =
-      Boolean(match) &&
-      /^(?:회장|총회의장|(?:수석)?부회장|감사|(?:이사|총무|재무|기획|학술|홍보)(?:이사)?)$/.test(
-        role,
-      );
     const honorary = role === "명예회장" || activeRoles.get(row.id)?.includes("명예회장") === true;
-    office.set(row.id, {
-      current: datedOffice && start <= currentOfficerTerm && end >= currentOfficerTerm,
-      former: (datedOffice || honorary) && start < currentOfficerTerm,
+    history.set(row.id, {
+      former: Boolean(
+        match &&
+        Number(match[1]) < currentOfficerTerm &&
+        (honorary || executiveRoles.has(roleName(role))),
+      ),
       honorary,
     });
   }
-  for (const alias of aliases) if (byId.has(alias.userId)) indexName(alias.name, alias.userId);
-
-  function matchOffice(
-    name: string,
-    term: number,
-    title: string,
-    graduation?: number,
-    admission?: number,
-  ) {
-    let ids = Array.from(byName.get(name.replace(/\s+/g, "")) ?? []).filter((id) => {
-      const row = byId.get(id)!;
-      return (
-        (!graduation || graduationClassLabel(row.generation) === `${graduation}기`) &&
-        (!admission || row.admissionDate?.slice(0, 4) === String(admission))
-      );
-    });
-    if (ids.length > 1 && term === currentOfficerTerm) {
-      const office = title.split("(")[0].trim();
-      const role = office.endsWith("이사") ? "이사" : office;
-      ids = ids.filter((id) => activeRoles.get(id)?.includes(role));
-    }
-    if (ids.length !== 1) return;
-    const flags = office.get(ids[0])!;
-    if (term === currentOfficerTerm) flags.current = true;
-    if (term < currentOfficerTerm) flags.former = true;
+  function markFormer(person: HeritagePerson) {
+    const id = find(person);
+    const entry = id && history.get(id);
+    if (entry) entry.former = true;
   }
-  for (const president of presidents)
-    matchOffice(
-      president.name,
-      president.term,
-      "회장",
-      president.graduationClass,
-      president.admissionYear,
-    );
+  for (const president of presidents) {
+    if (president.term < currentOfficerTerm) markFormer(president);
+  }
   for (const { term, groups } of officerTerms) {
-    for (const group of groups) {
-      if (group.id.startsWith("former-") || group.id === "representatives") continue;
-      for (const member of group.members) {
-        const cohort = member.subtitle?.match(/^(\d+)기\s/);
-        matchOffice(
-          member.name,
-          term,
-          member.title,
-          member.graduationClass ?? (cohort ? Number(cohort[1]) : undefined),
-          member.admissionYear,
-        );
-      }
+    if (term >= currentOfficerTerm) continue;
+    for (const group of groups.filter(holdsOffice)) {
+      for (const member of group.members) markFormer(member);
     }
   }
-  return office;
+  return history;
 }

@@ -60,6 +60,7 @@ async function startServer(sessionUserId?: string): Promise<TestServer> {
   });
 
   const server = await registerRoutes(app, {
+    readCurrentOfficeLabels: async () => new Map(),
     getKakaoOAuthConfig: () => ({ ...config, registrationTerms: undefined }),
   });
   await new Promise<void>((resolve, reject) => {

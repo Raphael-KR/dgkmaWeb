@@ -229,6 +229,7 @@ export async function startServer(
     });
   }
   const server = await registerRoutes(app, {
+    readCurrentOfficeLabels: async () => new Map(),
     saveKakaoApplicationSession: (_generation, save) => save(),
     ...dependencies,
     kakaoOAuthStateStore,

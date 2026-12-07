@@ -62,6 +62,7 @@
 | DB | 개발 앱은 `PGHOST`·`PGUSER`·`PGDATABASE`가 갖춰지면 Replit `PG*`를 우선하며 그 외에는 `DATABASE_URL`을 사용한다. Drizzle은 `DATABASE_URL`을 직접 읽는다. |
 | 운영 DB 작업 | 반복 조회에는 `PROD_DATABASE_READONLY_URL`을 우선한다. 승인된 운영 변경은 `PROD_DATABASE_URL`을 해당 프로세스에서만 사용한다. [Secret 수명과 연결](docs/runbooks/database-operations.md#secret-수명과-명시적-연결) |
 | 비공개 파일 | `PRIVATE_OBJECT_DIR`은 앱의 비공개 저장소 루트다. 개발 완료본을 운영으로 이전하는 도구는 `PROD_PRIVATE_OBJECT_DIR`에 실제 운영 앱의 루트를 지정한다. |
+| 임원 동명이인 연결 | 서버가 비공개 App Storage의 `PRIVATE_OBJECT_DIR/registry/{development,production}/officer-identities/<대수>.json`을 읽는다. 각 항목은 임원명단의 `name`과 확인한 `memberId`(동문 UUID)로 구성한다. 환경별 파일을 갱신할 때 기존 세대를 대조한다. 직책은 임원명단에서 읽으며 UUID 연결은 브라우저나 공개 저장소에 싣지 않는다. |
 | 회비 시트 검산 | Replit 개발의 `GOOGLE_SERVICE_ACCOUNT_EMAIL`·`GOOGLE_PRIVATE_KEY`로 일반회계 장부를 읽는다. [회비수입원장 절차](docs/runbooks/database-operations.md#개발-회비수입원장-이관) |
 | 카카오 채널·권리회원 단톡방 | `VITE_KAKAO_CHANNEL_URL`은 공개 채널 주소다. `KAKAO_RIGHTS_GROUP_INVITE_URL`은 서버 전용이며 참여 요청 때 회원의 권리를 확인한 뒤 제공한다. |
 | 인증 진단 | `DEBUG_KAKAO_AUTH`로 필요한 진단만 활성화한다. 키·토큰·인가 코드·개인정보를 출력하지 않는다. |

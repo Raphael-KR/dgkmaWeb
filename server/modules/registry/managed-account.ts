@@ -8,6 +8,8 @@ import { profileAcademicLabel } from "../../lib/member-labels";
 import { storage } from "../../storage";
 import { identifyAccountEditor } from "../identity/account-change-history";
 import { inRoster } from "./roster";
+import { readCurrentOfficeLabels } from "./current-office-storage";
+import { directoryPosition } from "./directory-offices";
 
 export async function getManagedAccount(id: string): Promise<ManagedAccount | undefined> {
   const [row] = await db
@@ -33,15 +35,16 @@ export async function getManagedAccount(id: string): Promise<ManagedAccount | un
     .from(users)
     .where(and(inRoster, eq(users.id, id)));
   if (!row) return;
-  const [membership, payments] = await Promise.all([
+  const [membership, payments, current] = await Promise.all([
     storage.getMembershipStatus(id),
     storage.getMemberPaymentHistory(id),
+    readCurrentOfficeLabels(),
   ]);
   return {
     membership,
     payments,
     positions: {
-      position: row.position,
+      position: directoryPosition(id, row.position, current),
       regionalAssociationPosition: row.regionalAssociationPosition,
     },
     status: row.status,

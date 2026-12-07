@@ -1,7 +1,12 @@
 import type { ClientUser, User } from "@shared/schema";
 import { directoryAcademicDetails, profileAcademicLabel } from "../../lib/member-labels";
+import { directoryPosition, type CurrentOfficeLabels } from "../registry/directory-offices";
 
-export function toClientUser(user: User, needsMemberDetails: boolean): ClientUser {
+export function toClientUser(
+  user: User,
+  needsMemberDetails: boolean,
+  offices: CurrentOfficeLabels,
+): ClientUser {
   return {
     email: user.email ?? "",
     name: user.name,
@@ -9,7 +14,7 @@ export function toClientUser(user: User, needsMemberDetails: boolean): ClientUse
     academicLabel: profileAcademicLabel(user.generation, user.admissionDate),
     directoryDetails: {
       academicLabel: directoryAcademicDetails(user).academicLabel,
-      position: user.alumniPosition,
+      position: directoryPosition(user.id, user.alumniPosition, offices),
       regionalAssociationPosition: user.regionalAssociationPosition,
     },
     isVerified: user.isVerified,

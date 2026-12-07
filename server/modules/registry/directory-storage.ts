@@ -3,7 +3,13 @@ import { eq, and, like, or, asc, count, sql } from "drizzle-orm";
 import { db, pool } from "../../db";
 import { directoryAcademicDetails } from "../../lib/member-labels";
 import type { DirectoryFilter, DirectoryResult } from "@shared/contracts/directory";
-import { directoryOffices } from "./directory-offices";
+import {
+  currentOfficeLabels,
+  directoryOfficeHistory,
+  directoryPosition,
+} from "./directory-offices";
+import { readCurrentOfficeLabels } from "./current-office-storage";
+import { readOfficerIdentityBindings } from "./officer-identity-config";
 import { readAnnualMembership } from "../dues/annual-membership";
 import { inRoster, rosterName } from "./roster";
 
@@ -69,12 +75,15 @@ export class DirectoryStorage {
         : undefined,
     ]);
     const offices = aliases
-      ? directoryOffices(
+      ? directoryOfficeHistory(
           rows,
           aliases,
           new Map(memberships.map((member) => [member.id, member.activeRoles])),
         )
       : undefined;
+    const current = aliases
+      ? currentOfficeLabels(rows, aliases, await readOfficerIdentityBindings())
+      : await readCurrentOfficeLabels();
     const rightsMemberIds = new Set(
       memberships.filter(({ status }) => status.eligible === true).map(({ id }) => id),
     );
@@ -92,7 +101,7 @@ export class DirectoryStorage {
           if (row.department?.trim() === "대학원") filters.push("대학원");
           const office = offices?.get(row.id);
           if (office?.honorary) filters.push("명예회장");
-          if (office?.current) filters.push("현직임원");
+          if (current.has(row.id)) filters.push("현직임원");
           else if (office?.former) filters.push("전직임원");
         }
         return {
@@ -101,7 +110,7 @@ export class DirectoryStorage {
           generation: row.generation ?? "",
           department: row.department ?? "",
           ...directoryAcademicDetails(row),
-          position: row.position,
+          position: directoryPosition(row.id, row.position, current),
           regionalAssociationPosition: row.regionalAssociationPosition,
           isMatched: row.isMatched,
           isRightsMember,

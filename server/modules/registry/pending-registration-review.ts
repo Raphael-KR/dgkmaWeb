@@ -16,7 +16,8 @@ import { normalizePhoneForComparison, normalizedPhoneSql } from "../identity/reg
 import { normalizeNameForComparison } from "./alumni-match";
 import { toAdminPendingRegistrationDto } from "./admin-pending-registration";
 import { parsePendingUserData } from "./pending-registration-data";
-import { adminAlumniColumns } from "./admin-alumni-record";
+import { adminAlumniColumns, withDirectoryPosition } from "./admin-alumni-record";
+import { readCurrentOfficeLabels } from "./current-office-storage";
 
 import { inRoster, normalizedRosterName, normalizedAliases, hasAccount } from "./roster";
 
@@ -190,6 +191,10 @@ export async function getPendingRegistrationReviews(
             )
         : Promise.resolve([]),
     ]);
+  }
+  if (alumni.length) {
+    const offices = await readCurrentOfficeLabels();
+    alumni = alumni.map((row) => withDirectoryPosition(row, offices));
   }
   const checkedAt = new Date().toISOString();
   return registrations.map((registration) =>

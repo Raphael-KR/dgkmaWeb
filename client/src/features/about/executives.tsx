@@ -4,7 +4,7 @@ import { useScrollToTop } from "@/hooks/use-scroll-to-top";
 import { PublicLayout } from "@/app/layout/public-layout";
 import { usePublicPageSeo } from "@/lib/seo";
 
-import { currentOfficerTerm, officerTerms, presidents } from "@shared/heritage/content";
+import { currentOfficerTerm, currentOfficers, presidents } from "@shared/heritage/content";
 import type { Officer } from "@shared/heritage/types";
 
 const groupLayouts: Record<string, { grid: string; size: "lg" | "md" | "sm" }> = {
@@ -48,7 +48,6 @@ function ExecCard({ exec, size = "md" }: { exec: Officer; size?: "lg" | "md" | "
 export default function AboutExecutives() {
   usePublicPageSeo("/about/executives");
   useScrollToTop();
-  const current = officerTerms.find((term) => term.term === currentOfficerTerm);
   const president = presidents.find((person) => person.term === currentOfficerTerm);
 
   return (
@@ -65,7 +64,7 @@ export default function AboutExecutives() {
           )}
         </PublicHeading>
 
-        {current?.groups.map((group) => {
+        {currentOfficers?.groups.map((group) => {
           const layout = groupLayouts[group.id] ?? groupLayouts.directors;
           return (
             <section key={group.id} className="mb-12">

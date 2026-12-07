@@ -33,7 +33,7 @@ test("toClientUser keeps a missing creation time as JSON null", () => {
     updatedAt: null,
   };
 
-  const profile = toClientUser(user, false);
+  const profile = toClientUser(user, false, new Map());
   assert.equal(profile.createdAt, null);
   assert.equal(profile.academicLabel, null);
   assert.deepEqual(profile.directoryDetails, {
