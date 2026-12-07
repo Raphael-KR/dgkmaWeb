@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Response } from "express";
 import type { PendingRegistrationUserData } from "@shared/contracts";
+import { lunarBirthDateToSolar } from "@shared/domain/birthday";
 import {
   memberBirthDateSchema,
   type RegistrationTerms,
@@ -38,6 +39,25 @@ function readBirthday(value: unknown, type: KakaoLoginProfile["birthdayType"]): 
   // 음력에는 2월 30일도 있다. 양력은 윤년을 기준으로 2월 29일까지 허용한다.
   const lastDay = type === "LUNAR" ? 30 : new Date(Date.UTC(2000, month, 0)).getUTCDate();
   return day <= lastDay ? value : null;
+}
+
+function getBirthDateSuggestion(
+  birthYear: unknown,
+  { birthday, birthdayType, isLeapMonth }: KakaoLoginProfile,
+): RegistrationSuggestion | undefined {
+  if (typeof birthYear !== "string" || !/^\d{4}$/.test(birthYear) || !birthday || !birthdayType) {
+    return;
+  }
+  const month = birthday.slice(0, 2);
+  const day = birthday.slice(2);
+  const lunar = birthdayType === "LUNAR";
+  const candidate = lunar
+    ? lunarBirthDateToSolar(Number(birthYear), Number(month), Number(day), isLeapMonth)
+    : `${birthYear}-${month}-${day}`;
+  const parsed = memberBirthDateSchema.safeParse(candidate);
+  if (parsed.success) {
+    return { suggestedBirthDate: parsed.data, ...(lunar && { convertedFromLunar: true }) };
+  }
 }
 
 export async function readKakaoProfile(
@@ -141,16 +161,6 @@ export async function readKakaoProfile(
       : birthdayType === "LUNAR" && typeof account.is_leap_month === "boolean"
         ? account.is_leap_month
         : null;
-  const birthDate =
-    config.birthDateScopeEnabled &&
-    birthdayType === "SOLAR" &&
-    birthday &&
-    account.birthyear_needs_agreement !== true &&
-    typeof account.birthyear === "string"
-      ? memberBirthDateSchema.safeParse(
-          `${account.birthyear}-${birthday.slice(0, 2)}-${birthday.slice(2)}`,
-        )
-      : undefined;
   const serviceTerms = config.registrationTerms
     ? await readAgreedKakaoTerms(
         tokenData.access_token,
@@ -178,8 +188,8 @@ export async function readKakaoProfile(
     birthdayNeedsAgreement,
     ...(serviceTerms && { serviceTerms }),
   };
-  const suggestion: RegistrationSuggestion | undefined = birthDate?.success
-    ? { suggestedBirthDate: birthDate.data }
+  const suggestion = config.birthDateScopeEnabled
+    ? getBirthDateSuggestion(account.birthyear, profile)
     : undefined;
   return { profile, suggestion };
 }

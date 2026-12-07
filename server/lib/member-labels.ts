@@ -1,3 +1,5 @@
+import type { users } from "@shared/schema";
+
 function requiredText(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
@@ -45,4 +47,29 @@ export function profileAcademicLabel(generation: string | null, admissionDate: s
   const admission = admissionYearLabel(admissionDate);
   if (!graduation) return admission ?? null;
   return admission ? `졸업${graduation}(${admission})` : `졸업${graduation}`;
+}
+
+function rosterYear(date: string | null): number | null {
+  const year = date?.trim().match(/^[1-9]\d{3}/);
+  return year ? Number(year[0]) : null;
+}
+
+export function directoryAcademicDetails(
+  member: Pick<
+    typeof users.$inferSelect,
+    "department" | "generation" | "admissionDate" | "graduationDate"
+  >,
+) {
+  const graduationClass = graduationClassLabel(member.generation);
+  const admissionYear = rosterYear(member.admissionDate);
+  const graduationYear = rosterYear(member.graduationDate);
+  const academicLabel = [
+    member.department?.trim(),
+    graduationClass && `졸업 ${graduationClass}`,
+    admissionYear && `${admissionYear}년 입학`,
+    graduationYear && `${graduationYear}년 졸업`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return { academicLabel, graduationYear };
 }

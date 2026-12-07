@@ -4,7 +4,11 @@ import express from "express";
 import session from "express-session";
 import type { Payment } from "@shared/schema";
 import { ANNUAL_DUES } from "@shared/schema";
-import { koreaCalendarDay, koreaCalendarYear } from "@shared/domain/korea-date";
+import {
+  formatKoreanCalendarDate,
+  koreaCalendarDay,
+  koreaCalendarYear,
+} from "@shared/domain/korea-date";
 import { registerRoutes } from "../../routes";
 import { DatabaseStorage, storage } from "../../storage";
 import { pool } from "../../db";
@@ -145,6 +149,8 @@ test("authenticated membership status uses only the session user id", async (t) 
       tier: "일반회원",
       eligible: false,
       reason: "insufficient-payment",
+      firstAdmissionOn: null,
+      readmittedOn: null,
       dataThrough: "2026-11-20",
       ledgerVerifiedThrough: "2026-11-20",
       lastPaidOn: null,
@@ -249,21 +255,27 @@ test("a roster UUID with dues qualifies before website signup, even if its gradu
   const e = ledgerEvidence();
   const paid = evaluateMember(e);
   assert.equal(paid.status.reason, "annual-paid");
-  assert.equal(paid.assessment.membership.firstAdmissionOn, "2007-02-15");
+  assert.equal(paid.status.firstAdmissionOn, "2007-02-15");
+  assert.equal(paid.status.readmittedOn, null);
   const undated = evaluateMember({ ...e, graduation: null });
   assert.equal(undated.status.eligible, true);
-  assert.equal(undated.assessment.membership.firstAdmissionOn, null);
-  assert.equal(
-    evaluateMember({ ...e, graduation: "2007" }).assessment.membership.firstAdmissionOn,
-    "2007",
-  );
+  assert.equal(undated.status.firstAdmissionOn, null);
+  for (const [graduation, label] of [
+    ["2007", "2007년"],
+    ["2007.02", "2007년 2월"],
+    [e.graduation, "2007년 2월 15일"],
+  ]) {
+    const { firstAdmissionOn } = evaluateMember({ ...e, graduation }).status;
+    assert.ok(firstAdmissionOn);
+    assert.equal(formatKoreanCalendarDate(firstAdmissionOn), label);
+  }
 });
 
 test("the roster registration date determines the first admission rule across New Year", () => {
   const e = ledgerEvidence("2027-01-11");
   const joined = "2027-01-10";
   const existing = evaluateMember({ ...e, registeredOn: "2026-12-31", joined });
-  assert.equal(existing.assessment.membership.firstAdmissionOn, "2007-02-15");
+  assert.equal(existing.status.firstAdmissionOn, "2007-02-15");
   const newcomer = { ...e, registeredOn: "2027-01-01" };
   assert.equal(evaluateMember(newcomer).status.reason, "inactive");
   assert.equal(
@@ -271,7 +283,8 @@ test("the roster registration date determines the first admission rule across Ne
     "inactive",
   );
   const admitted = evaluateMember({ ...newcomer, joined });
-  assert.equal(admitted.assessment.membership.firstAdmissionOn, joined);
+  assert.equal(admitted.status.firstAdmissionOn, joined);
+  assert.equal(admitted.status.readmittedOn, null);
   assert.equal(admitted.assessment.membership.currentPeriodStart, joined);
 });
 
@@ -304,9 +317,10 @@ test("a readmission starts a new period and can use reconnected payments of the 
   ];
   current.payments[0].amount = previous.payments[0].amount = current.rates[0].monthly * 11;
   const rejoined = { ...current, history, relinkedOn: current.asOf };
-  const period = evaluateMember(rejoined).assessment.membership;
-  assert.equal(period.firstAdmissionOn, "2007-02-15");
-  assert.equal(period.currentPeriodStart, current.asOf);
+  const member = evaluateMember(rejoined);
+  assert.equal(member.status.firstAdmissionOn, "2007-02-15");
+  assert.equal(member.assessment.membership.currentPeriodStart, current.asOf);
+  assert.equal(member.status.readmittedOn, current.asOf);
   assert.equal(evaluateMember({ ...rejoined, asOf: "2026-12-01" }).status.reason, "inactive");
   const deceased = {
     ...rejoined,

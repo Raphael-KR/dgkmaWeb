@@ -1,5 +1,5 @@
 import type { ClientUser, User } from "@shared/schema";
-import { profileAcademicLabel } from "../../lib/member-labels";
+import { directoryAcademicDetails, profileAcademicLabel } from "../../lib/member-labels";
 
 export function toClientUser(user: User, needsMemberDetails: boolean): ClientUser {
   return {
@@ -7,6 +7,10 @@ export function toClientUser(user: User, needsMemberDetails: boolean): ClientUse
     name: user.name,
     graduationYear: user.graduationYear,
     academicLabel: profileAcademicLabel(user.generation, user.admissionDate),
+    directoryDetails: {
+      academicLabel: directoryAcademicDetails(user).academicLabel,
+      position: user.alumniPosition,
+    },
     isVerified: user.isVerified,
     isAdmin: user.isAdmin,
     profileImage: user.profileImage,

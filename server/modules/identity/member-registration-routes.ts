@@ -1,12 +1,12 @@
 import type { Express, Request, Response } from "express";
 import {
+  MEMBER_DETAILS_ENDPOINT,
   currentRegistrationTerms,
   memberRegistrationUpdateSchema,
+  type OwnBirthDate,
 } from "@shared/contracts/member-registration";
 import type { RouteContext } from "../../lib/route-context";
 import { getErrorType } from "../../lib/safe-logging";
-
-const path = "/api/users/registration-details";
 
 export function registerMemberRegistrationRoutes(app: Express, context: RouteContext) {
   const { getOwnRegistrationDetails, saveOwnRegistrationDetails } =
@@ -19,12 +19,16 @@ export function registerMemberRegistrationRoutes(app: Express, context: RouteCon
       const tags = context.getRegistrationTerms();
       const terms = currentRegistrationTerms(req.session.memberServiceTerms, tags);
       if (req.method === "GET" || req.method === "HEAD") {
-        if (!terms) {
-          return res.json({ details: null, termsAvailable: Boolean(tags), hasCurrentTerms: false });
-        }
-        const registration = await getOwnRegistrationDetails(userId);
-        if (!registration) return res.sendStatus(403);
-        return res.json({ ...registration, termsAvailable: true, hasCurrentTerms: true });
+        const registration = terms ? await getOwnRegistrationDetails(userId) : null;
+        if (terms && !registration) return res.sendStatus(403);
+        const details = registration?.details ?? null;
+        if (req.query.field === "birthDate")
+          return res.json({ birthDate: details?.birthDate ?? null } satisfies OwnBirthDate);
+        return res.json({
+          details,
+          termsAvailable: Boolean(tags),
+          hasCurrentTerms: Boolean(terms),
+        });
       }
       if (!req.is("application/json")) return res.sendStatus(415);
       const data = memberRegistrationUpdateSchema.safeParse(req.body);
@@ -46,5 +50,5 @@ export function registerMemberRegistrationRoutes(app: Express, context: RouteCon
     }
   }
 
-  app.route(path).get(handle).put(handle);
+  app.route(MEMBER_DETAILS_ENDPOINT).get(handle).put(handle);
 }

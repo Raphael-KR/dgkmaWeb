@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isBirthdayToday } from "@shared/birthday";
+import { isBirthdayToday, lunarBirthDateToSolar } from "@shared/birthday";
 
 test("solar birthday uses the current date in Korea", () => {
   assert.equal(
@@ -26,6 +26,19 @@ test("leap lunar birthday matches only the leap month", () => {
   const birthday = { birthday: "0201", birthdayType: "LUNAR" as const, isLeapMonth: true };
   assert.equal(isBirthdayToday(birthday, new Date("2023-03-22T03:00:00.000Z")), true);
   assert.equal(isBirthdayToday(birthday, new Date("2023-02-20T03:00:00.000Z")), false);
+});
+
+test("lunar birth dates convert in the birth year and distinguish regular and leap months", () => {
+  assert.equal(lunarBirthDateToSolar(2024, 1, 1, false), "2024-02-10");
+  assert.equal(lunarBirthDateToSolar(2023, 2, 1, false), "2023-02-20");
+  assert.equal(lunarBirthDateToSolar(2023, 2, 1, true), "2023-03-22");
+});
+
+test("only unambiguous lunar birth dates are suggested", () => {
+  assert.equal(lunarBirthDateToSolar(2024, 1, 1, null), "2024-02-10");
+  assert.equal(lunarBirthDateToSolar(2023, 2, 1, null), undefined);
+  assert.equal(lunarBirthDateToSolar(2024, 1, 1, true), undefined);
+  assert.equal(lunarBirthDateToSolar(2024, 13, 32, false), undefined);
 });
 
 test("missing or malformed birthday data never matches", () => {

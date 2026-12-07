@@ -44,6 +44,7 @@ export type ClientUser = {
   name: string;
   graduationYear: number | null;
   academicLabel: string | null;
+  directoryDetails: Pick<import("./directory").DirectoryAlumni, "academicLabel" | "position">;
   isVerified: boolean | null;
   isAdmin: boolean | null;
   profileImage: string | null;
@@ -217,6 +218,8 @@ export type MembershipStatus = {
   tier: MembershipTier;
   eligible: boolean | null;
   reason: string;
+  firstAdmissionOn: string | null;
+  readmittedOn: string | null;
   // Annual payment in full. Access is determined by eligible, including monthly dues and grace.
   isPaid: boolean;
   paidAmount: number | null;
