@@ -25,7 +25,12 @@ export function developmentDbConfig(env: NodeJS.ProcessEnv = process.env): PoolC
     refuse();
   const port = Number(env.PGPORT ?? "5432");
   if (!Number.isInteger(port) || port < 1 || port > 65535) refuse();
-  for (const key of ["PROD_DATABASE_URL", "PROD_DATABASE_READONLY_URL"]) {
+  for (const key of [
+    "PROD_DATABASE_URL",
+    "PROD_DATABASE_READONLY_URL",
+    "PROD_DUES_DATABASE_URL",
+    "PROD_BACKUP_DATABASE_URL",
+  ]) {
     if (!env[key]) continue;
     let production: URL;
     try {

@@ -1,7 +1,7 @@
 // Run in the Replit workspace so the production connection string stays there.
 import pg from "pg";
 
-const connectionString = process.env.PROD_DATABASE_READONLY_URL || process.env.PROD_DATABASE_URL;
+const connectionString = process.env.PROD_DATABASE_READONLY_URL;
 if (!connectionString) process.exit(2);
 
 const db = new pg.Client({
@@ -17,9 +17,9 @@ try {
   const {
     rows: [mode],
   } = await db.query(
-    "SELECT current_database() AS db, current_setting('transaction_read_only') AS read_only",
+    "SELECT current_database() AS db, current_user AS actor, current_setting('transaction_read_only') AS read_only",
   );
-  if (mode.db === "neondb" && mode.read_only === "on") {
+  if (mode.db === "neondb" && mode.actor === "dgkma_read" && mode.read_only === "on") {
     const { rows } = await db.query(`
       SELECT id AS uid, generation AS cohort, department, alumni_name AS first, alumni_mobile AS phone
       FROM public.users WHERE alumni_name IS NOT NULL ORDER BY id
