@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { History } from "lucide-react";
-import { accountFields, type AccountHistoryPage } from "@shared/contracts/account-management";
+import {
+  accountFields,
+  accountOperations,
+  accountSources,
+  type AccountHistoryPage,
+} from "@shared/contracts/account-management";
 import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { QueryError } from "@/components/query-error";
@@ -68,7 +73,20 @@ export function AccountHistory({ endpoint }: { endpoint: string }) {
                       {dateTime.format(new Date(entry.changedAt))}
                     </time>
                   </div>
-                  <p>{entry.fields.map((field) => accountFields[field]).join(" · ")}</p>
+                  <p className="break-words">
+                    {accountOperations[entry.operation]} ·{" "}
+                    {entry.fields
+                      .map((field) =>
+                        Object.hasOwn(accountFields, field) ? accountFields[field] : field,
+                      )
+                      .join(" · ")}
+                  </p>
+                  {entry.source && (
+                    <p className="mt-1 break-words text-xs text-muted-foreground">
+                      {accountSources[entry.source]}
+                      {entry.reason && ` · ${entry.reason}`}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>

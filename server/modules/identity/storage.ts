@@ -1,10 +1,4 @@
-import {
-  accountUserColumns,
-  users,
-  pendingRegistrations,
-  type User,
-  type InsertUser,
-} from "@shared/schema";
+import { accountUserColumns, users, pendingRegistrations, type User } from "@shared/schema";
 import { and, eq, ne, or, sql } from "drizzle-orm";
 import { db } from "../../db";
 import {
@@ -59,14 +53,18 @@ export class IdentityStorage implements IdentityStorageContract {
 
   async updateUser(
     id: string,
-    updateData: Partial<InsertUser>,
+    updateData: { affiliation: string | null },
     expectedAffiliation?: string | null,
   ): Promise<User | undefined> {
     return db.transaction(async (tx) => {
-      await identifyAccountEditor(tx, id, "self");
+      await identifyAccountEditor(tx, { kind: "self", id, source: "profile" }, "본인 프로필 수정");
       const [user] = await tx
         .update(users)
-        .set({ ...updateData, updatedAt: new Date() })
+        .set({
+          affiliation: updateData.affiliation,
+          updatedAt: sql`CASE WHEN ${users.affiliation} IS DISTINCT FROM ${updateData.affiliation}
+                         THEN statement_timestamp() ELSE ${users.updatedAt} END`,
+        })
         .where(
           and(
             eq(users.id, id),
@@ -115,6 +113,11 @@ export class IdentityStorage implements IdentityStorageContract {
           const updates = kakaoLoginUpdates(user, login);
           let result = user;
           if (Object.keys(updates).length) {
+            await identifyAccountEditor(
+              tx,
+              { kind: "system", source: "kakao" },
+              "카카오 정보 갱신",
+            );
             [result] = await tx
               .update(users)
               .set({ ...updates, updatedAt: new Date() })
@@ -152,7 +155,11 @@ export class IdentityStorage implements IdentityStorageContract {
       if (lockedUser.kakaoId && lockedUser.email) {
         await markKakaoIdentityTerminated(tx, lockedUser.kakaoId, lockedUser.email);
       }
-      await identifyAccountEditor(tx, lockedUser.id, "self");
+      await identifyAccountEditor(
+        tx,
+        { kind: "self", id: lockedUser.id, source: "profile" },
+        "동문회 탈퇴원 접수",
+      );
       await withdrawLocalMember(tx, lockedUser.id, () =>
         tx
           .delete(pendingRegistrations)

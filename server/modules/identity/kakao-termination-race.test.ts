@@ -216,7 +216,10 @@ test(
       );
       assert.equal(created.kind, "pending");
       if (created.kind !== "pending") throw new Error("expected pending registration");
-      const rejected = await storage.rejectPendingRegistration(created.registration.id);
+      const rejected = await storage.rejectPendingRegistration(
+        created.registration.id,
+        "00000000-0000-4000-8000-000000000001",
+      );
       assert.equal(rejected?.status, "rejected");
       await assert.rejects(
         storage.createOrRefreshPendingRegistration(registration, started.rows[0].started_at),
@@ -236,12 +239,23 @@ test(
       assert.equal(fresh.registration.id, created.registration.id);
       assert.deepEqual(fresh.registration.userData, registration.userData);
       assert.equal(
-        (await storage.reopenPendingRegistration(created.registration.id))?.status,
+        (
+          await storage.reopenPendingRegistration(
+            created.registration.id,
+            "00000000-0000-4000-8000-000000000001",
+          )
+        )?.status,
         "pending",
       );
-      await assert.rejects(storage.reopenPendingRegistration(created.registration.id), {
-        name: "RegistrationStateConflictError",
-      });
+      await assert.rejects(
+        storage.reopenPendingRegistration(
+          created.registration.id,
+          "00000000-0000-4000-8000-000000000001",
+        ),
+        {
+          name: "RegistrationStateConflictError",
+        },
+      );
     } finally {
       await cleanupRaceRows(pool, { kakaoIds: [kakaoId], emails: [email], identityHashes });
     }

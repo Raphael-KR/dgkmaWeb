@@ -97,7 +97,7 @@ export async function correctManagedAccount(
       (change.affiliation && row.affiliation !== change.affiliation.from)
     )
       return "stale";
-    await identifyAccountEditor(tx, actorId, "admin");
+    await identifyAccountEditor(tx, { kind: "admin", id: actorId, source: "admin" }, change.reason);
     await tx
       .update(users)
       .set({

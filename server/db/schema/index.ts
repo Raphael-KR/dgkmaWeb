@@ -24,7 +24,7 @@ import type { PostDocument } from "@shared/contracts/post-document";
 import type { NoticeData } from "@shared/contracts/notices";
 import type { PendingRegistrationUserData } from "@shared/contracts";
 import type { AdmissionRecord } from "@shared/contracts/member-registration";
-import type { AccountChange, AccountField } from "@shared/contracts/account-management";
+import type { AccountChange, AccountSource } from "@shared/contracts/account-management";
 
 export const sourceCollectionRules = pgTable(
   "source_collection_rules",
@@ -252,7 +252,10 @@ export const accountChangeHistory = pgTable(
     changedAt: timestamp("changed_at", { withTimezone: true })
       .notNull()
       .default(sql`clock_timestamp()`),
-    fields: text("fields").array().$type<AccountField[]>().notNull(),
+    fields: text("fields").array().notNull(),
+    operation: text("operation").$type<AccountChange["operation"]>().notNull().default("update"),
+    source: text("source").$type<AccountSource>().notNull().default("legacy"),
+    reason: text("reason"),
   },
   (table) => [
     index("account_change_member_idx").on(table.memberId, table.id),
@@ -264,8 +267,23 @@ export const accountChangeHistory = pgTable(
     ),
     check(
       "account_change_fields_check",
-      sql`cardinality(${table.fields}) > 0 AND ${table.fields} <@
-    ARRAY['name','email','phoneNumber','profileImage','kakaoBirthday','birthDate','residenceAddress','activityRegion','affiliation','joinedAt','alumniPosition','regionalAssociationPosition']::text[]`,
+      sql`cardinality(${table.fields}) > 0 AND array_position(${table.fields}, NULL) IS NULL
+        AND NOT ('' = ANY(${table.fields}))`,
+    ),
+    check(
+      "account_change_operation_check",
+      sql`${table.operation} IN ('insert','update','delete')`,
+    ),
+    check(
+      "account_change_source_check",
+      sql`${table.source} IN ('legacy','profile','kakao','registration','admin','review','cli','manual_sql','sql')`,
+    ),
+    check(
+      "account_change_reason_check",
+      sql`(${table.reason} IS NULL AND ${table.source} IN ('legacy','sql')) OR
+        (${table.reason} IS NOT NULL AND length(convert_to(${table.reason}, 'UTF8'), 'UTF8') BETWEEN 1 AND 200
+          AND encode(convert_to(${table.reason}, 'UTF8'), 'hex') !~ '^(..)*([01].|7f|c2[89].|e280a[89])'
+          AND encode(convert_to(${table.reason}, 'UTF8'), 'hex') !~ '^(20|c2a0|e19a80|e2808[0-9a]|e280af|e2819f|e38080|efbbbf)*$')`,
     ),
   ],
 );

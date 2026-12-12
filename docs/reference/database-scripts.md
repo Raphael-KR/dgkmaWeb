@@ -2,6 +2,10 @@
 
 명령은 표시한 환경의 프로젝트 루트에서 실행한다. 개발 DB는 `heliumdb`, 운영 DB는 `neondb`다. 읽기 전용 명령도 실제 DB에 접속하므로 정적 검사와 구분한다. 접속 대상 확인·쓰기 승인·새 연결에서의 검증은 [DB 운영 런북](../runbooks/database-operations.md)을 따른다.
 
+## 운영 권한 분리
+
+[업무별 역할과 잠금 함수](../../scripts/lib/operations-roles.sql)는 대상 DB와 기존 역할·함수 부재를 확인한 후 관리 연결의 단일 트랜잭션에서 적용한다. 기본값은 로그인 불가다. 개발에서 역할별 허용·차단과 잠금을 검증하고 결과를 보고한 뒤에만 운영에 적용한다. 운영 로그인 설정은 새 Secret과 연결하며 SQL 파일에는 자격 증명을 넣지 않는다. [운영 런북](../runbooks/database-operations.md#secret-수명과-명시적-연결)
+
 ## 조회 도구
 
 | 작업 | 환경과 명령 | 동작 |
@@ -16,7 +20,7 @@
 | 작업 | Replit 개발 명령 | 적용과 검증 |
 |---|---|---|
 | 동문 기수·누락 동문 신규 등재 | `psql -X -v ON_ERROR_STOP=1 -f scripts/add-roster-cohort-development.sql < "$ROSTER_CSV"` | 기본 실행은 입력을 임시 테이블에서 대조하고 롤백한다. 같은 입력에 psql 옵션 `-v apply=true`를 추가해 새 UUID만 등록한다. [등록 SQL](../../scripts/add-roster-cohort-development.sql) |
-| 동문 사망 처리·실제 사망일 보완 | `node --import tsx scripts/record-alumni-death.ts --id "$ROSTER_ID"` | 실제 사망일이 확인되면 `--date YYYY-MM-DD`를 추가한다. 적용 시 같은 인자에 `--apply "$PREVIEW_HASH"`를 붙인다. 새 연결에서 다시 미리보기로 결과를 확인한다. [사망 처리 CLI](../../scripts/record-alumni-death.ts) |
+| 동문 사망 처리·실제 사망일 보완 | `node --import tsx scripts/record-alumni-death.ts --id "$ROSTER_ID" --reason "$ROSTER_REASON"` | 실제 사망일이 확인되면 `--date YYYY-MM-DD`를 추가한다. 적용 시 같은 인자에 `--apply "$PREVIEW_HASH"`를 붙인다. 새 연결에서 다시 미리보기로 결과를 확인한다. [사망 처리 CLI](../../scripts/record-alumni-death.ts) |
 
 역대 임원은 [재임표·조회 뷰 SQL](../../scripts/add-officer-appointments.sql), [회비 적용 기간 SQL](../../scripts/add-officer-dues-period.sql), [개발 최초 이관 CLI](../../scripts/import-officer-appointments.ts) 순으로 반영한다. 이미 재임표를 사용 중이면 필요한 기간 열만 추가하고 사무국이 확인한 재임 기록을 정정한다. 기본 실행은 미리보기이며, 적용 순서와 확인 범위는 [DB 운영 런북](../runbooks/database-operations.md#동문-기본명부-관리)을 따른다.
 
@@ -24,7 +28,11 @@
 
 명부 직책 분리는 [지역 한의사회 직책 컬럼 추가](../../scripts/add-regional-association-position.sql)와 [기존 직책 분류](../../scripts/split-roster-positions.sql) 순서로 실행한다. 두 SQL 모두 기본값은 개발 DB 미리보기다. 운영은 승인된 연결에 `-v expected_database=neondb`를 지정한다.
 
-계정 수정 이력은 두 직책 컬럼을 갖춘 환경에서 [이력 구조 SQL](../../scripts/add-account-change-history.sql)로 설치한다. 대상 DB 확인, 미리보기와 적용은 [DB 운영 런북](../runbooks/database-operations.md)을 따른다.
+계정 이력표가 없으면 [설치 SQL](../../scripts/add-account-change-history.sql), 기존 이력표에는 [전체 변경 기록 확장 SQL](../../scripts/expand-account-change-history.sql)을 사용한다. 둘 다 [공통 이력 정의](../../scripts/lib/account-change-fields.sql)를 적용한다. 대상 DB 확인, 미리보기와 적용은 [DB 운영 런북](../runbooks/database-operations.md)을 따른다.
+
+## 주간 백업과 확인
+
+[운영 백업](../../scripts/backup-production.mjs)은 전용 읽기 연결로 DB와 첨부 증분을 암호화한다. [검증 도구](../../scripts/verify-production-backup.py)와 [복구 지침](../runbooks/production-backup-guide.md)에 따라 무결성과 목록·첨부 재사용 관계를 확인한다. 릴리스 과정에서는 실제 백업이나 복구를 실행하지 않는다.
 
 ## 개발 회비수입원장
 

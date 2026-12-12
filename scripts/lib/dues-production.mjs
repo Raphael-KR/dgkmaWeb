@@ -23,18 +23,20 @@ function requireMatch(condition, message) {
   if (!condition) throw new PromotionError(message);
 }
 
-async function open(client, target, write) {
+async function open(client, target, write, role) {
   await client.connect();
   await client.query(
-    "BEGIN ISOLATION LEVEL REPEATABLE READ" + (write ? " READ WRITE" : " READ ONLY"),
+    write
+      ? "BEGIN ISOLATION LEVEL READ COMMITTED"
+      : "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY",
   );
   const {
     rows: [row],
   } = await client.query(
-    "SELECT current_database() AS name,current_setting('transaction_read_only') AS readonly",
+    "SELECT current_database() AS name,current_user AS actor,current_setting('transaction_read_only') AS readonly",
   );
   requireMatch(
-    row.name === target && row.readonly === (write ? "off" : "on"),
+    row.name === target && row.readonly === (write ? "off" : "on") && (!role || row.actor === role),
     "대상 DB 또는 읽기·쓰기 모드를 확인하세요.",
   );
 }
@@ -185,9 +187,13 @@ export async function runProduction(mode, input) {
   );
   const write = mode === "apply" || mode === "structure";
   const dev = developmentClient();
-  const connectionString = write
+  const maintenance = input.initial || mode === "structure";
+  const role = maintenance ? undefined : write ? "dgkma_dues" : "dgkma_read";
+  const connectionString = maintenance
     ? process.env.PROD_DATABASE_URL
-    : process.env.PROD_DATABASE_READONLY_URL || process.env.PROD_DATABASE_URL;
+    : write
+      ? process.env.PROD_DUES_DATABASE_URL
+      : process.env.PROD_DATABASE_READONLY_URL;
   requireMatch(Boolean(connectionString), "Replit 운영 DB Secret을 확인하세요.");
   const prod = new pg.Client({
     connectionString,
@@ -198,7 +204,7 @@ export async function runProduction(mode, input) {
   });
   try {
     await open(dev, "heliumdb", false);
-    await open(prod, "neondb", write);
+    await open(prod, "neondb", write, role);
     const devState = await readState(dev);
     requireMatch(
       input.devVersion && devState.version === input.devVersion,
@@ -231,8 +237,11 @@ export async function runProduction(mode, input) {
 
     if (write) {
       // Same order as withdrawal: lock the live roster before dues evidence and receipts.
+      // Read committed gives the first read after waiting a fresh snapshot.
       await prod.query(
-        "LOCK TABLE public.users,public.dues_source_reviews,public.dues_member_roles,public.dues_rates,public.dues_receipts,public.payments IN SHARE ROW EXCLUSIVE MODE",
+        maintenance
+          ? "LOCK TABLE public.users,public.dues_source_reviews,public.dues_member_roles,public.dues_rates,public.dues_receipts,public.payments IN SHARE ROW EXCLUSIVE MODE"
+          : "SELECT public.lock_dues_promotion()",
       );
     }
     let referenceCounts;

@@ -16,9 +16,6 @@ SELECT current_database() = :'expected_database' AND current_database() IN ('hel
   SELECT 1 / 0;
 \endif
 
--- Require the roster position structure before installing its audit trigger.
-SELECT regional_association_position FROM public.users LIMIT 0;
-
 CREATE TABLE public.account_change_history (
   id serial PRIMARY KEY,
   member_id uuid NOT NULL,
@@ -35,9 +32,6 @@ CREATE TABLE public.account_change_history (
 CREATE INDEX account_change_member_idx ON public.account_change_history (member_id, id);
 
 \ir lib/account-change-fields.sql
-CREATE TRIGGER users_record_account_change AFTER UPDATE ON public.users
-  FOR EACH ROW EXECUTE FUNCTION public.record_account_change();
-
 CREATE FUNCTION public.protect_account_change_history() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 BEGIN

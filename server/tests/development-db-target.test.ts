@@ -43,6 +43,8 @@ test("unsafe targets fail closed before a pool is created, with sanitized errors
     { PGPORT: "invalid" },
     { PROD_DATABASE_URL: "malformed-secret" },
     { PROD_DATABASE_URL: "postgresql://other:secret@helium/heliumdb" },
+    { PROD_DUES_DATABASE_URL: "postgresql://other:secret@helium/heliumdb" },
+    { PROD_BACKUP_DATABASE_URL: "postgresql://other:secret@helium/heliumdb" },
     {
       PGHOST: "localhost",
       PROD_DATABASE_READONLY_URL: "postgresql://other:secret@127.0.0.1/neondb",

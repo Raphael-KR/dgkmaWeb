@@ -17,10 +17,6 @@ SELECT current_database() = :'expected_database' AND current_database() IN ('hel
 \endif
 
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS regional_association_position text;
-SELECT to_regclass('public.account_change_history') IS NOT NULL AS audit_installed \gset
-\if :audit_installed
-  \ir lib/account-change-fields.sql
-\endif
 \if :apply
   COMMIT;
 \else

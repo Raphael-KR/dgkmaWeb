@@ -6,6 +6,7 @@ import {
 } from "@shared/schema";
 import { eq, desc, sql } from "drizzle-orm";
 import { db } from "../../db";
+import { identifyAccountEditor } from "../identity/account-change-history";
 import {
   lockRegistrationIdentities,
   markKakaoIdentityTerminated,
@@ -25,6 +26,8 @@ type RegistrationTransaction = Parameters<Parameters<typeof db.transaction>[0]>[
 async function withPendingDecision<T>(
   id: number,
   expectedStatus: "pending" | "rejected",
+  actorId: string,
+  reason: string,
   decide: (tx: RegistrationTransaction, registration: PendingRegistration) => Promise<T>,
 ): Promise<T | undefined> {
   return db.transaction(async (tx) => {
@@ -47,6 +50,7 @@ async function withPendingDecision<T>(
     ) {
       throw new RegistrationStateConflictError();
     }
+    await identifyAccountEditor(tx, { kind: "admin", id: actorId, source: "review" }, reason);
     return decide(tx, registration);
   });
 }
@@ -60,6 +64,7 @@ async function suspendMemberSessions(
     .update(users)
     .set({
       isVerified: false,
+      ...(status === "미가입" && { kakaoSyncEnabled: false }),
       alumniStatus: sql`case when ${users.alumniStatus} in ('사망','동문회 탈퇴자') then ${users.alumniStatus} else ${status} end`,
       updatedAt: new Date(),
     })
@@ -68,8 +73,11 @@ async function suspendMemberSessions(
 }
 
 export class RegistrationDecisionStorage {
-  async rejectPendingRegistration(id: number): Promise<PendingRegistration | undefined> {
-    return withPendingDecision(id, "pending", async (tx, registration) => {
+  async rejectPendingRegistration(
+    id: number,
+    actorId: string,
+  ): Promise<PendingRegistration | undefined> {
+    return withPendingDecision(id, "pending", actorId, "가입 거부", async (tx, registration) => {
       const [member] = await tx
         .select(accountUserColumns)
         .from(users)
@@ -91,30 +99,39 @@ export class RegistrationDecisionStorage {
   async deleteRejectedRegistration(
     id: number,
     beforeDelete: (registration: PendingRegistration) => Promise<void>,
+    actorId: string,
   ): Promise<{ id: number } | undefined> {
-    return withPendingDecision(id, "rejected", async (tx, registration) => {
-      const [member] = await tx
-        .select(accountUserColumns)
-        .from(users)
-        .where(eq(users.kakaoId, registration.kakaoId))
-        .for("update");
-      if (member?.isVerified) throw new RegistrationStateConflictError();
-      await beforeDelete(registration);
-      await markKakaoIdentityTerminated(tx, registration.kakaoId, registration.email);
-      if (member) {
-        await suspendMemberSessions(tx, member.id, "미가입");
-        await tx.update(users).set({ kakaoSyncEnabled: false }).where(eq(users.id, member.id));
-      }
-      // 승인된 삭제 범위는 신청과 카카오 연결이다. 회원·명부·콘텐츠는 건드리지 않는다.
-      await tx
-        .delete(pendingRegistrations)
-        .where(eq(pendingRegistrations.kakaoId, registration.kakaoId));
-      return { id: registration.id };
-    });
+    return withPendingDecision(
+      id,
+      "rejected",
+      actorId,
+      "거부 신청 삭제",
+      async (tx, registration) => {
+        const [member] = await tx
+          .select(accountUserColumns)
+          .from(users)
+          .where(eq(users.kakaoId, registration.kakaoId))
+          .for("update");
+        if (member?.isVerified) throw new RegistrationStateConflictError();
+        await beforeDelete(registration);
+        await markKakaoIdentityTerminated(tx, registration.kakaoId, registration.email);
+        if (member) {
+          await suspendMemberSessions(tx, member.id, "미가입");
+        }
+        // 승인된 삭제 범위는 신청과 카카오 연결이다. 회원·명부·콘텐츠는 건드리지 않는다.
+        await tx
+          .delete(pendingRegistrations)
+          .where(eq(pendingRegistrations.kakaoId, registration.kakaoId));
+        return { id: registration.id };
+      },
+    );
   }
 
-  async reopenPendingRegistration(id: number): Promise<PendingRegistration | undefined> {
-    return withPendingDecision(id, "rejected", async (tx, registration) => {
+  async reopenPendingRegistration(
+    id: number,
+    actorId: string,
+  ): Promise<PendingRegistration | undefined> {
+    return withPendingDecision(id, "rejected", actorId, "가입 재심사", async (tx, registration) => {
       const [member] = await tx
         .select({ id: users.id, isVerified: users.isVerified, alumniStatus: users.alumniStatus })
         .from(users)
@@ -137,8 +154,11 @@ export class RegistrationDecisionStorage {
     });
   }
 
-  async approvePendingRegistration(id: number): Promise<PendingRegistration | undefined> {
-    return withPendingDecision(id, "pending", approveRegistration);
+  async approvePendingRegistration(
+    id: number,
+    actorId: string,
+  ): Promise<PendingRegistration | undefined> {
+    return withPendingDecision(id, "pending", actorId, "가입 확정", approveRegistration);
   }
 
   async cancelMemberApproval(
@@ -182,6 +202,11 @@ export class RegistrationDecisionStorage {
         );
 
       await markKakaoIdentityTerminated(tx, member.kakaoId, member.email);
+      await identifyAccountEditor(
+        tx,
+        { kind: "admin", id: actorId, source: "review" },
+        "승인 취소",
+      );
       await suspendMemberSessions(tx, member.id, "가입 대기");
       const [existing] = await tx
         .select()

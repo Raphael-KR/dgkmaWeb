@@ -76,6 +76,7 @@ test("every admin endpoint rejects anonymous and member sessions", async (t) => 
       { method: "DELETE", path: "/api/admin/pending-registrations/1" },
       { method: "POST", path: "/api/admin/members/1/cancel-approval", body: "{}" },
       { method: "GET", path: "/api/admin/roster-count" },
+      { method: "GET", path: `/api/payments/user/${memberId}` },
       { method: "POST", path: "/api/categories", body: "{}", legacyGuard: true },
       { method: "POST", path: "/api/payments", body: "{}" },
     ];

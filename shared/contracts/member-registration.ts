@@ -9,7 +9,7 @@ import {
 
 export const APPLICATION_VERSION = "2026-12-06-v1";
 export const MEMBER_CONFIRMATION_VERSION = "2026-12-06-existing-v1";
-export const REGISTRATION_CONSENT_VERSION = "2026-12-07-v1";
+export const REGISTRATION_CONSENT_VERSION = "2026-12-13-v1";
 const kakaoTermTag = /^[a-zA-Z0-9_-]{1,128}$/;
 const agreedTermSchema = z.object({
   tag: z.string().min(1),

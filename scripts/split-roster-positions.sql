@@ -43,6 +43,8 @@ SELECT count(*) FILTER (WHERE destination='regional') AS move_regional,
        count(*) FILTER (WHERE destination='discard') AS clear_nonoffice
 FROM office_moves;
 \if :apply
+  SET LOCAL dgkma.account_source = 'cli';
+  SET LOCAL dgkma.account_reason = '본회와 지역 한의사회 직책 분류';
   UPDATE public.users u SET alumni_position = NULL,
     regional_association_position = CASE WHEN m.destination='regional' THEN m.original ELSE u.regional_association_position END,
     affiliation = CASE WHEN m.destination='workplace' THEN m.original ELSE u.affiliation END

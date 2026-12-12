@@ -13,11 +13,11 @@
 | 국문 제목 | 영문 제목 | 동의 단계 | ‘보기’ URL |
 |---|---|---|---|
 | 동문회 회칙 동의 | Agreement to the Alumni Association Bylaws | 필수 | [동문회 회칙](https://dgkma.org/about/bylaws) |
-| 회원 개인정보 수집 및 이용 동의 | Consent to the Collection and Use of Member Information | 필수 | [운영 앱 동의문](https://dgkma.org/documents/consent/member-privacy-20261207.html) · [개발 앱 동의문](https://dc5e5541-525b-4ad6-b914-2d2db70cb4a9-00-9l7ud0m7ov7g.sisko.replit.dev/documents/consent/member-privacy-20261207.html) · [문안 원본](../../client/public/documents/consent/member-privacy-20261207.html) |
+| 회원 개인정보 수집 및 이용 동의 | Consent to the Collection and Use of Member Information | 필수 | [운영 앱 동의문](https://dgkma.org/documents/consent/member-privacy-20261213.html) · [개발 앱 동의문](https://dc5e5541-525b-4ad6-b914-2d2db70cb4a9-00-9l7ud0m7ov7g.sisko.replit.dev/documents/consent/member-privacy-20261213.html) · [문안 원본](../../client/public/documents/consent/member-privacy-20261213.html) |
 
-개발 테스트 앱(`1283524`)은 회칙(`dgkma_bylaws_20260228`)과 회원 개인정보 수집·이용(`dgkma_member_privacy_20261207`)을 모두 필수로 사용한다. 종전 개인정보 약관(`dgkma_member_privacy_20261206`)과 종전 이용약관(`service_20260504`)은 비활성이다. 운영 원본 앱(`1282965`)은 동일한 두 태그를 운영 공개 문안에 연결한다. 각각 ‘필수 동의항목’으로 등록해 두 약관의 ‘사용 설정’을 켠 뒤, 간편가입의 ‘사용 설정’을 켜고 콘솔 동의 화면 미리보기에서 제목과 필수 여부를 확인한다. 출생연도·생일 제공 권한은 별도로 심사·설정한다.
+회칙 태그는 `dgkma_bylaws_20260228`을 유지한다. 계정·명부 이력의 목적·항목·보존기간을 포함한 수집·이용 동의문은 새 필수 태그 `dgkma_member_privacy_20261213`으로 등록한다. 종전 [12월 7일 문안](../../client/public/documents/consent/member-privacy-20261207.html)과 기존 동의 기록은 보존한다. 개발 테스트 앱(`1283524`)과 운영 앱(`1282965`)의 전환을 구분한다.
 
-운영 앱의 간편가입과 두 약관은 모두 사용 중이다. [운영 동의 화면 확인 기록](../history/kakao-consent-review-2026-12-07.md#운영-카카오싱크-간편가입)
+각 앱에서 공개 URL을 확인하고 새 약관을 등록한다. 기존 개인정보 약관은 전환 시 비활성화한다. 새 태그의 사용 설정과 간편가입 미리보기에서 회칙과 새 수집·이용만 필수 서비스 약관으로 표시되는지 대조한다. 기존 태그를 사용하는 서버에서 새 문안에 동의한 것으로 기록하지 않는다. 실제 전환 전 두 앱의 활성 태그는 `dgkma_member_privacy_20261207`이다. [기존 운영 동의 화면 확인 기록](../history/kakao-consent-review-2026-12-07.md#운영-카카오싱크-간편가입)
 
 개편된 가입 서버는 필수 약관 두 개의 태그를 `GET /v2/user/service_terms` 결과와 대조한다. 회칙·수집이용 순서로 환경별 `KAKAO_*_REGISTRATION_TERMS`에 설정한다. 태그는 해당 공개 문안의 버전을 식별하도록 정하고 문안 변경 시 새 태그를 쓴다. 회원번호가 일치하고 두 항목 각각에 실제 동의 시각이 있어야 가입 근거로 기록한다. 회원 신상신고에 카카오 배송지 API를 호출하지 않는다.
 
@@ -84,7 +84,7 @@ CI(연계정보)는 사용하지 않는다. 현재 단일 카카오 앱에서 �
 - 기존 회원은 현행 약관이나 출생연도·생일 동의가 필요하면 카카오에서 보완한다. 신상정보 확인이 필요한 회원은 ‘회원 기본정보 확인’에서 양력 생년월일과 현재 주소를 확인하거나 수정한 뒤 ‘확인하고 저장’을 누른다. 같은 버전에서 확인을 마치면 다음 로그인부터 커뮤니티로 들어간다.
 - 가입 후에는 ‘내 정보 → 계정 관리’에서 양력 생년월일과 현재 주소를 바로 확인하고 수정한다. 탈퇴는 같은 창에서 ‘회원 탈퇴’를 선택한 뒤 확인 문구를 입력해 신청한다.
 
-**제출 전 확인.** 개편 화면은 [개발 홈페이지 로그인](https://dc5e5541-525b-4ad6-b914-2d2db70cb4a9-00-9l7ud0m7ov7g.sisko.replit.dev/login)에서 확인할 수 있다. 실제 신청 시 위에 입력할 URL에서 심사본과 같은 수집 항목·필수 여부·목적을 확인할 수 있어야 한다. 운영 앱의 약관 ‘보기’에는 로그인 없이 전문이 열리는 [회칙](https://dgkma.org/about/bylaws)과 [개편용 회원 개인정보 동의문](https://dgkma.org/documents/consent/member-privacy-20261207.html)을 연결한다.
+**제출 전 확인.** 개편 화면은 [개발 홈페이지 로그인](https://dc5e5541-525b-4ad6-b914-2d2db70cb4a9-00-9l7ud0m7ov7g.sisko.replit.dev/login)에서 확인할 수 있다. 실제 신청 시 위에 입력할 URL에서 심사본과 같은 수집 항목·필수 여부·목적을 확인할 수 있어야 한다. 운영 앱의 약관 ‘보기’에는 로그인 없이 전문이 열리는 [회칙](https://dgkma.org/about/bylaws)과 [개편용 회원 개인정보 동의문](https://dgkma.org/documents/consent/member-privacy-20261213.html)을 연결한다.
 
 ## 서비스 정합성 확인
 

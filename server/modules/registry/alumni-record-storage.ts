@@ -7,6 +7,7 @@ import {
 } from "@shared/schema";
 import { eq, and, isNull, sql } from "drizzle-orm";
 import { db } from "../../db";
+import { identifyAccountEditor } from "../identity/account-change-history";
 import type { MembershipApplication } from "@shared/contracts/member-registration";
 import { normalizeNameForComparison } from "./alumni-match";
 import { admissionRecord, confirmedMemberDetails } from "../identity/member-registration-storage";
@@ -105,6 +106,11 @@ export class AlumniRecordStorage {
         if (alumni?.status === "사망") throw new InactiveAlumniError();
         if (!alumni || alumni.hasAccount || alumni.status !== "미가입") return undefined;
 
+        await identifyAccountEditor(
+          tx,
+          { kind: "system", source: "registration" },
+          insertUser.isVerified ? "자동 가입 확정" : "가입 신청 접수",
+        );
         const [user] = await tx
           .update(users)
           .set({

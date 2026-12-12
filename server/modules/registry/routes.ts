@@ -134,10 +134,10 @@ export function registerRegistryAdminRoutes(
 
       const registration =
         status === "approved"
-          ? await pendingRegistrationStorage.approvePendingRegistration(id)
+          ? await pendingRegistrationStorage.approvePendingRegistration(id, req.session.userId!)
           : status === "rejected"
-            ? await pendingRegistrationStorage.rejectPendingRegistration(id)
-            : await pendingRegistrationStorage.reopenPendingRegistration(id);
+            ? await pendingRegistrationStorage.rejectPendingRegistration(id, req.session.userId!)
+            : await pendingRegistrationStorage.reopenPendingRegistration(id, req.session.userId!);
       if (!registration) return res.status(404).json({ message: "가입 신청을 찾을 수 없습니다." });
       return res.json(toAdminPendingRegistrationDto(registration));
     } catch (error) {
@@ -162,6 +162,7 @@ export function registerRegistryAdminRoutes(
               throw error;
           }
         },
+        req.session.userId!,
       );
       if (!deleted) return res.status(404).json({ message: "신청정보를 찾을 수 없습니다." });
       return res.json({ deleted: true, id: deleted.id });

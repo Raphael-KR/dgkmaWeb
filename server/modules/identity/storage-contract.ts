@@ -1,4 +1,4 @@
-import type { User, InsertUser } from "@shared/schema";
+import type { User } from "@shared/schema";
 import type { KakaoMemberLogin } from "./kakao-login-updates";
 
 export interface IdentityStorageContract {
@@ -8,7 +8,7 @@ export interface IdentityStorageContract {
   getUserByNormalizedPhone(phoneNumber: string): Promise<User | undefined>;
   updateUser(
     id: string,
-    user: Partial<InsertUser>,
+    user: { affiliation: string | null },
     expectedAffiliation?: string | null,
   ): Promise<User | undefined>;
   finalizeKakaoLogin(

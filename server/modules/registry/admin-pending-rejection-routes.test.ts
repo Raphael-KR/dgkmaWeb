@@ -60,27 +60,31 @@ async function startRejectionServer(
       await options.unlinkKakaoUser?.(args);
     },
     pendingRegistrationStorage: {
-      approvePendingRegistration: async (id) => {
+      approvePendingRegistration: async (id, actorId) => {
+        assert.equal(actorId, "00000000-0000-4000-8000-000000000001");
         storageCalls.update += 1;
         if (!storedRegistration || storedRegistration.id !== id) return undefined;
         storedRegistration = { ...storedRegistration, status: "approved" };
         return storedRegistration;
       },
-      rejectPendingRegistration: async (id) => {
+      rejectPendingRegistration: async (id, actorId) => {
+        assert.equal(actorId, "00000000-0000-4000-8000-000000000001");
         storageCalls.reject += 1;
         if (!storedRegistration || storedRegistration.id !== id) return undefined;
         if (storedRegistration.status !== "pending") throw new RegistrationStateConflictError();
         storedRegistration = { ...storedRegistration, status: "rejected" };
         return storedRegistration;
       },
-      deleteRejectedRegistration: async (id, beforeDelete) => {
+      deleteRejectedRegistration: async (id, beforeDelete, actorId) => {
+        assert.equal(actorId, "00000000-0000-4000-8000-000000000001");
         if (!storedRegistration || storedRegistration.id !== id) return undefined;
         if (storedRegistration.status !== "rejected") throw new RegistrationStateConflictError();
         await beforeDelete(storedRegistration);
         storedRegistration = undefined;
         return { id };
       },
-      reopenPendingRegistration: async (id) => {
+      reopenPendingRegistration: async (id, actorId) => {
+        assert.equal(actorId, "00000000-0000-4000-8000-000000000001");
         storageCalls.reopen += 1;
         if (!storedRegistration || storedRegistration.id !== id) return undefined;
         if (storedRegistration.status !== "rejected") throw new RegistrationStateConflictError();

@@ -4,6 +4,8 @@ import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { users } from "../server/db/schema";
 import { db, pool } from "../server/db";
+import { identifyAccountEditor } from "../server/modules/identity/account-change-history";
+import { correctionReasonSchema } from "../shared/contracts/account-management";
 import {
   normalizePhoneForComparison,
   normalizedPhoneSql,
@@ -38,9 +40,17 @@ function deathMemo(memo: string | null, date: string | undefined, alreadyDecease
 
 async function run() {
   const { values } = parseArgs({
-    options: { id: { type: "string" }, date: { type: "string" }, apply: { type: "string" } },
+    options: {
+      id: { type: "string" },
+      date: { type: "string" },
+      reason: { type: "string" },
+      apply: { type: "string" },
+    },
   });
   const { id, date, apply } = values;
+  const reason = correctionReasonSchema.safeParse(values.reason);
+  if (!reason.success)
+    throw new RosterError("--reason에 개인정보를 제외한 처리 근거를 한 줄로 1~200자 입력하세요.");
   if (!id || !z.string().uuid().safeParse(id).success)
     throw new RosterError("--id에 명부에서 확인한 동문 UUID를 입력하세요.");
   if (
@@ -117,7 +127,7 @@ async function run() {
       ];
       if (!changes.length) return "변경 없음";
       const fingerprint = createHash("sha256")
-        .update(JSON.stringify([person, mobile, date ?? null]))
+        .update(JSON.stringify([person, mobile, date ?? null, reason.data]))
         .digest("hex");
       if (!apply) {
         const identity = process.stdout.isTTY
@@ -127,6 +137,7 @@ async function run() {
       }
       if (fingerprint !== apply)
         throw new RosterError("미리보기와 다릅니다. 현재 명부로 다시 확인하세요.");
+      await identifyAccountEditor(tx, { kind: "system", source: "cli" }, reason.data);
       const updated = await tx
         .update(users)
         .set({
