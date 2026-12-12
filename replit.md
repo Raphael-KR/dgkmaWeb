@@ -60,7 +60,7 @@
 |---|---|
 | 서버·세션 | `PORT`, `SESSION_SECRET`. `APP_URL`은 SEO용 기준 주소를 지정할 때 사용한다. |
 | DB | 개발 앱은 `PGHOST`·`PGUSER`·`PGDATABASE`가 갖춰지면 Replit `PG*`를 우선하며 그 외에는 `DATABASE_URL`을 사용한다. Drizzle은 `DATABASE_URL`을 직접 읽는다. |
-| 운영 DB 작업 | 반복 조회에는 `PROD_DATABASE_READONLY_URL`을 우선한다. 승인된 운영 변경은 `PROD_DATABASE_URL`을 해당 프로세스에서만 사용한다. [Secret 수명과 연결](docs/runbooks/database-operations.md#secret-수명과-명시적-연결) |
+| 운영 DB 작업 | 조회·회비 반영·백업은 각각 `PROD_DATABASE_READONLY_URL`·`PROD_DUES_DATABASE_URL`·`PROD_BACKUP_DATABASE_URL`을 사용한다. `PROD_DATABASE_URL`은 별도 승인된 관리 작업에서만 한시적으로 사용한다. [Secret 수명과 연결](docs/runbooks/database-operations.md#secret-수명과-명시적-연결) |
 | 비공개 파일 | `PRIVATE_OBJECT_DIR`은 앱의 비공개 저장소 루트다. 개발 완료본을 운영으로 이전하는 도구는 `PROD_PRIVATE_OBJECT_DIR`에 실제 운영 앱의 루트를 지정한다. |
 | 임원명단 최초 이관 | 이관 CLI는 개발의 기존 서버 전용 `PRIVATE_OBJECT_DIR/registry/development/officer-identities/<대수>.json`에서 사무국이 확인한 동명이인 연결을 읽는다. 홈페이지는 두 환경 모두 재임표에 저장한 UUID를 사용한다. 기존 비공개 연결 파일은 보존한다. |
 | 회비 시트 검산 | Replit 개발의 `GOOGLE_SERVICE_ACCOUNT_EMAIL`·`GOOGLE_PRIVATE_KEY`로 일반회계 장부를 읽는다. [회비수입원장 절차](docs/runbooks/database-operations.md#개발-회비수입원장-이관) |
@@ -86,6 +86,7 @@
 - `KAKAO_DEV_ADMIN_USER_IDS`·`KAKAO_PROD_ADMIN_USER_IDS`는 환경별 관리자 복구 목록이다. 쉼표로 구분한 양의 숫자형 카카오 회원번호만 허용한다. 값이 없으면 자동 승격하지 않으며 기존 관리자 권한은 유지한다.
 - 자동 가입·관리자 승인 시 실제 가입일을 기록한다. 재로그인 시 가입 프로필 갱신과 심사는 [회원 정책](docs/product/planning-proposal.md#회원과-카카오-로그인)과 [가입 심사 절차](docs/runbooks/database-operations.md#승인-상태-변경의-데이터-경계)를 따른다.
 - 일반 인가 요청은 카카오 콘솔의 개인정보 동의항목 설정을 사용한다. `scope`는 기존 연결에서 출생연도·생일 추가 동의가 필요할 때 사용한다. 기존 회원에게 새 필수 약관을 표시하려면 새 문안의 태그를 `service_terms`로 전달한다. 회원이 해당 문안에 동의하고 현재 정보를 저장하면 다음 로그인부터 바로 입장한다.
+- 6.15.0 후보는 회칙 태그 `dgkma_bylaws_20260228`을 유지하고 회원 개인정보 수집·이용은 `dgkma_member_privacy_20261213`을 사용한다. [콘솔 설정과 동의 이력 보존](docs/runbooks/kakao-consent-review-guide.md#가입용-서비스-약관)을 확인한다.
 - 개발 앱의 공개 약관 태그와 생년월일 설정은 [Replit 환경 설정](.replit)의 `KAKAO_DEV_` 값으로 관리한다. 운영은 같은 파일의 배포 시작 명령에서 운영 앱의 공개 약관 태그와 생년월일 설정을 지정한다. 앱 키와 시크릿은 환경별 Secrets에서 읽는다. 현재 주소는 홈페이지에서 국내 주소 검색 또는 직접 입력으로 받는다.
 - 출생연도(`birthyear`)와 생일(`birthday`)을 받아 양력 생년월일을 표시하려면 해당 카카오 앱의 동의항목 권한을 확인한다. 필수 동의 권한은 생년월일 수집의 처리 근거와 최소 필요성을 확인한 뒤 실제 가입 화면·개인정보 처리방침과 함께 신청한다. 환경별 권한이 확인된 뒤 해당 환경의 `KAKAO_DEV_BIRTH_DATE_SCOPE_ENABLED` 또는 `KAKAO_PROD_BIRTH_DATE_SCOPE_ENABLED`를 `1`로 설정한다. 카카오의 생년월일이 없으면 양력 연월일을 직접 입력한다. 홈페이지의 국내 주소 검색에는 카카오 우편번호 서비스의 공개 스크립트를 사용한다. API 키나 카카오싱크 배송지 권한은 필요하지 않다. 해외 주소와 검색 실패 시에는 전체 주소를 직접 입력한다. 회원이 확인한 주소에서 지부를 산출한다. [주소 검색 안내](https://postcode.map.kakao.com/guide) `KAKAO_*_REGISTRATION_TERMS`에는 카카오 콘솔의 회칙·회원 개인정보 수집이용 태그 2개를 순서대로 쉼표로 구분해 설정한다. [회원명부 기준](docs/product/planning-proposal.md#비영리민간단체-등록용-회원명부) · [카카오싱크 설정](https://developers.kakao.com/docs/ko/kakaosync/prerequisite)
 
@@ -99,11 +100,11 @@
 
 개발·운영 DB의 접속, 스키마 변경, 회비·명부 처리와 사후 검증은 [DB 운영 런북](docs/runbooks/database-operations.md)과 [DB 스크립트 분류](docs/reference/database-scripts.md)를 따른다. 스키마 변경과 데이터 반영은 별도 단계다. `npm run db:push`는 승인된 개발 스키마 작업에서 실제 대상과 차이를 확인한 뒤 사용한다. `session`은 앱 시작 시 관리하며 Drizzle 대상에서 제외한다. 운영에는 대상이 명시된 SQL·도구를 사용한다.
 
-양쪽 DB 모두 Replit의 7일 복구를 기본으로 한다. 별도 백업·복원은 해당 요청의 범위에서 처리한다. [DB 복구·백업 기본 정책](docs/runbooks/database-operations.md#db-복구백업-기본-정책)
+개발은 체크포인트, 운영은 시점 복구 최대 7일을 사용한다. 운영 DB는 [백업 지침](docs/runbooks/production-backup-guide.md)에 따라 요금제 최장 보존 일일 백업과 동문회 Drive 주간 암호화 백업을 병행한다. 적용 여부는 런북에서 확인한다. 실제 복원은 별도 승인 후 진행한다. [DB 복구·백업 기본 정책](docs/runbooks/database-operations.md#db-복구백업-기본-정책)
 
-### 정식 오픈 전 데이터 정책
+### 개발과 운영 데이터 보존
 
-정식 운영 개시 선언 전에는 개발·운영의 앱 레코드를 테스트 데이터로 취급한다. 개발에 필요한 초기화는 정해진 범위에서 진행하고, 운영은 대상 환경과 범위가 명시된 경우에 수행한다. 각 작업에서 보존을 요청한 자료를 우선한다. 외래키·논리 참조를 확인하고 가능한 트랜잭션으로 적용한 뒤 새 연결에서 건수를 검증한다. 이 정책은 DB 레코드에 적용한다. 시트 원본·Object Storage 파일·테이블·Secrets·Git 이력 삭제는 별도 작업이다. 정식 운영 개시 후에는 운영 데이터 보존 기준을 적용한다. [초기화 절차](docs/runbooks/database-operations.md#정식-오픈-전-초기화)
+2026년 12월 13일 최종 점검부터 개발과 운영의 회원·명부·회계·커뮤니티 등 데이터를 모두 보존한다. 초기 개발 중 상시 초기화 허용은 종료한다. 데이터 정리는 대상·범위별 명시적 승인이 필요하다. [보존 절차](docs/runbooks/database-operations.md#데이터-보존과-예외-정리)
 
 ## 개발 직후 정적 점검
 
