@@ -15,17 +15,17 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 
 ## 기준 소스와 마지막 DB 관찰
 
-[스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 `public` 스키마를 확인한 날짜는 개발과 운영 모두 **2026-12-13 KST**다. 전체 변경 이력 확장은 개발 DB에만 적용했다.
+[스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 `public` 스키마를 확인한 날짜는 개발과 운영 모두 **2026-12-13 KST**다. 두 환경 모두 전체 변경 이력을 기록한다.
 
 구조 정의는 [Drizzle 테이블](../../server/db/schema/index.ts), [런타임 세션 테이블](../../server/index.ts), [회원 상태 제약과 트리거](../../scripts/lib/member-status-contract.sql), [회비 원장과 배분](../../scripts/lib/dues-ledger-contract.sql), [연도별 회비 판정 구조를 정의하는 개발용 SQL](../../scripts/add-annual-dues-development.sql)에 있다. `shared/schema.ts`는 Drizzle 정의와 타입을 다시 내보낸다. [회원 신상 정보와 입회 근거](#회원-신상-정보와-입회-근거)의 컬럼·CHECK와 탈퇴·사망 시 정리 함수·트리거는 두 환경에 적용했다.
 
 | 객체 | 개발 | 운영 |
 |---|---|---|
 | DB / PostgreSQL | heliumdb / 16.10 | neondb / 16.16 |
-| tables / table columns | 20 / 211 | 20 / 208 |
-| PK / FK / non-PK UNIQUE / CHECK | 20 / 19 / 14 / 53 | 20 / 19 / 14 / 50 |
+| tables / table columns | 20 / 211 | 20 / 211 |
+| PK / FK / non-PK UNIQUE / CHECK | 20 / 19 / 14 / 53 | 20 / 19 / 14 / 53 |
 | indexes / sequences | 45 / 14 | 45 / 14 |
-| view / trigger / policy / routine / enum / domain | 3 / 8 / 0 / 9 / 0 / 0 | 3 / 7 / 0 / 9 / 0 / 0 |
+| view / trigger / policy / routine / enum / domain | 3 / 8 / 0 / 9 / 0 / 0 | 3 / 8 / 0 / 9 / 0 / 0 |
 | RLS | 모든 public 테이블 비활성 | 모든 public 테이블 비활성 |
 
 개발·운영 모두 원장 검산 시각을 `dues_source_reviews.data_through_time`에 저장한다. 두 환경에는 회원 신상정보 정리 트리거, 계정 수정 이력표와 기록·보존 트리거, 본회와 지역 한의사회의 별도 직책 컬럼이 있다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
@@ -44,7 +44,7 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 
 ### 계정 수정 이력
 
-기존 환경은 [이력 확장 SQL](../../scripts/expand-account-change-history.sql), 새 환경은 [이력 설치 SQL](../../scripts/add-account-change-history.sql)로 [공통 트리거](../../scripts/lib/account-change-fields.sql)를 적용한다. 개발 DB는 아래 아홉 컬럼과 전체 변경 기록을 적용했다. 운영 DB는 처음 여섯 컬럼과 UPDATE 전용 트리거를 사용한다. [운영 전환 절차](../runbooks/database-operations.md#계정-정정과-수정-이력)에 따라 격리 검사 후 앱·방침과 함께 전환한다.
+기존 환경은 [이력 확장 SQL](../../scripts/expand-account-change-history.sql), 새 환경은 [이력 설치 SQL](../../scripts/add-account-change-history.sql)로 [공통 트리거](../../scripts/lib/account-change-fields.sql)를 적용한다. 개발과 운영 DB 모두 아래 아홉 컬럼, 기록 트리거 두 개와 이력 보호 트리거를 사용한다. [운영 전환 절차](../runbooks/database-operations.md#계정-정정과-수정-이력)를 따른다.
 
 정정 사유는 앞뒤 공백을 제거한 한 줄의 1~200자다. 한글 등 다중 바이트 문자도 UTF-8 코드 포인트 단위로 센다. SQL_ASCII 개발 DB와 UTF8 DB에서 동일한 문안이 허용되어야 한다. 빈칸만 있거나 제어 문자 또는 줄·문단 구분 문자가 들어간 사유는 거절한다.
 
