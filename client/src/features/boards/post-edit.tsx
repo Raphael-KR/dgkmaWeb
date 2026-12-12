@@ -7,7 +7,6 @@ import { NoticeEditor } from "@/features/events";
 import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { QueryError } from "@/components/query-error";
-import { useSeo } from "@/lib/seo";
 import { postRequest, refreshPosts } from "@/lib/post-management";
 import { PostEditForm } from "./post-edit-form";
 
@@ -25,12 +24,6 @@ export default function PostEdit() {
     queryKey: ["/api/posts", params?.id],
     enabled: !!user && !!params?.id,
     queryFn: () => postRequest("GET", `/api/posts/${params!.id}`),
-  });
-  useSeo({
-    title: "게시글 수정",
-    description: "작성한 게시글 수정",
-    noIndex: true,
-    path: `/p/${params?.id}/edit`,
   });
 
   const saved = async () => {

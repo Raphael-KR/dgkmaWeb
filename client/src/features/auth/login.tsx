@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { SiteLogo } from "@/components/site-brand";
 import { SITE_NAME } from "@shared/site";
+import { ASSOCIATION_CONTACT } from "@shared/association";
 import { KAKAO_LOGIN_START } from "./lib/auth";
 
 export default function Login() {
@@ -53,6 +54,18 @@ export default function Login() {
                   <span>카카오로 시작하기</span>
                 </a>
               </Button>
+
+              <p className="my-4 text-sm text-muted-foreground">
+                가입 심사나 명부 정정이 필요하신가요?{" "}
+                <a
+                  className="underline underline-offset-2"
+                  href={ASSOCIATION_CONTACT.inquiryUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  사무국에 문의하기
+                </a>
+              </p>
 
               <a
                 href="/privacy"

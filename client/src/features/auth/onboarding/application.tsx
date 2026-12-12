@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
+import { ASSOCIATION_CONTACT } from "@shared/association";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
@@ -96,7 +97,15 @@ export default function OnboardingApplication() {
                 <RegistrationDetailsFields />
               ) : (
                 <p>
-                  사무국에서 동문 명부를 확인합니다. 승인 후 생년월일과 현재 주소를 확인해 주세요.
+                  사무국에서 동문 명부를 확인합니다. 승인 후 생년월일과 현재 주소를 확인해 주세요.{" "}
+                  <a
+                    className="underline underline-offset-2"
+                    href={ASSOCIATION_CONTACT.inquiryUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    사무국에 문의하기
+                  </a>
                 </p>
               )}
               <Button className="w-full" type="submit" disabled={submitting}>

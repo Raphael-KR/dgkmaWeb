@@ -280,6 +280,10 @@ test("notice corrections render and save the selected URL for every notice type"
           text.includes(scenario.link),
           `Expected the selected URL in ${eventType} preview`,
         );
+        if (eventType === "obituary") {
+          assert.deepEqual(text.match(/https?:\/\/\S+/g), [scenario.link]);
+          assert.ok(text.includes(`유가족 및 장례식장 위치 확인: ${scenario.link}`));
+        }
         for (const url of [oldUrl, newUrl, otherUrl])
           if (url !== scenario.link)
             assert.ok(!text.includes(url), "An obsolete or blocked URL entered the post body");

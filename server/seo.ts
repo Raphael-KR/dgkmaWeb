@@ -1,60 +1,14 @@
 import type { Express, Request } from "express";
-import { PUBLIC_PAGES, getPublicPageMetadata } from "@shared/public-pages";
+import { PUBLIC_PAGES, getPublicPageMetadata, getRouteMetadata } from "@shared/public-pages";
 
 import {
   SITE_NAME,
   SITE_HOME_CANONICAL_URL,
-  SITE_DESCRIPTION as DEFAULT_DESCRIPTION,
   SITE_KEYWORDS as DEFAULT_KEYWORDS,
   SITE_IMAGE as DEFAULT_IMAGE,
   siteTitle,
   siteCanonicalUrl,
 } from "@shared/site";
-
-type SeoMeta = {
-  title: string;
-  description?: string;
-  keywords?: string;
-  image?: string;
-  type?: "website" | "article";
-  noIndex?: boolean;
-};
-
-const STATIC_SEO: Record<string, SeoMeta> = {
-  "/login": {
-    title: "로그인",
-    description: `${SITE_NAME} 회원 전용 서비스에 로그인합니다.`,
-  },
-  "/kakao-callback": {
-    title: "카카오 로그인 처리",
-    description: `${SITE_NAME} 카카오 로그인을 처리하고 있습니다.`,
-  },
-  "/onboarding/region": {
-    title: "회원 신상정보 확인",
-    description: "본인의 생년월일과 현재 주소를 확인합니다.",
-    noIndex: true,
-  },
-  "/onboarding/application": {
-    title: "동문회 입회 신청",
-    noIndex: true,
-  },
-  "/admin": {
-    title: "관리자",
-    description: `${SITE_NAME} 관리자 전용 메뉴입니다.`,
-  },
-  "/directory": {
-    title: "동문 명부",
-    description: "동국대학교 한의과대학 동문 연락처와 활동 정보를 확인합니다.",
-  },
-  "/profile": {
-    title: "내 정보",
-    description: `${SITE_NAME} 회원 정보를 확인하고 관리합니다.`,
-  },
-};
-
-function stripQueryAndHash(url: string) {
-  return url.split("?")[0]?.split("#")[0] || "/";
-}
 
 function escapeHtml(value: string) {
   return value
@@ -68,24 +22,6 @@ function getOrigin(req: Request) {
   if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
   const protocol = req.protocol || "https";
   return `${protocol}://${req.get("host")}`;
-}
-
-async function getRouteSeo(pathname: string): Promise<SeoMeta> {
-  if (/^\/(?:post|p|o|events|b)(?:\/|$)/.test(pathname) || pathname === "/search") {
-    return {
-      title: "회원 게시판",
-      description: "로그인한 회원만 게시글을 확인할 수 있습니다.",
-      noIndex: true,
-    };
-  }
-
-  return (
-    getPublicPageMetadata(pathname) ||
-    STATIC_SEO[pathname] || {
-      title: "페이지를 찾을 수 없습니다",
-      description: `요청하신 ${SITE_NAME} 페이지를 찾을 수 없습니다.`,
-    }
-  );
 }
 
 function upsertMetaTag(html: string, selector: string, tag: string) {
@@ -108,16 +44,12 @@ function upsertLinkTag(html: string, rel: string, tag: string) {
 }
 
 export async function injectSeo(req: Request, html: string) {
-  const pathname = stripQueryAndHash(req.originalUrl || req.url);
+  const meta = getRouteMetadata(req.originalUrl || req.url);
   const origin = getOrigin(req);
-  const meta = await getRouteSeo(pathname);
   const title = siteTitle(meta.title);
-  const description = meta.description || DEFAULT_DESCRIPTION;
-  const keywords = meta.keywords || DEFAULT_KEYWORDS;
-  const url = siteCanonicalUrl(pathname, origin);
-  const imagePath = meta.image || DEFAULT_IMAGE;
-  const image = imagePath.startsWith("http") ? imagePath : `${origin}${imagePath}`;
-  const type = meta.type || "website";
+  const description = meta.description;
+  const url = siteCanonicalUrl(meta.path, origin);
+  const image = `${origin}${DEFAULT_IMAGE}`;
   const robots = meta.noIndex ? "noindex, nofollow" : "index, follow";
 
   let nextHtml = html.replace(/<title>.*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
@@ -129,7 +61,7 @@ export async function injectSeo(req: Request, html: string) {
 
   const tags: Array<[string, string]> = [
     ["name=description", `<meta name="description" content="${escapeHtml(description)}" />`],
-    ["name=keywords", `<meta name="keywords" content="${escapeHtml(keywords)}" />`],
+    ["name=keywords", `<meta name="keywords" content="${escapeHtml(DEFAULT_KEYWORDS)}" />`],
     ["name=robots", `<meta name="robots" content="${robots}" />`],
     [
       "property=og:site_name",
@@ -140,7 +72,7 @@ export async function injectSeo(req: Request, html: string) {
       "property=og:description",
       `<meta property="og:description" content="${escapeHtml(description)}" />`,
     ],
-    ["property=og:type", `<meta property="og:type" content="${type}" />`],
+    ["property=og:type", `<meta property="og:type" content="website" />`],
     ["property=og:url", `<meta property="og:url" content="${escapeHtml(url)}" />`],
     ["property=og:image", `<meta property="og:image" content="${escapeHtml(image)}" />`],
     ["property=og:locale", `<meta property="og:locale" content="ko_KR" />`],

@@ -10,7 +10,6 @@ import { Badge } from "@/components/ui/badge";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { ArrowLeft } from "lucide-react";
 import { Link } from "wouter";
-import { useSeo } from "@/lib/seo";
 import { type Post, type Category } from "@shared/contracts";
 import { PostBody } from "@/components/post-body";
 import { PostAuthor, PostDate } from "@/components/post-metadata";
@@ -48,14 +47,6 @@ export default function PostDetail() {
 
   const comments = usePostComments(postId, user, post);
   const management = usePostManagement(postId, post);
-
-  useSeo({
-    title: "회원 게시글",
-    description: "로그인한 회원만 게시글을 확인할 수 있습니다.",
-    noIndex: true,
-    path: postId ? `/post/${postId}` : undefined,
-    type: "article",
-  });
 
   if (isLoading) {
     return (

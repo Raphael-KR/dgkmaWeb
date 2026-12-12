@@ -15,7 +15,12 @@ DATE_RE = re.compile(
     r"(?:(?P<year>\d{4})년\s*)?(?P<month>\d{1,2})월\s*"
     r"(?P<day>\d{1,2})일\((?P<weekday>[월화수목금토일])(?P<suffix>요일)?\)"
 )
-URL_RE = re.compile(r"https?://[^\s]+")
+URL_RE = re.compile(r"https?://[^\s]+", re.IGNORECASE)
+POST_URL_RE = re.compile(r"https://dgkma\.org/p/[1-9][0-9]*")
+BAND_URL_RE = re.compile(
+    r"https?://(?:[a-z0-9-]+\.)*(?:band\.us|band\.com|band\.naver\.com|bandurl\.com)(?:[/:?#]|$)",
+    re.IGNORECASE,
+)
 REQUIRED_PREFIXES = {
     "homepage": ["- 고인:", "- 빈소:", "- 발인:", "- 연락처:"],
     "kakao": ["발인:", "빈소:", "문의:"],
@@ -34,8 +39,8 @@ def parse_args() -> argparse.Namespace:
         dest="format_name",
     )
     parser.add_argument("--year", type=int, help="Year for formats that omit it")
-    parser.add_argument("--expected-link")
-    parser.add_argument("--expected-band-link")
+    parser.add_argument("--expected-link", help="Original obituary URL")
+    parser.add_argument("--expected-post-link", help="Published https://dgkma.org/p/<id> URL")
     parser.add_argument("--expected-death-date")
     parser.add_argument("--expected-cemetery")
     parser.add_argument("--expect-visitation-declined", action="store_true")
@@ -102,8 +107,9 @@ def validate(text: str, args: argparse.Namespace) -> tuple[list[str], list[str]]
         elif not re.search(rf" {MEMBER_TYPE_RE}(?:\([^()\n]+\))? .+상$", lines[1]):
             errors.append("회원 제목에는 동문, 회원 또는 권리회원 유형이 필요합니다.")
         for prefix in REQUIRED_PREFIXES[args.format_name]:
-            if find_line(lines, prefix) is None:
-                errors.append(f"필수 줄이 없습니다: {prefix}")
+            line = find_line(lines, prefix)
+            if not line or not line[len(prefix):].strip():
+                errors.append(f"필수 항목이 비어 있거나 없습니다: {prefix}")
 
     if args.format_name in {"homepage", "sms-long"}:
         deceased_line = find_line(lines, "- 고인:")
@@ -177,24 +183,32 @@ def validate(text: str, args: argparse.Namespace) -> tuple[list[str], list[str]]
             if len(digits) == 11 and not re.search(r"010-\d{4}-\d{4}", contact_line):
                 errors.append("11자리 010 번호는 010-0000-0000 형식으로 쓰세요.")
 
-    if args.expected_link and args.expected_link not in content:
-        errors.append("기대하는 게시용 링크가 없습니다.")
-    elif args.expected_link:
-        expected_prefix = {
-            "homepage": "* 유가족 및 장례식장 위치 확인:",
-            "sms-long": "* 온라인 조문:",
-        }.get(args.format_name)
-        if expected_prefix and args.expected_link not in (find_line(lines, expected_prefix) or ""):
-            errors.append("게시용 링크가 지정된 안내 줄에 있지 않습니다.")
-    if args.expected_band_link:
-        if args.format_name == "homepage":
-            warnings.append("홈페이지용에서는 BAND 링크 기대값을 검사하지 않습니다.")
-        elif args.expected_band_link not in content:
-            errors.append("카톡·문자용에 기대하는 BAND 링크가 없습니다.")
-        else:
-            other_urls = [url for url in URL_RE.findall(content) if url != args.expected_band_link]
-            if other_urls:
-                errors.append("BAND 링크가 있는데 다른 링크도 함께 출력되었습니다.")
+    urls = URL_RE.findall(content)
+    post_url = getattr(args, "expected_post_link", None)
+    if post_url and not POST_URL_RE.fullmatch(post_url):
+        errors.append("홈페이지 게시글 주소는 https://dgkma.org/p/ 뒤에 글 번호가 와야 합니다.")
+    expected = args.expected_link if args.format_name == "homepage" else post_url or args.expected_link
+    if expected and urls != [expected]:
+        errors.append(f"양식에 맞는 링크 하나가 필요합니다. 검출한 링크 수는 {len(urls)}개입니다.")
+    elif len(urls) > 1:
+        errors.append(f"링크는 하나만 사용하세요. 검출한 링크 수는 {len(urls)}개입니다.")
+    if any(BAND_URL_RE.match(url) for url in urls):
+        errors.append("밴드 링크가 있습니다. 홈페이지 게시글 또는 원부고 링크를 사용하세요.")
+    if urls:
+        url = urls[0]
+        if re.match(r"https?://(?:www\.)?dgkma\.org(?:[/:?#]|$)", url, re.IGNORECASE):
+            if args.format_name == "homepage":
+                errors.append("홈페이지 본문의 위치 안내에는 원부고 링크를 사용하세요.")
+            elif not POST_URL_RE.fullmatch(url):
+                errors.append("동문회 링크는 https://dgkma.org/p/ 뒤에 글 번호가 와야 합니다.")
+        prefix = {
+            "homepage": "* 유가족 및 장례식장 위치 확인: ",
+            "kakao": "👉 ",
+            "sms-long": "* 온라인 조문: ",
+            "sms-short": "",
+        }[args.format_name]
+        if prefix + url not in lines:
+            errors.append("링크가 지정된 안내 줄에 있지 않습니다.")
 
     if args.format_name == "kakao" and URL_RE.search(content):
         required_comment_lines = {
@@ -245,7 +259,7 @@ def validate(text: str, args: argparse.Namespace) -> tuple[list[str], list[str]]
         if URL_RE.search(content):
             require_blank_after(lines, inquiry_index, "문의 줄", errors)
             arrow_index = find_line_index(lines, "👉 http")
-            require_blank_after(lines, arrow_index, "BAND 링크", errors)
+            require_blank_after(lines, arrow_index, "조문 링크", errors)
 
     return errors, warnings
 

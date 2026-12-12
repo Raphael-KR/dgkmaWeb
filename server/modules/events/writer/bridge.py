@@ -19,12 +19,12 @@ try:
         selected['funeral']['visitationDeclined'] = deceased.get('visitationDeclined') is True
         print(json.dumps(selected, ensure_ascii=False))
         sys.exit(0)
-    args = SimpleNamespace(format='homepage', band_url=None, **payload['options'])
-    text, format_name, selected_url, year = render(data, args)
+    args = SimpleNamespace(format='homepage', **payload['options'])
+    text, format_name, _, year = render(data, args)
     honorary_chair = is_honorary_chair(args.title)
     errors, _ = validate(text, SimpleNamespace(
-        format_name=format_name, year=year, expected_link=selected_url,
-        expected_band_link=None,
+        format_name=format_name, year=year,
+        expected_link=(data.get('source') or {}).get('url'),
         expect_honorary_chair=honorary_chair,
         expected_death_date=data['deceased'].get('deathDate'),
         expected_cemetery=data['funeral'].get('cemetery'),

@@ -10,13 +10,17 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { DirectoryMemberCard } from "@/components/directory-member-card";
 import { QueryError } from "@/components/query-error";
 import { useAuth } from "@/features/auth";
 import { Search, Users, Info } from "lucide-react";
 import { KakaoGroupCard } from "./kakao-group-card";
 
+const pageSize = 50;
+
 export default function Directory() {
+  const [page, setPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState("");
   const [filter, setFilter] = useState<DirectoryFilter>("전체");
   const { user } = useAuth();
@@ -48,6 +52,12 @@ export default function Directory() {
     );
   });
 
+  const pages = user?.isAdmin ? Math.max(1, Math.ceil(filteredAlumni.length / pageSize)) : 1;
+  const current = Math.min(page, pages);
+  const visible = user?.isAdmin
+    ? filteredAlumni.slice((current - 1) * pageSize, current * pageSize)
+    : filteredAlumni;
+
   return (
     <div className="member-screen">
       <div className="member-container">
@@ -67,7 +77,10 @@ export default function Directory() {
                   분류
                   <select
                     value={filter}
-                    onChange={(event) => setFilter(event.target.value as DirectoryFilter)}
+                    onChange={(event) => {
+                      setFilter(event.target.value as DirectoryFilter);
+                      setPage(1);
+                    }}
                     className="h-10 rounded-md border bg-background px-2"
                   >
                     {DIRECTORY_FILTERS.map((option) => (
@@ -82,7 +95,10 @@ export default function Directory() {
                   placeholder="이름 또는 기수로 검색"
                   aria-label="동문 이름 또는 기수 검색"
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) => {
+                    setSearchTerm(e.target.value);
+                    setPage(1);
+                  }}
                   className="pl-10"
                   disabled={isError || !hasScope}
                 />
@@ -110,6 +126,37 @@ export default function Directory() {
               </CardContent>
             </Card>
           </div>
+
+          {!isError && hasScope && pages > 1 && (
+            <nav className="mb-4 flex items-center justify-center gap-3" aria-label="명부 페이지">
+              <Button
+                variant="outline"
+                disabled={current === 1}
+                onClick={() => setPage(current - 1)}
+              >
+                이전
+              </Button>
+              <select
+                aria-label="페이지 선택"
+                className="h-10 rounded-md border bg-background px-2 text-sm"
+                value={current}
+                onChange={(event) => setPage(Number(event.target.value))}
+              >
+                {Array.from({ length: pages }, (_, index) => (
+                  <option key={index} value={index + 1}>
+                    {index + 1} / {pages}
+                  </option>
+                ))}
+              </select>
+              <Button
+                variant="outline"
+                disabled={current === pages}
+                onClick={() => setPage(current + 1)}
+              >
+                다음
+              </Button>
+            </nav>
+          )}
 
           {/* 본문 상태별 렌더링 */}
           {isError ? (
@@ -157,7 +204,7 @@ export default function Directory() {
             </Card>
           ) : (
             <div className="directory-grid">
-              {filteredAlumni.map((person, index) =>
+              {visible.map((person, index) =>
                 user?.isAdmin && person.management ? (
                   <Link
                     key={person.management.id}
