@@ -6,7 +6,6 @@ export const ASSOCIATION_CONTACT = {
   registrationNumber: "504-82-90335",
   address: "07944 서울특별시 양천구 오목로 181, 1층 큰나무한의원 (신정동)",
   email: "alumni.dkom@gmail.com",
-  bandUrl: "https://band.us/@dkom",
   inquiryUrl: "https://buly.kr/AF2yVzW",
   inquiryPerson: "수석부회장 박종웅",
 } as const;

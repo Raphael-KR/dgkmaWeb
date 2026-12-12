@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from extract_gipoom import fetch_member, member_id_from_url, select_fields
-from validate_obituary import validate
+from validate_obituary import POST_URL_RE, validate
 
 
 FORMAT_ALIASES = {
@@ -52,7 +52,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--graduation-class", help="Graduation class, such as 21 or 졸업21기")
     parser.add_argument("--admission-year", help="Admission year, such as 05 or 05학번")
     parser.add_argument("--title", help="Optional title supplied by the user")
-    parser.add_argument("--band-url", help="BAND comment URL for Kakao and SMS")
+    parser.add_argument("--post-url", help="Published https://dgkma.org/p/<id> URL for Kakao and SMS")
     parser.add_argument("--member-name", help="Override extracted member name")
     parser.add_argument("--relation", help="Override extracted relation, such as 부친")
     parser.add_argument("--phone", help="Override extracted contact number")
@@ -245,7 +245,10 @@ def render(data: dict, args: argparse.Namespace) -> tuple[str, str, str | None, 
         heading = f"본회 {info} {values['회원명']} {values['회원 유형']}{title_suffix} {relation}상"
     short_heading = f"{info} {values['회원명']} {relation}상"
     original_url = source.get("url")
-    selected_url = original_url if format_name == "homepage" else (args.band_url or original_url)
+    post_url = getattr(args, "post_url", None)
+    if post_url and not POST_URL_RE.fullmatch(post_url):
+        raise RenderError("홈페이지 게시글 주소는 https://dgkma.org/p/ 뒤에 글 번호가 와야 합니다.")
+    selected_url = original_url if format_name == "homepage" else (post_url or original_url)
     account_values = [contact.get("bank"), contact.get("accountNumber"), contact.get("accountHolder")]
     account_line = None
     if all(account_values):
@@ -352,14 +355,12 @@ def main() -> int:
     args = parse_args()
     try:
         data, extracted = load_data(args)
-        text, format_name, selected_url, year = render(data, args)
+        text, format_name, _, year = render(data, args)
         validation_args = SimpleNamespace(
             format_name=format_name,
             year=year,
-            expected_link=selected_url,
-            expected_band_link=(
-                args.band_url if args.band_url and format_name != "homepage" else None
-            ),
+            expected_link=(data.get("source") or {}).get("url"),
+            expected_post_link=args.post_url,
             expected_death_date=(
                 data.get("deceased", {}).get("deathDate")
                 if format_name == "homepage"

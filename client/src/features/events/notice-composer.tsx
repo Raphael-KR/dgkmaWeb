@@ -2,7 +2,6 @@ import { useRoute } from "wouter";
 import { NOTICE_LABELS, NOTICE_TYPES, type NoticeType } from "@shared/contracts/notices";
 import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
-import { useSeo } from "@/lib/seo";
 import { useNoticeComposer } from "./use-notice-composer";
 import { NoticeDraftPanel, NoticePreviewPanel } from "./notice-composer-panels";
 
@@ -20,12 +19,6 @@ export default function NoticeComposerPage() {
 function Composer({ type }: { type: NoticeType }) {
   const controller = useNoticeComposer(type);
   const { draft, busy, error, move } = controller;
-  useSeo({
-    title: `${NOTICE_LABELS[type]} 작성`,
-    description: "회원 경조사 작성",
-    path: `/b/write/${type}`,
-    noIndex: true,
-  });
 
   return (
     <div className="member-container space-y-5 md:space-y-6">

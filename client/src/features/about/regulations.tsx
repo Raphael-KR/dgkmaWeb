@@ -36,6 +36,43 @@ export default function AboutRegulations() {
           </span>
         </div>
 
+        <details className="mb-8 rounded-lg border p-5 text-sm leading-relaxed">
+          <summary className="cursor-pointer font-semibold">
+            회원 명부·탈퇴·개인정보 처리 개정안 (이사회 의결 전)
+          </summary>
+          <p className="my-3 text-muted-foreground">
+            아래 내용은 이사회에 상정할 개정안입니다. 현재 시행 중인 규정은 이 안내 다음에 있습니다.
+          </p>
+          <div className="space-y-3">
+            <h3 className="font-semibold">제13조 (회원 명부) 제2항 개정안</h3>
+            <p>
+              ② 명부에는 성명, 생년월일, 기수, 직책, 주소, 연락처, 입회·탈퇴일 등 회원관리, 회비
+              관리 및 비영리민간단체 등록·관리에 필요한 최소한의 항목만 등재한다.
+            </p>
+            <h3 className="font-semibold">제14조 (회원 변동의 기록) 제3항 신설안</h3>
+            <p>
+              ③ 회칙 제11조에 따른 탈퇴원은 본회 홈페이지를 통해 제출하는 것을 원칙으로 한다. 본회는
+              탈퇴원 제출 일시를 탈퇴 일시로 기록하고, 탈퇴 즉시 해당 회원의 홈페이지 회원 접근
+              권한을 종료하며 회원 정보를 비공개로 전환한다.
+            </p>
+            <h3 className="font-semibold">제15조 (개인정보 처리) 개정안</h3>
+            <p>
+              ① 명부 원본과 회원관리 자료는 업무상 필요한 임원만 담당 업무의 범위에서 열람하며, 본회
+              외부에 제공하거나 공개하지 않는다. 다만, 비영리민간단체 등록·관리를 위해 등록관청에
+              회원명부를 제출하는 경우는 예외로 한다.
+            </p>
+            <p>
+              ② 탈퇴한 회원의 개인정보는 회계·감사에 필요한 기록과 제3항의 동문 기본명부를 제외하고
+              지체 없이 파기한다.
+            </p>
+            <p>
+              ③ 본회는 가입·재가입 신청자의 동문 자격을 확인하고 동문의 본인상을 안내하기 위하여,
+              탈퇴 또는 사망 후에도 동문 기본명부에 고정 동문 식별번호(UUID), 성명, 입학일자,
+              졸업일자 및 명부 휴대전화번호, 탈퇴 또는 사망 관련 정보를 필요한 범위에서 보유한다.
+            </p>
+          </div>
+        </details>
+
         <article className="tp-prose">
           <h2>제1장 총칙</h2>
 

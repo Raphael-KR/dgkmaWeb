@@ -72,16 +72,24 @@ export function DeleteAccountDialog({ children }: { children: ReactElement }) {
   return (
     <AlertDialog open={open} onOpenChange={handleOpenChange}>
       <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
-      <AlertDialogContent className="max-w-md">
+      <AlertDialogContent className="max-h-[90dvh] max-w-md overflow-y-auto">
         <AlertDialogHeader>
-          <AlertDialogTitle>회원 탈퇴</AlertDialogTitle>
+          <AlertDialogTitle>동문회에서 탈퇴하시겠습니까?</AlertDialogTitle>
           <AlertDialogDescription className="space-y-2">
             <span className="block">
-              카카오 연결을 해제하고 회원 개인정보를 삭제하며 미발행 초안도 삭제합니다.
+              홈페이지에서 탈퇴하면 동문회에서도 탈퇴합니다. 탈퇴 즉시 회원 전용 서비스를 이용할 수
+              없으며 회원 명부와 검색 결과에서 제외됩니다.
             </span>
             <span className="block">
-              게시글, 댓글, 발행된 경조사, 결제 기록은 작성자·회원 연결을 제거한 뒤 익명으로
-              보존됩니다.
+              카카오 연결을 해제하고 가입 프로필, 생년월일, 주소와 미발행 초안을 삭제합니다.
+            </span>
+            <span className="block">
+              재가입 자격 확인과 본인상 안내를 위해 동문 식별번호, 성명, 입학·졸업일과 명부에 등록된
+              휴대전화번호, 탈퇴 관련 기록은 비공개로 보관합니다.
+            </span>
+            <span className="block">
+              발행한 글·댓글과 납부 기록은 계정 연결을 끊고 보존합니다. 본문에 직접 적은 정보는
+              그대로 남습니다.
             </span>
             <span className="block">계속하려면 아래에 탈퇴를 입력해주세요.</span>
           </AlertDialogDescription>

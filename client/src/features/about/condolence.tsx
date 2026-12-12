@@ -23,8 +23,9 @@ export default function AboutCondolence() {
           <CardContent className="p-6">
             <h2 className="public-card-title mb-3">신청 대상</h2>
             <p className="text-sm text-gray-700 leading-relaxed">
-              경조사 문자·화환·근조기는 <strong>권리회원(회비 납부자)만 신청</strong>할 수 있습니다.
-              다만 본인상 또는 회장단이 예외로 결정한 경우에는 신청할 수 있습니다.
+              경조사 문자·화환·근조기는 <strong>권리회원</strong>이 신청할 수 있습니다. 동문
+              본인상이나 회장단이 인정한 예외에 해당하면 권리회원이 아니어도 신청할 수 있습니다. 이
+              경우 아래 4단계의 카카오톡으로 먼저 문의해 주세요.
             </p>
             <p className="text-xs text-gray-500 mt-3">2026년 9월 1일 시행</p>
           </CardContent>
@@ -36,37 +37,33 @@ export default function AboutCondolence() {
 
             <ol className="space-y-6">
               <li>
-                <h3 className="font-semibold tp-text-body mb-2">1단계. 동문회 밴드 가입</h3>
-                <a
-                  href={ASSOCIATION_CONTACT.bandUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm tp-text-emphasis underline underline-offset-2"
-                  onClick={() =>
-                    trackEvent("external_contact_clicked", {
-                      destination: "band",
-                      source: "condolence",
-                    })
-                  }
-                >
-                  동문회 밴드 가입하기
-                </a>
+                <h3 className="font-semibold tp-text-body mb-2">1단계. 홈페이지 가입과 신상신고</h3>
+                <p className="text-sm text-gray-700 leading-relaxed">
+                  처음 방문하셨다면{" "}
+                  <a href="/about/join" className="tp-text-emphasis underline underline-offset-2">
+                    카카오 간편가입
+                  </a>
+                  으로 동문회에 가입하고 회원 신상신고를 마쳐 주세요. 이미 가입하셨다면 로그인해
+                  주세요.
+                </p>
               </li>
 
               <li>
-                <h3 className="font-semibold tp-text-body mb-2">2단계. 동문회비 납부</h3>
-                <div className="support-note">
-                  <p>
-                    <strong>{ASSOCIATION_ACCOUNT_LABEL}</strong>
-                  </p>
-                  <p>
-                    회비: <strong>5만원</strong>
-                  </p>
-                  <p>
-                    입금자명: <strong>졸업기수+이름+회비</strong>
-                    <span className="text-gray-500"> (예: 00기홍길동회비)</span>
-                  </p>
-                </div>
+                <h3 className="font-semibold tp-text-body mb-2">2단계. 내 회비 확인</h3>
+                <p className="text-sm text-gray-700 leading-relaxed">
+                  <a
+                    href="/profile#payment-section"
+                    className="tp-text-emphasis underline underline-offset-2"
+                  >
+                    내 회비 납부 내역
+                  </a>
+                  에서 올해 납부액을 확인한 뒤{" "}
+                  <a href="/about/dues" className="tp-text-emphasis underline underline-offset-2">
+                    직책별 월납·연납 기준과 납부 방법
+                  </a>
+                  을 확인해 주세요. 이미 권리회원이라면 3단계로 넘어가세요. 납부한 회비가 보이지
+                  않으면 다시 송금하지 말고 아래 4단계의 카카오톡으로 문의해 주세요.
+                </p>
               </li>
 
               <li>
@@ -129,17 +126,18 @@ export default function AboutCondolence() {
                   하고 문자·화환·근조기 발송을 요청해 주세요.
                 </p>
                 <ul className="mt-3 space-y-2 text-sm text-gray-700 list-disc list-outside ml-5">
-                  <li>권리회원의 경조사는 동문회 커뮤니티와 권리회원 단톡방에 알려드립니다.</li>
-                  <li>권리회원이 아닌 동문의 경조사는 본인이 직접 커뮤니티에 올려 주세요.</li>
+                  <li>권리회원의 경조사는 홈페이지와 권리회원 단톡방에 알려드립니다.</li>
+                  <li>일반회원은 본인의 경조사를 홈페이지 게시판에 직접 올려 주세요.</li>
                 </ul>
               </li>
 
               <li>
                 <h3 className="font-semibold tp-text-body mb-2">5단계. 문자 발송 승인</h3>
                 <p className="text-sm text-gray-700 leading-relaxed">
-                  문자를 신청한 경우 카카오톡으로 전달받은 <strong>발송 문구 시안</strong>을
-                  검토하고 발송을 승인해 주세요. 승인을 거쳐 발송된 문자 내용에 대해서는 동문회가
-                  책임지지 않습니다.
+                  문자를 신청한 경우 카카오톡으로 전달받은 <strong>발송 문구 시안</strong>을 확인해
+                  주세요. 홈페이지에 가입하지 않은 동문도 문자만 보고 알 수 있도록 경조사 내용,
+                  일시, 장소와 문의 방법이 모두 들어 있는지 확인한 뒤 발송을 승인해 주세요. 승인 후
+                  발송한 문자 내용에 대해서는 동문회가 책임지지 않습니다.
                 </p>
               </li>
             </ol>
@@ -148,9 +146,8 @@ export default function AboutCondolence() {
 
         <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950 leading-relaxed">
           <strong className="block mb-1">입금 시 꼭 확인해 주세요</strong>
-          회비와 문자(장문)·근조기·화환 비용은 합치지 말고 각각 따로 보내 주세요. 동문회에는
-          사무국이나 상근 직원이 없으며, 임원들이 무임금으로 봉사하며 회계장부를 직접 작성하고
-          있습니다.
+          문자(장문)·근조기·화환 비용은 신청자가 부담합니다. 회비와 각 신청 항목의 비용은 따로 보내
+          주세요.
         </div>
 
         <Card className="mb-6">
@@ -159,7 +156,8 @@ export default function AboutCondolence() {
             <ol className="space-y-3 text-sm text-gray-700 list-decimal list-outside ml-5">
               <li>졸업생 전체 문자는 단문 약 3만원, 장문 약 9만원의 실비가 발생합니다.</li>
               <li>
-                부고 문자는 커뮤니티 활성화를 위해 밴드 링크 외의 다른 URL을 첨부하지 않습니다.
+                문자에 홈페이지 게시글 링크가 있어도 가입 승인을 받은 회원만 로그인 후 글을 볼 수
+                있습니다.
               </li>
               <li>
                 동문회 문자를 받지 않으려면 졸업기수, 입학학번, 성함과 함께 문자 수신 거부 의사를

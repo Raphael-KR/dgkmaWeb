@@ -46,7 +46,7 @@ const programs = [
   {
     icon: Network,
     title: "조직 기반 강화",
-    desc: "비영리민간단체 등록, 법인 회계 체계, 공식 홈페이지 운영, 정회원 혜택 확대를 추진합니다.",
+    desc: "비영리민간단체 등록, 법인 회계 체계, 공식 홈페이지 운영, 권리회원 혜택 확대를 추진합니다.",
   },
   {
     icon: Sparkles,
@@ -154,8 +154,8 @@ export default function AboutIntro() {
                       <tr className="border-b border-gray-100">
                         <td className="py-2 px-2 font-medium align-top">권리회원</td>
                         <td className="py-2 px-2">
-                          당해 연도 회비를 완납한 회원. 총회 의결권·임원 피선거권·권리회원 전용 혜택
-                          등을 행사할 수 있음
+                          해당 연도 직책별 연납 또는 월납 기준을 충족한 회원. 총회 의결권과 임원
+                          피선거권이 있으며 권리회원 전용 혜택을 받을 수 있음
                         </td>
                       </tr>
                       <tr>

@@ -1,4 +1,5 @@
 import { Switch, Route, useLocation } from "wouter";
+import { useRouteSeo } from "@/lib/seo";
 import { RouteBoundary } from "./route-boundary";
 import {
   AuthGate,
@@ -54,6 +55,7 @@ function RootRoute() {
 
 export function Router() {
   const [location] = useLocation();
+  useRouteSeo(location);
   return (
     <RouteBoundary routeKey={location}>
       <Switch>
