@@ -27,11 +27,16 @@ export default function SearchPage() {
 
   // 게시글 검색
   const {
-    data: posts,
-    isLoading: postsLoading,
+    data: postResults,
+    isFetching: postsLoading,
+    refetch: refreshPosts,
     isError: postsError,
   } = useQuery<PostWithCategory[]>({
     queryKey: ["/api/posts/search", searchTerm],
+    // 다른 세션에서 글을 가렸을 수 있으므로 이전 결과를 그대로 재사용하지 않는다.
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: true,
     queryFn: async ({ signal }) => {
       const response = await apiRequest(
         "GET",
@@ -65,11 +70,12 @@ export default function SearchPage() {
     enabled: !!searchTerm.trim() && showAlumni,
   });
 
+  const posts = showPosts && !postsLoading && !postsError ? postResults : undefined;
   const filteredAlumni = alumniResult?.alumni ?? [];
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    // 검색 실행 (이미 useQuery가 자동으로 실행됨)
+    if (showPosts && searchTerm.trim() && !postsLoading) void refreshPosts();
   };
 
   const totalResults = (posts?.length || 0) + (filteredAlumni?.length || 0);
