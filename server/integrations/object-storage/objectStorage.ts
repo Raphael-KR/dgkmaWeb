@@ -2,10 +2,19 @@ import { isUploadImageContentType } from "@shared/contracts/uploads";
 import { Storage, File } from "@google-cloud/storage";
 import { Response } from "express";
 import { streamPrivateMp4 } from "./stream-private-mp4";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
+import { uploadAttachmentPathSchema } from "@shared/contracts/post-input";
 import { logObjectStorageFailure } from "../../lib/safe-logging";
 
 const REPLIT_SIDECAR_ENDPOINT = "http://127.0.0.1:1106";
+
+// Development and production may share a bucket. Keep the member UUID out of object metadata.
+function uploaderTag(objectId: string, userId: string): string {
+  const scope = process.env.REPLIT_DEPLOYMENT === "1" ? "production" : "development";
+  return createHash("sha256")
+    .update(JSON.stringify(["upload-v1", scope, objectId, userId]))
+    .digest("hex");
+}
 
 // Replit sidecar가 제공하는 자격으로 버킷에 접근한다.
 export const objectStorageClient = new Storage({
@@ -138,6 +147,7 @@ export class ObjectStorageService {
     contents: Buffer,
     contentType: string,
     name: string,
+    uploaderId: string,
   ): Promise<void> {
     if (!/^[0-9a-f-]{36}$/i.test(objectId)) {
       throw new Error("Invalid object ID");
@@ -153,6 +163,7 @@ export class ObjectStorageService {
       metadata: {
         contentType,
         metadata: {
+          uploaderTag: uploaderTag(objectId, uploaderId),
           downloadName: encodeURIComponent(name).replace(
             /['()*]/g,
             (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
@@ -160,6 +171,23 @@ export class ObjectStorageService {
         },
       },
     });
+  }
+
+  async isUploadOwner(path: string, userId: string): Promise<boolean> {
+    if (!userId || !uploadAttachmentPathSchema.safeParse(path).success) return false;
+    const objectId = path.slice("/objects/uploads/".length);
+    try {
+      const file = await this.getObjectEntityFile(path);
+      const [metadata] = await file.getMetadata();
+      return (
+        metadata.metadata?.importScope === undefined &&
+        metadata.metadata?.uploaderTag === uploaderTag(objectId, userId)
+      );
+    } catch (error) {
+      if (error instanceof ObjectNotFoundError || (error as { code?: number })?.code === 404)
+        return false;
+      throw error;
+    }
   }
 
   async getObjectEntityFile(objectPath: string): Promise<File> {

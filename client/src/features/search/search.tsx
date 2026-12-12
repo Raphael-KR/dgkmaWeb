@@ -52,10 +52,12 @@ export default function SearchPage() {
   // 동문 검색 (실데이터 — 본인 기수/지부 범위 제한은 서버에서 처리)
   const {
     data: alumniResult,
-    isLoading: alumniLoading,
+    isFetching: alumniLoading,
+    refetch: refreshAlumni,
     isError: alumniError,
   } = useQuery<DirectoryResult>({
     queryKey: ["/api/alumni", searchTerm],
+    gcTime: 0,
     staleTime: 0,
     refetchOnWindowFocus: true,
     queryFn: async ({ signal }) => {
@@ -71,11 +73,13 @@ export default function SearchPage() {
   });
 
   const posts = showPosts && !postsLoading && !postsError ? postResults : undefined;
-  const filteredAlumni = alumniResult?.alumni ?? [];
+  const filteredAlumni =
+    showAlumni && !alumniLoading && !alumniError ? (alumniResult?.alumni ?? []) : [];
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (showPosts && searchTerm.trim() && !postsLoading) void refreshPosts();
+    if (showAlumni && searchTerm.trim() && !alumniLoading) void refreshAlumni();
   };
 
   const totalResults = (posts?.length || 0) + (filteredAlumni?.length || 0);

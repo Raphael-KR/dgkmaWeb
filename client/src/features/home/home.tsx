@@ -30,10 +30,13 @@ export default function Home() {
 
   const {
     data: recentPosts,
-    isLoading: postsLoading,
+    isFetching: postsLoading,
     isError: postsError,
   } = useQuery<PostWithCategory[]>({
     queryKey: ["/api/posts"],
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: true,
     queryFn: async ({ signal }) => {
       const response = await apiRequest("GET", "/api/posts?limit=3", undefined, { signal });
       return response.json();

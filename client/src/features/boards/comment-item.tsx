@@ -4,7 +4,7 @@ import { authorByline } from "@/components/post-metadata";
 import type { ClientUser, CommentWithAuthor } from "@shared/contracts";
 import { Button } from "@/components/ui/button";
 import { CommentComposer } from "./comment-composer";
-import { CommentAttachment } from "./comment-attachment";
+import { CommentAttachments } from "./comment-attachment";
 import { CommentText } from "./comment-text";
 import type { PostCommentsController } from "./use-post-comments";
 
@@ -129,11 +129,12 @@ export function CommentItem({ comment, user, controller }: Props) {
       ) : (
         <>
           <CommentText text={comment.content ?? ""} />
-          {Array.isArray(comment.attachment)
-            ? comment.attachment.map((file, index) => (
-                <CommentAttachment key={file.objectPath + "-" + index} file={file} />
-              ))
-            : comment.attachment && <CommentAttachment file={comment.attachment} />}
+          {comment.attachment && (
+            <CommentAttachments
+              key={comment.id}
+              files={Array.isArray(comment.attachment) ? comment.attachment : [comment.attachment]}
+            />
+          )}
         </>
       )}
     </div>

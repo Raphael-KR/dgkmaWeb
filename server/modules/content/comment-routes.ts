@@ -49,7 +49,7 @@ export function registerCommentRoutes(app: Express) {
       const viewer = await actor(req, res);
       if (!viewer) return;
       const postId = idSchema.parse(req.params.postId);
-      if (!(await storage.getPost(postId)))
+      if (!(await storage.getPost(postId, viewer)))
         return res.status(404).json({ message: "게시글을 찾을 수 없습니다." });
       res.json(await storage.getCommentsByPost(postId, viewer));
     } catch (error) {

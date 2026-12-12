@@ -35,8 +35,11 @@ export default function PostDetail() {
     error,
   } = useQuery<Post & { category: Category }>({
     queryKey: ["/api/posts", postId],
-    queryFn: async () => {
-      const response = await fetch(`/api/posts/${postId}`, { credentials: "include" });
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: true,
+    queryFn: async ({ signal }) => {
+      const response = await fetch(`/api/posts/${postId}`, { credentials: "include", signal });
       if (!response.ok) {
         throw new Error("게시글을 불러올 수 없습니다");
       }
@@ -122,31 +125,13 @@ export default function PostDetail() {
               {/* 본문 내용 */}
               <PostImportNotice data={post.importData} />
               <PostBody
+                key={post.id}
+                gallery={{ imageUrls: post.imageUrls ?? null }}
                 imported={Boolean(post.importData)}
                 content={post.content}
                 className="md:text-base"
               />
 
-              {/* 첨부 이미지 */}
-              {Array.isArray(post.imageUrls) && post.imageUrls.length > 0 && (
-                <div className="mt-6 grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3">
-                  {post.imageUrls.map((url: string, i: number) => (
-                    <a
-                      key={i}
-                      href={url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="block min-w-0"
-                    >
-                      <img
-                        src={url}
-                        alt={`첨부 이미지 ${i + 1}`}
-                        className="h-40 w-full rounded-md border border-gray-200 object-cover md:h-48"
-                      />
-                    </a>
-                  ))}
-                </div>
-              )}
               {post.importData?.platform === "band" && !isBandAnnouncement(post.importData) && (
                 <ImportedPostVideos postId={post.id} />
               )}
@@ -167,8 +152,7 @@ export default function PostDetail() {
             </CardContent>
           </Card>
 
-          {/* 가린 글에는 댓글을 조회하거나 추가하지 않는다. */}
-          {!post.isHidden && <PostComments controller={comments} user={user} />}
+          <PostComments controller={comments} user={user} />
         </div>
         <PostManagementDialog controller={management} />
       </div>

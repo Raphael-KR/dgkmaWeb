@@ -19,7 +19,10 @@ export function usePostComments(
   const queryKey = ["/api/posts", postId, "comments"];
   const query = useQuery<CommentWithAuthor[]>({
     queryKey,
-    enabled: !!postId && !!user && !!post && !post.isHidden,
+    enabled: !!postId && !!user && !!post,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: true,
   });
   const mutation = useMutation({
     mutationFn: (change: Change) => {
@@ -57,6 +60,7 @@ export function usePostComments(
     }
   }
   return {
+    canCreate: !!post && !post.isHidden,
     comments: query.data ?? [],
     commentsLoading: query.isLoading,
     commentsError: query.isError,
