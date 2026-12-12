@@ -99,7 +99,11 @@ export async function saveOwnRegistrationDetails(
     statement_timestamp(), 'applicationVersion', ${MEMBER_CONFIRMATION_VERSION}::text,
     'consentVersion', ${REGISTRATION_CONSENT_VERSION}::text)`;
   return db.transaction(async (tx) => {
-    await identifyAccountEditor(tx, userId, "self");
+    await identifyAccountEditor(
+      tx,
+      { kind: "self", id: userId, source: "profile" },
+      expected ? "본인 기본정보 수정" : "본인 기본정보 확인",
+    );
     const [updated] = await tx
       .update(users)
       .set({

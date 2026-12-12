@@ -4,19 +4,28 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 
 역대 회장과 임원은 [역대 임원 재임](#역대-임원-재임)의 테이블 한 개와 조회 뷰 세 개로 관리한다. 공개 연혁·수상·기부·문서는 정적 자료이며, 회원 전용 사진첩은 환경별 비공개 Object Storage를 사용한다. [역사관 콘텐츠 기준](heritage-content.md)
 
+## 업무별 운영 권한
+
+[운영 절차](../runbooks/database-operations.md#secret-수명과-명시적-연결)에 따라 조회·회비·백업을 나눈다. 앱 런타임 연결과 별개다. 개발과 운영에 [세 역할과 잠금 함수](../../scripts/lib/operations-roles.sql)를 적용했다. 개발에서는 세 역할의 직접 로그인을 막고, 운영에서는 업무별로 독립된 연결을 사용한다.
+
+- `dgkma_read`는 연락처 대조용 회원 열과 원장·납부·검산 기록을 읽는다.
+- `dgkma_backup`은 공개 스키마를 논리 백업하는 읽기 역할이다. 시퀀스는 조회만 허용한다. 세션·OAuth 임시표 두 개는 읽기와 덤프에서 제외하고 빈 표 구조를 [암호화 목록에 따로 보관](../runbooks/production-backup-guide.md#6-db와-함께-보존할-자료)한다.
+- `dgkma_dues`는 회원 식별·상태·이력과 회비 자료를 대조한다. 원입금·배분·검산 기록을 추가·정정하며 삭제는 배분 정정에 필요한 납부 표에만 허용한다. 회원·직책·요율을 변경할 수 없다.
+- `public.lock_dues_promotion()`은 기존 6개 표를 회원표부터 고정 순서로 잠근다. 인자·반환 자료가 없으며 소유자 권한으로 고정된 잠금문만 실행한다. 검색 경로는 `pg_catalog, pg_temp`로 고정하고 모든 대상은 스키마를 명시한다. 일반 실행 권한을 회수하고 회비 반영 역할에만 실행을 허용한다. 잠금 획득 후 새로 대조한다.
+
 ## 기준 소스와 마지막 DB 관찰
 
-[스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 `public` 스키마를 확인한 날짜는 개발과 운영 모두 **2026-12-12 KST**다.
+[스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 `public` 스키마를 확인한 날짜는 개발과 운영 모두 **2026-12-13 KST**다. 전체 변경 이력 확장은 개발 DB에만 적용했다.
 
 구조 정의는 [Drizzle 테이블](../../server/db/schema/index.ts), [런타임 세션 테이블](../../server/index.ts), [회원 상태 제약과 트리거](../../scripts/lib/member-status-contract.sql), [회비 원장과 배분](../../scripts/lib/dues-ledger-contract.sql), [연도별 회비 판정 구조를 정의하는 개발용 SQL](../../scripts/add-annual-dues-development.sql)에 있다. `shared/schema.ts`는 Drizzle 정의와 타입을 다시 내보낸다. [회원 신상 정보와 입회 근거](#회원-신상-정보와-입회-근거)의 컬럼·CHECK와 탈퇴·사망 시 정리 함수·트리거는 두 환경에 적용했다.
 
 | 객체 | 개발 | 운영 |
 |---|---|---|
 | DB / PostgreSQL | heliumdb / 16.10 | neondb / 16.16 |
-| tables / table columns | 20 / 208 | 20 / 208 |
-| PK / FK / non-PK UNIQUE / CHECK | 20 / 19 / 14 / 50 | 20 / 19 / 14 / 50 |
+| tables / table columns | 20 / 211 | 20 / 208 |
+| PK / FK / non-PK UNIQUE / CHECK | 20 / 19 / 14 / 53 | 20 / 19 / 14 / 50 |
 | indexes / sequences | 45 / 14 | 45 / 14 |
-| view / trigger / policy / routine / enum / domain | 3 / 7 / 0 / 8 / 0 / 0 | 3 / 7 / 0 / 8 / 0 / 0 |
+| view / trigger / policy / routine / enum / domain | 3 / 8 / 0 / 9 / 0 / 0 | 3 / 7 / 0 / 9 / 0 / 0 |
 | RLS | 모든 public 테이블 비활성 | 모든 public 테이블 비활성 |
 
 개발·운영 모두 원장 검산 시각을 `dues_source_reviews.data_through_time`에 저장한다. 두 환경에는 회원 신상정보 정리 트리거, 계정 수정 이력표와 기록·보존 트리거, 본회와 지역 한의사회의 별도 직책 컬럼이 있다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
@@ -35,9 +44,13 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 
 ### 계정 수정 이력
 
-`account_change_history`는 계정 정보 변경마다 일련번호 `id`, 대상 `member_id`, 수정자 `actor_id`, 주체 `actor_kind`(본인·관리자·시스템), DB 시각 `changed_at`, 변경 항목 `fields`를 저장한다. 자동 처리에는 수정자 UUID가 없다. 대상 UUID와 일련번호의 복합 인덱스로 한 사람의 이력을 조회한다. 계정 정리 후에도 보존하도록 UUID에 연쇄 삭제를 두지 않는다.
+기존 환경은 [이력 확장 SQL](../../scripts/expand-account-change-history.sql), 새 환경은 [이력 설치 SQL](../../scripts/add-account-change-history.sql)로 [공통 트리거](../../scripts/lib/account-change-fields.sql)를 적용한다. 개발 DB는 아래 아홉 컬럼과 전체 변경 기록을 적용했다. 운영 DB는 처음 여섯 컬럼과 UPDATE 전용 트리거를 사용한다. [운영 전환 절차](../runbooks/database-operations.md#계정-정정과-수정-이력)에 따라 격리 검사 후 앱·방침과 함께 전환한다.
 
-`users`의 AFTER UPDATE 트리거가 실제 변경된 계정 항목과 본회·지역 한의사회 직책의 항목명을 같은 트랜잭션에 기록한다. 생년월일·주소를 포함한 모든 값은 복제하지 않는다. 이력표는 UPDATE·DELETE·TRUNCATE를 거부한다. 가입·탈퇴 등 상태 이력은 종전대로 `users.membership_history`에 남긴다. [이력 SQL](../../scripts/add-account-change-history.sql)
+정정 사유는 앞뒤 공백을 제거한 한 줄의 1~200자다. 한글 등 다중 바이트 문자도 UTF-8 코드 포인트 단위로 센다. SQL_ASCII 개발 DB와 UTF8 DB에서 동일한 문안이 허용되어야 한다. 빈칸만 있거나 제어 문자 또는 줄·문단 구분 문자가 들어간 사유는 거절한다.
+
+`users_record_account_change`는 AFTER INSERT·UPDATE·DELETE에서 행별로 최종 컬럼명을 비교한다. 생성·삭제에는 값이 있던 항목을, 수정에는 실제 바뀐 항목을 저장한다. 컬럼을 추가해도 감지한다. `users_record_account_truncate`는 BEFORE TRUNCATE에 삭제 대상별 기록을 남긴다. 두 트리거 모두 `record_account_change()`를 실행한다. 변경과 같은 트랜잭션에서만 기록하며 전후 값과 JSON 본문은 복사하지 않는다. `users.membership_history`는 회원 상태와 권리 판정에 계속 사용한다.
+
+`account_change_append_only`는 이력의 UPDATE·DELETE·TRUNCATE를 거부한다. UUID에 연쇄 삭제를 두지 않는다. 확인된 처리자만 UUID를 남긴다. 경로와 사유는 관리자만 읽는다. 본인 조회는 계정·명부 공개 항목을 가진 행을 먼저 선별한 뒤 페이지를 나누며 내부 항목을 제외한다. 기존 12개 항목 키도 그대로 읽는다.
 
 ```mermaid
 erDiagram
@@ -78,8 +91,11 @@ erDiagram
 | `actor_kind` | `text` | 불가 | — |
 | `changed_at` | `timestamp with time zone` | 불가 | `clock_timestamp()` |
 | `fields` | `text[]` | 불가 | — |
+| `operation` | `text` | 불가 | `update` |
+| `source` | `text` | 불가 | `legacy` |
+| `reason` | `text` | 허용 | — |
 
-PK는 `id`이고 `account_change_member_idx`는 `(member_id, id)` 순으로 조회한다. `account_change_actor_check`가 수정자 종류와 UUID의 조합을 검사하고 `account_change_fields_check`는 허용된 변경 항목이 하나 이상인지 검사한다. 기록과 열람 범위는 [계정 수정 이력](#계정-수정-이력)을 따른다.
+PK는 `id`이고 `account_change_member_idx`는 `(member_id, id)` 순으로 조회한다. `account_change_actor_check`는 주체와 UUID, `account_change_fields_check`는 비어 있지 않은 항목 배열, `account_change_operation_check`는 insert·update·delete, `account_change_source_check`는 처리 경로, `account_change_reason_check`는 사유 유무와 한 줄 200자 제한을 검사한다. 기존 행은 update·legacy로 읽고 사유는 비워 둔다. [계정 수정 이력](#계정-수정-이력)
 
 ### TABLE_ROW: users
 

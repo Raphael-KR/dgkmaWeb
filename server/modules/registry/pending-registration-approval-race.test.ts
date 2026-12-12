@@ -121,7 +121,10 @@ test(
       ]);
       const blockerPid = await blocker.query<{ pid: number }>("select pg_backend_pid() as pid");
 
-      approvalPromise = storage.approvePendingRegistration(pendingResult.rows[0].id);
+      approvalPromise = storage.approvePendingRegistration(
+        pendingResult.rows[0].id,
+        "00000000-0000-4000-8000-000000000001",
+      );
 
       let approvalBlocked = false;
       for (let attempt = 0; attempt < 100; attempt += 1) {
@@ -277,7 +280,10 @@ test(
       ]);
       const blockerPid = await blocker.query<{ pid: number }>("select pg_backend_pid() as pid");
 
-      approvalPromise = storage.approvePendingRegistration(pendingResult.rows[0].id);
+      approvalPromise = storage.approvePendingRegistration(
+        pendingResult.rows[0].id,
+        "00000000-0000-4000-8000-000000000001",
+      );
 
       let approvalBlocked = false;
       for (let attempt = 0; attempt < 100; attempt += 1) {

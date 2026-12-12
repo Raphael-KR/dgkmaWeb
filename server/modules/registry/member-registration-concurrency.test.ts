@@ -106,7 +106,10 @@ test(
       ],
     );
     await assert.rejects(
-      storage.approvePendingRegistration(pendingResult.rows[0].id),
+      storage.approvePendingRegistration(
+        pendingResult.rows[0].id,
+        "00000000-0000-4000-8000-000000000001",
+      ),
       PhoneRegistrationConflictError,
     );
     const pendingStatus = await pool.query<{ status: string }>(

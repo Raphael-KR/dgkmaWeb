@@ -6,6 +6,7 @@ import {
 } from "@shared/schema";
 import { eq, ne, desc, and, asc, inArray, sql } from "drizzle-orm";
 import { db } from "../../db";
+import { identifyAccountEditor } from "../identity/account-change-history";
 import { getApprovedMemberDetails } from "./approved-member-details";
 import type { RegistrationApprovalStatus } from "@shared/contracts";
 import { findRegistrationHold, InactiveAlumniError } from "../identity/registration-approval";
@@ -147,6 +148,11 @@ export class PendingRegistrationStorage {
       }
 
       if (registeredUser && registeredUser.alumniStatus === "미가입") {
+        await identifyAccountEditor(
+          tx,
+          { kind: "system", source: "registration" },
+          "가입 심사 대기",
+        );
         await tx
           .update(users)
           .set({ alumniStatus: "가입 대기", updatedAt: new Date() })

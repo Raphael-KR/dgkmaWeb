@@ -8,7 +8,9 @@
 |---|---|---|
 | 일반 개발·개발 DB 변경 | Replit 개발 워크스페이스의 `PG*` | `SELECT current_database();` 결과가 `heliumdb` |
 | 승인된 운영 조회 | Replit Secret `PROD_DATABASE_READONLY_URL`을 지정한 별도 연결 | 실제 DB가 `neondb`이고 읽기 전용인지 확인 |
-| 승인된 운영 변경 | 운영 전용 프로세스에만 `PROD_DATABASE_URL` 전달 | `neondb`에서 대상 객체·행과 미리보기 결과를 다시 대조 |
+| 운영 백업 | `PROD_BACKUP_DATABASE_URL` | 백업 전용 읽기 역할과 세션·OAuth 임시행 제외 확인 |
+| 일상 회비 반영 | `PROD_DUES_DATABASE_URL` | 회원표 잠금과 회비 3개 표에 한정한 쓰기 권한 확인 |
+| 별도 승인된 관리 작업 | 필요한 동안만 `PROD_DATABASE_URL` 전달 | `neondb`에서 대상 객체·행과 미리보기 결과를 다시 대조 |
 
 문서 정리와 정적 검사는 DB 연결 없이 수행한다. 개발 DB 적용, 운영 DB 적용, 앱 배포는 각각 요청된 범위에서 수행한다.
 
@@ -28,9 +30,9 @@ ssh -i ~/.ssh/replit -p 22 dc5e5541-525b-4ad6-b914-2d2db70cb4a9@ssh.sisko.replit
 
 ### Secret 수명과 명시적 연결
 
-운영 도구는 Replit Secrets에서 선택한 URL을 해당 프로세스의 `pg.Client` 또는 `pg.Pool`에 전달한다. 앱 연결 코드를 쓰는 운영 전용 도구에서 `PG*` 해제가 필요하면 해당 자식 프로세스로 한정한다. 운영 읽기 전용 URL이 없는 경우, 승인된 조회는 owner 연결에서 `BEGIN READ ONLY`로 제한한다.
+운영 도구는 Replit Secrets에서 선택한 URL을 해당 프로세스의 `pg.Client` 또는 `pg.Pool`에 전달한다. 앱 연결 코드를 쓰는 운영 전용 도구에서 `PG*` 해제가 필요하면 해당 자식 프로세스로 한정한다. 운영 도구의 지정된 연결이 없거나 역할이 다르면 중단한다. 개발 워크스페이스에는 운영 조회·회비·백업용 연결만 상시 유지한다. 별도 승인한 관리 작업에서는 필요한 동안만 관리용 연결을 추가하고 대상과 구조부터 읽기 전용으로 확인한다.
 
-Secret을 점검할 때는 설정 유무만 확인한다. URL·비밀번호·토큰은 명령행 인자, 셸 기록, Mac `.env`, 문서, Git과 채팅에 남기지 않는다. 운영 owner Secret은 정식 오픈 전 반복 운영 작업 동안 Replit Secrets에 유지한다. 사용자가 작업 종료 또는 정식 오픈 보안 정비를 지시하면 수명 기준을 갱신하고 제거한다.
+Secret을 점검할 때는 설정 유무만 확인한다. URL·비밀번호·토큰은 명령행 인자, 셸 기록, Mac `.env`, 문서, Git과 채팅에 남기지 않는다. 앱 자체의 DB 연결은 유지한다. 개발에서 [업무별 권한](../reference/database-schema.md#업무별-운영-권한)과 동시 잠금, 금지된 접근, 백업 범위를 검증하고 결과를 보고한 뒤 운영에 적용한다. 운영에서는 새 연결로 각 업무의 대상과 권한, 회원·원장 건수와 검산 차이, 백업 실행 가능 여부를 확인하고 개발 워크스페이스에서 관리용 Secret만 제거한다. 이후 별도 승인된 관리 작업에서만 한시적으로 설정한다. 신규 표 또는 구조 변경 시 권한과 백업 범위를 다시 확인한다.
 
 ## 개발 변경
 
@@ -93,14 +95,17 @@ UUID 누락·중복·기등록 등 충돌이 있으면 입력을 정정한다. �
 
 명예회장·기장 등 보충 직책은 `alumni_position`, 지역 직책은 `regional_association_position`, 직장 직함은 해당 UUID의 직장 필드에 둔다. 기존 혼합 직책 정리는 [컬럼 추가](../../scripts/add-regional-association-position.sql)와 [직책 분류](../../scripts/split-roster-positions.sql)를 따른다.
 
-**기존 동문 정정.** UUID로 해당 행 하나를 잠그고 확인한 명부 필드만 수정한다. 예를 들어 휴대전화 정정은 `alumni_mobile`에 적용하며 사망자의 대체번호는 [사망 처리 절차](#동문-사망-처리)를 따른다. 가입 프로필·권한을 보존하고, 예상한 한 행만 바뀐 것을 확인한 뒤 커밋한다. 결과가 다르면 롤백한다.
+**기존 동문 정정.** AI를 포함한 사무국의 수동 정정은 아래처럼 같은 트랜잭션에서 `manual_sql` 경로와 확인 사유를 먼저 지정한다. 사유는 한 줄 1~200자로 입력하며 이름·연락처·주소 등 변경 전후 값을 반복하지 않는다. UUID로 해당 행 하나를 잠그고 확인한 명부 필드만 수정한다. 예를 들어 휴대전화 정정은 `alumni_mobile`에 적용하며 사망자의 대체번호는 [사망 처리 절차](#동문-사망-처리)를 따른다. 가입 프로필·권한을 보존하고, 예상한 한 행만 바뀐 것을 확인한 뒤 커밋한다. 결과가 다르면 롤백한다.
 
 개발 DB에서 명부 휴대전화를 정정하는 예다. psql에서 `SELECT current_database();`로 `heliumdb`를 확인하고 값을 입력한다. `UPDATE 1`을 확인한 뒤 `COMMIT`하고 그 외에는 `ROLLBACK`한다.
 
 ```sql
 \prompt '동문 UUID: ' roster_id
 \prompt '정정할 명부 휴대전화: ' roster_mobile
+\prompt '정정 사유: ' roster_reason
 BEGIN;
+SET LOCAL dgkma.account_source = 'manual_sql';
+SET LOCAL dgkma.account_reason = :'roster_reason';
 SELECT id FROM users WHERE id = :'roster_id'::uuid AND alumni_name IS NOT NULL FOR UPDATE;
 UPDATE users SET alumni_mobile = nullif(:'roster_mobile', '')
 WHERE current_database() = 'heliumdb' AND id = :'roster_id'::uuid
@@ -118,7 +123,24 @@ WHERE current_database() = 'heliumdb' AND id = :'roster_id'::uuid
 
 ### 계정 정정과 수정 이력
 
-계정 정정은 관리자가 명부에서 대상을 연 뒤 ‘계정 관리’에서 한다. 본인·관리자 요청은 세션에서 식별한 수정자를 트랜잭션 안에서만 설정한다. 직접 SQL·자동 갱신의 변경은 시스템 작업으로 기록된다. 이력의 열람 범위는 본인 또는 관리자다. 직책 컬럼을 먼저 추가한다. 신규 환경에 이력표를 설치하기 전 `psql -X -f scripts/add-account-change-history.sql`로 롤백 미리보기를 하고, 적용에는 `-v apply=true`를 사용한다. 새 연결에서 테이블·인덱스·트리거와 적용 직후 건수를 확인한다.
+운영 6.14.0은 [기존 6열 이력표](../reference/database-schema.md#계정-수정-이력)를 사용한다. 아래 9열 확장은 개발에 적용했다. 개발의 SQL_ASCII와 운영의 문자 인코딩을 확인하고, 한글 사유와 이력 보존을 임시 스키마에서 검증한다. 9열인 환경에 6열 전환 SQL을 재실행하지 않는다. 운영 전환 전에는 다음 사항을 확인한다.
+
+1. [개발 격리 검사](../../server/modules/registry/managed-account-database.test.ts)에서 동시 정정과 이력 보호, 본인·관리자 조회 범위를 검증한다. 정식 개장 전 이번 이력 확대는 별도의 게시판 공지 없이 처리방침과 수집·이용 문안을 개정하고 카카오싱크에서 새 문안에 대한 동의를 받는다. 새 문안의 공개 URL과 카카오 앱별 등록 상태를 검증한 뒤 사용하는 태그를 전환한다. 개장 후 방침 변경에는 제9조의 공지 절차를 유지한다.
+2. 운영 전환 승인을 받은 뒤 기존 앱과 확장 DB가 동시에 요청을 처리하지 않도록 한다. 기존 앱은 관리자 정정 사유를 보내지 않고 본인 조회에서 내부 항목명을 거르지 않는다. 새 앱은 기존 6열 구조에서 이력을 읽을 수 없다. 전환 중 관련 요청을 중지하고 진행 중인 쓰기를 마친 뒤 아래 SQL과 새 앱을 함께 전환하거나, 두 구조를 지원하는 코드를 먼저 검증한다. 자동 생성된 열 변경만으로는 기록 함수와 트리거가 교체되지 않는다.
+3. 다시 열기 전에 기존 행 보존, 관리자 정정 사유 필수 여부, 본인 응답에서 내부 항목·경로·사유 제외, 수정 이력과 회원 상태 이력의 분리를 확인한다. 실패하면 이력 조회와 정정을 보호한 상태에서 복구한다. 확장된 이력표에 6.14.0 앱만 되돌려 연결하지 않는다.
+
+관리자 화면에서 정정하면 수정자의 세션 UUID와 필수 사유를 전달한다. 본인 수정·카카오 갱신·가입 심사·탈퇴는 해당 처리 경로와 업무를 자동으로 지정한다. 수정자와 경로는 `dgkma.account_actor`, `dgkma.account_actor_kind`, `dgkma.account_source`, `dgkma.account_reason`에 트랜잭션 범위로만 설정한다. 명부 등록 및 분류 일괄 작업은 업무명을 사용한다. 지정 없이 실행한 SQL은 시스템·직접 SQL로 남는다. 기존 메모를 이력으로 옮기거나 사유를 소급하지 않는다.
+
+기존 이력표는 아래 순서로 확장한다. 이력표가 없는 환경만 `scripts/add-account-change-history.sql`을 사용한다. 대상 DB, `users`와 이력 건수, 트리거·제약을 확인한 뒤 구조 미리보기와 실제 적용 결과를 대조한다. 운영은 별도 승인과 운영 연결에서만 `-v expected_database=neondb`를 지정한다.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -f scripts/expand-account-change-history.sql
+psql -X -v ON_ERROR_STOP=1 -v apply=true -f scripts/expand-account-change-history.sql
+```
+
+운영 전용 URL을 제거한 환경에서는 Replit의 프로덕션 SQL 콘솔을 사용한다. psql 전용 명령을 붙여 넣지 않는다. 단일 DO 블록에서 대상 DB·기존 열과 트리거·회원 및 이력 건수를 확인하고, 잠금 제한을 둔 뒤 회원표와 이력표 순으로 잠근다. [공통 정의](../../scripts/lib/account-change-fields.sql)를 그대로 적용해 기존 여섯 열 전체의 순서별 해시와 건수, 기본값 및 기록·보호 트리거를 검증한다. 미리보기는 검증 끝에 의도적으로 예외를 발생시켜 전체를 롤백한다. 전환 직전 건수가 달라지면 재검산하고 적용할 때만 마지막 롤백 예외를 제거한다.
+
+구조를 적용한 뒤 새 연결의 카탈로그에서 이력 열 9개, 행 변경 및 일괄 삭제 기록 트리거와 이력 보호 트리거를 확인한다. 보존 건수와 기존 이력의 작업·경로·사유를 대조한 뒤 해당 코드로 조회한다. 기존 6개 열에 대한 조회는 확장 후에도 가능하다. 장애 시 이력을 지우거나 열을 제거하지 않고 적용 전 트리거 정의와 영향 범위를 검토하며 복구 실행은 별도 승인을 받는다.
 
 ### 등록용 회원명부 준비
 
@@ -130,11 +152,11 @@ WHERE current_database() = 'heliumdb' AND id = :'roster_id'::uuid
 
 ### 동문 사망 처리
 
-사무국은 해당 동문의 고정 UUID를 대조한 뒤 Replit 개발 워크스페이스에서 [사망 처리 CLI](../../scripts/record-alumni-death.ts)를 사용한다. `ROSTER_ID`는 대상 UUID다. 실제 사망일이 확인된 경우에만 두 명령에 같은 `--date YYYY-MM-DD`를 추가한다.
+사무국은 해당 동문의 고정 UUID를 대조한 뒤 Replit 개발 워크스페이스에서 [사망 처리 CLI](../../scripts/record-alumni-death.ts)를 사용한다. `ROSTER_ID`는 대상 UUID다. `ROSTER_REASON`에는 개인정보를 반복하지 않은 확인 근거를 지정한다. 미리보기와 적용에 동일한 근거를 쓴다. 실제 사망일이 확인된 경우에만 두 명령에 같은 `--date YYYY-MM-DD`를 추가한다.
 
 ```sh
-node --import tsx scripts/record-alumni-death.ts --id "$ROSTER_ID"
-node --import tsx scripts/record-alumni-death.ts --id "$ROSTER_ID" --apply "$PREVIEW_HASH"
+node --import tsx scripts/record-alumni-death.ts --id "$ROSTER_ID" --reason "$ROSTER_REASON"
+node --import tsx scripts/record-alumni-death.ts --id "$ROSTER_ID" --reason "$ROSTER_REASON" --apply "$PREVIEW_HASH"
 ```
 
 1. 첫 명령은 읽기 전용이다. 변경 항목을 확인하고 출력된 지문을 `PREVIEW_HASH`에 넣어 적용한다. 도구는 명부를 잠그고 같은 동문·변경 내용인지 재확인한다.
@@ -177,9 +199,9 @@ Mac 프로젝트 루트의 [회비 동기화 CLI](../../scripts/sync-dues-develo
 2. 운영 읽기 전용 미리보기로 `neondb`의 기존 게시글·종속 댓글·대상 분류와 카탈로그를 확인한다. 게시판 전체 교체는 리셋까지 승인된 경우에만 선택한다.
 3. 파일을 검증하고 글·댓글을 트랜잭션으로 반영한 뒤 사진첩 카탈로그를 마지막에 교체한다. 새 DB 연결과 저장소에서 원본 묶음의 건수·관계·해시, 보존 대상인 회원·심사·세션·회비를 대조한다. 실패하면 파일 검증·DB 커밋·카탈로그 게시 중 어디까지 끝났는지 구분해 보고한다.
 
-## 정식 오픈 전 초기화
+## 데이터 보존과 예외 정리
 
-[정식 오픈 전 데이터 정책](../../replit.md#정식-오픈-전-데이터-정책)에 따라 범위가 정해진 테스트 데이터를 초기화할 수 있다. 개발에서는 필요한 초기화를 수행하고, 운영은 대상 환경과 범위가 명시된 경우에 수행한다. 특정 자료를 보존하라는 요청이 있으면 해당 초기화를 즉시 중단한다. 상시 허용은 정식 운영 개시 선언까지 적용한다.
+[데이터 보존 정책](../../replit.md#개발과-운영-데이터-보존)에 따라 최종 점검부터 개발·운영 모두 상시 초기화를 허용하지 않는다. 별도 승인된 정리에 한해 다음 절차를 따른다.
 
 - 대상 환경의 [실제 외래키](../reference/database-schema.md#현행-관계)와 논리 참조를 먼저 확인한다. 게시판은 글·종속 댓글·답글의 범위를, 회비는 `payments`가 원입금 `dues_receipts`와 회원을 참조하는 관계를 확인한다.
 - 회원을 포함하면 글·댓글·납부·명부 별칭·옛 명부의 회원 참조·사용량 제한뿐 아니라 세션·OAuth·가입 심사의 논리 참조도 확인한다. 개발에서는 `dues_decisions`가 참조하는 직전 판정·요율·검토 근거, `dues_member_roles`와 `dues_source_reviews`의 회원 참조를 함께 확인한다.
@@ -187,8 +209,11 @@ Mac 프로젝트 루트의 [회비 동기화 CLI](../../scripts/sync-dues-develo
 
 ## DB 복구·백업 기본 정책
 
-개발·운영 DB는 Replit의 7일 복구를 기본으로 사용한다. 개발은 체크포인트, 운영은 시점 복구(PITR)를 사용한다. 복원이 필요하면 해당 환경의 실제 설정과 이용 가능한 복구 시점을 먼저 확인한다. [Replit 데이터 복구 안내](https://docs.replit.com/features/data-and-storage/data-recovery)
+개발은 Replit 체크포인트, 운영은 시점 복구(PITR) 7일과 일일 전체 백업을 사용한다. [백업 및 복구 지침](production-backup-guide.md)에 따라 일일 사본은 요금제의 최장 기간(Core 7일) 보관한다. 동문회 Drive의 소유자 전용 폴더에는 매주 일요일 03시(KST)에 암호화한 DB와 첨부 증분을 저장한다. 최근 8주와 그 회차들이 참조하는 이전 첨부 묶음을 함께 보존한다. 복호화키는 사무국 담당자 Mac의 로그인 키체인에서 관리한다.
+
+[확인한 범위](../history/launch-readiness-review-2026-12-13.md#운영-백업-확인)는 운영 PITR·일일 백업 설정, Drive 첫 기준본의 원격 검증과 주간 예약이다. Replit 첫 일일 사본, 분리한 백업 연결의 첫 주간 실행과 격리 복원은 각각 검증해야 한다. 복원 전 해당 환경의 복구 이력에서 가장 이른 시점과 목표 시점의 시간대를 확인한다. 설정한 기간보다 실제 이력이 짧을 수 있다. [Replit 데이터 복구 안내](https://docs.replit.com/features/data-and-storage/data-recovery) · [운영 설정 확인 기록](../history/launch-readiness-review-2026-12-13.md#1-운영-기준-버전과-복구-수단을-확인한다)
 
 - 스키마 변경·데이터 변환·명부 작업·초기화·릴리스 때 별도 dump, 행 사본, 추가 스냅샷, 예약 백업을 기본 단계로 만들지 않는다. 변경 전후의 집계·구조·미리보기 결과는 필요한 범위에서 기록한다.
-- 별도 백업이 명시적으로 요청·승인된 경우 대상·위치·보존 기간을 정한다. Replit의 비공개 디렉터리는 `0700`, 파일은 `0600`으로 제한한다. Mac·Git·채팅에 사본을 두지 않는다.
+- 별도 백업이 명시적으로 요청·승인된 경우 대상·위치·보존 기간을 정한다. 비공개 디렉터리는 `0700`, 파일은 `0600`으로 제한한다. Drive 주간 백업에 한해 Replit에서 암호화가 끝난 파일만 이 Mac의 프로젝트 `tmp/` 아래를 일시 경유할 수 있다. Drive의 크기·해시·권한 및 세대 완전성을 확인한 뒤 해당 실행의 임시 암호문만 정리한다. 개인키는 로그인 키체인에서 꺼내 전송하지 않는다. 원문 덤프와 첨부 원문은 Mac에 만들지 않고 Git·채팅에 백업을 남기지 않는다.
 - 장애가 나면 실제 DB, 연결 방식, 전후 집계와 커밋 여부를 먼저 확인한다. 미커밋 변경은 롤백한다. 커밋 후 원복, 실제 복원, 기존 백업 삭제와 복구 설정 변경은 해당 작업이 별도 승인된 경우에 수행한다. 보고에는 오류 유형·영향 범위·남은 조치만 남기고 개인정보와 접속 자격 증명은 제외한다.
+- 운영 DB 복원으로 앱 버전이나 App Storage 파일까지 바뀌지는 않는다. 같은 시점의 코드·DB 구조·첨부·운영 카탈로그 참조를 함께 검증한다. [이전 검토안](production-backup-plan.md)은 복구 묶음과 검증 방법만 참고한다. 실제 설정·첫 사본·복원 시험 결과를 각각 구분한다.

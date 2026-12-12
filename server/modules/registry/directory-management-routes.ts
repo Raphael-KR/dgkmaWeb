@@ -20,12 +20,12 @@ function failure(res: Response, error: unknown) {
   return res.status(500).json({ message: "회원 정보를 처리하지 못했습니다." });
 }
 
-async function history(req: Request, res: Response, memberId: string) {
+async function history(req: Request, res: Response, memberId: string, audience: "self" | "admin") {
   const input = req.query.before;
   const cursor = typeof input === "string" ? parsePositiveInteger(input) : undefined;
   if (input !== undefined && !cursor)
     return res.status(400).json({ message: "이력 페이지가 올바르지 않습니다." });
-  return res.json(await getAccountHistory(memberId, cursor));
+  return res.json(await getAccountHistory(memberId, audience, cursor));
 }
 
 // Mounted after the registry's /api/admin middleware. The self route never accepts a subject ID.
@@ -34,7 +34,7 @@ export function registerDirectoryManagementRoutes(app: Express) {
     res.set("Cache-Control", "private, no-store");
     if (!req.session.userId) return res.sendStatus(401);
     try {
-      return await history(req, res, req.session.userId);
+      return await history(req, res, req.session.userId, "self");
     } catch (error) {
       return failure(res, error);
     }
@@ -70,8 +70,14 @@ export function registerDirectoryManagementRoutes(app: Express) {
     try {
       if (!req.is("application/json")) return res.sendStatus(415);
       const parsed = accountCorrectionSchema.safeParse(req.body);
-      if (!parsed.success)
-        return res.status(400).json({ message: "생년월일·현재 주소·직장과 직함을 확인해 주세요." });
+      if (!parsed.success) {
+        const invalidReason = parsed.error.issues.some((issue) => issue.path[0] === "reason");
+        return res.status(400).json({
+          message: invalidReason
+            ? "정정 사유를 한 줄로 1~200자 입력해 주세요."
+            : "수정할 항목과 변경 내용을 확인해 주세요.",
+        });
+      }
       const result = await correctManagedAccount(req.params.id, req.session.userId!, parsed.data);
       if (result === "forbidden") return res.sendStatus(403);
       if (result === "missing") return res.sendStatus(404);
@@ -95,7 +101,7 @@ export function registerDirectoryManagementRoutes(app: Express) {
         .from(users)
         .where(and(inRoster, eq(users.id, req.params.id)));
       if (!target) return res.sendStatus(404);
-      return await history(req, res, target.id);
+      return await history(req, res, target.id, "admin");
     } catch (error) {
       return failure(res, error);
     }

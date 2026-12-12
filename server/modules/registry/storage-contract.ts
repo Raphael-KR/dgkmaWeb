@@ -39,12 +39,13 @@ export interface RegistryStorageContract {
     registration: PendingRegistrationReviewInput,
     oauthStartedAt: Date,
   ): Promise<CreateOrRefreshPendingRegistrationResult>;
-  rejectPendingRegistration(id: number): Promise<PendingRegistration | undefined>;
+  rejectPendingRegistration(id: number, actorId: string): Promise<PendingRegistration | undefined>;
   deleteRejectedRegistration(
     id: number,
     beforeDelete: (registration: PendingRegistration) => Promise<void>,
+    actorId: string,
   ): Promise<{ id: number } | undefined>;
-  reopenPendingRegistration(id: number): Promise<PendingRegistration | undefined>;
+  reopenPendingRegistration(id: number, actorId: string): Promise<PendingRegistration | undefined>;
   cancelMemberApproval(userId: string, actorId: string): Promise<PendingRegistration | undefined>;
-  approvePendingRegistration(id: number): Promise<PendingRegistration | undefined>;
+  approvePendingRegistration(id: number, actorId: string): Promise<PendingRegistration | undefined>;
 }

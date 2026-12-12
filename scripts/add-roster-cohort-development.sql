@@ -51,6 +51,8 @@ SELECT count(*) AS new_alumni FROM new_alumni;
 \set apply false
 \endif
 \if :apply
+SET LOCAL dgkma.account_source = 'cli';
+SET LOCAL dgkma.account_reason = '신규 동문 명부 등록';
 INSERT INTO users (id, name, department, generation, alumni_name, admission_date,
   graduation_date, alumni_mobile, alumni_group, alumni_status, alumni_position, alumni_memo)
 SELECT id, alumni_name, department, generation, alumni_name, admission_date,
