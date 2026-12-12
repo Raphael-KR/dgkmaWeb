@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AuthGate } from "@/features/auth";
 import { apiRequest } from "@/lib/queryClient";
@@ -13,7 +14,7 @@ import {
 import type { HeritageAlbum, HeritageAlbumCatalog, HeritagePhoto } from "@shared/heritage/types";
 import { Card, CardContent } from "@/components/ui/card";
 import { HeritageEmpty, HeritagePage } from "./heritage-page";
-import { PhotoViewer } from "./photo-viewer";
+import { PhotoViewer } from "@/components/photo-viewer";
 
 function albumListHref(year: string) {
   return year === "recent"
@@ -30,7 +31,12 @@ function AlbumDetail({
   year: string;
   photos: HeritagePhoto[];
 }) {
-  const albumPhotos = album.photoIds.flatMap((id) => photos.filter((photo) => photo.id === id));
+  const [index, setIndex] = useState<number | null>(null);
+  const byId = new Map(photos.map((photo) => [photo.id, photo]));
+  const albumPhotos = album.photoIds.flatMap((id) => {
+    const photo = byId.get(id);
+    return photo ? [{ ...photo, alt: photo.caption }] : [];
+  });
   return (
     <section aria-labelledby="album-title">
       <Link href={albumListHref(year)} className="heritage-text-link">
@@ -45,12 +51,37 @@ function AlbumDetail({
       </p>
       {album.description && <p className="heritage-description">{album.description}</p>}
       <ul className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
-        {albumPhotos.map((photo) => (
+        {albumPhotos.map((photo, i) => (
           <li key={photo.id}>
-            <PhotoViewer photo={photo} albumTitle={album.title} />
+            <button
+              type="button"
+              className="group w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={`${photo.caption} 크게 보기`}
+              onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true });
+                setIndex(i);
+              }}
+            >
+              <img
+                src={photo.src}
+                alt={photo.caption}
+                loading="lazy"
+                decoding="async"
+                className="heritage-album-cover"
+              />
+              <span className="heritage-meta mt-2 block group-hover:underline">
+                {photo.caption}
+              </span>
+            </button>
           </li>
         ))}
       </ul>
+      <PhotoViewer
+        photos={albumPhotos}
+        title={album.title}
+        index={index}
+        onClose={() => setIndex(null)}
+      />
     </section>
   );
 }
@@ -105,6 +136,7 @@ export default function AboutAlbums() {
 function MemberAlbums() {
   const { data, isPending, isError, refetch } = useQuery<HeritageAlbumCatalog>({
     queryKey: [HERITAGE_ALBUMS_API_PATH],
+    refetchOnWindowFocus: true,
     queryFn: async ({ signal }) => {
       const response = await apiRequest("GET", HERITAGE_ALBUMS_API_PATH, undefined, { signal });
       return response.json();
@@ -154,7 +186,7 @@ function MemberAlbums() {
     <>
       {albumId ? (
         selectedAlbum ? (
-          <AlbumDetail album={selectedAlbum} year={year} photos={photos} />
+          <AlbumDetail key={selectedAlbum.id} album={selectedAlbum} year={year} photos={photos} />
         ) : (
           <HeritageEmpty>
             <p>해당 앨범을 찾을 수 없습니다.</p>

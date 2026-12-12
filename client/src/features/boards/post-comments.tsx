@@ -38,12 +38,16 @@ export function PostComments({ controller, user }: Props) {
             <RefreshCw className="h-4 w-4" />
           </Button>
         </div>
-        <div className="mb-6">
-          <CommentComposer
-            pending={pending}
-            onSave={(input) => changeComment({ operation: "create", input })}
-          />
-        </div>
+        {controller.canCreate ? (
+          <div className="mb-6">
+            <CommentComposer
+              pending={pending}
+              onSave={(input) => changeComment({ operation: "create", input })}
+            />
+          </div>
+        ) : (
+          <p className="mb-6 text-sm text-gray-500">가린 글에는 새 댓글을 달 수 없습니다.</p>
+        )}
         {commentsError ? (
           <QueryError
             message="댓글을 불러오지 못했습니다."
@@ -55,7 +59,9 @@ export function PostComments({ controller, user }: Props) {
             <LoadingSpinner />
           </div>
         ) : comments.length === 0 ? (
-          <p className="py-6 text-center text-sm text-gray-400">첫 댓글을 남겨보세요.</p>
+          <p className="py-6 text-center text-sm text-gray-400">
+            {controller.canCreate ? "첫 댓글을 남겨보세요." : "댓글이 없습니다."}
+          </p>
         ) : (
           <div className="space-y-4">
             {comments.map((comment) => (

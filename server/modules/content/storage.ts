@@ -15,6 +15,7 @@ import {
 } from "@shared/schema";
 import { and, desc, eq, inArray, isNotNull, isNull, like, or, sql } from "drizzle-orm";
 import { db } from "../../db";
+import { ObjectStorageService } from "../../integrations/object-storage/objectStorage";
 import { affiliationAtWriting } from "./author-affiliation";
 import type { ContentStorageContract, PublishedPost, PostViewer } from "./storage-contract";
 
@@ -213,9 +214,11 @@ export class ContentStorage implements ContentStorageContract {
           isBandFile ? isNotNull(comments.importSourceId) : undefined,
         ),
       );
-    // A hidden comment reference is not an unattached upload.
+    // Hidden references still count. Never let the uploader bypass parent visibility.
+    if (!references.length && !commentReferences.length) {
+      return !isBandFile && new ObjectStorageService().isUploadOwner(path, viewer.id);
+    }
     return (
-      (!isBandFile && references.length === 0 && commentReferences.length === 0) ||
       references.some(
         (post) =>
           viewer.isAdmin || post.authorId === viewer.id || (post.isPublished && !post.isHidden),

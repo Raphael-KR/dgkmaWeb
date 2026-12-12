@@ -16,7 +16,7 @@ import {
   uploadSizeLimit,
   type UploadedFile,
 } from "@shared/contracts/uploads";
-import { CommentAttachment } from "./comment-attachment";
+import { CommentAttachments } from "./comment-attachment";
 
 type Props = {
   content?: string;
@@ -102,7 +102,7 @@ export function CommentComposer({
       />
       {file && (
         <div className="flex items-start justify-between gap-2 rounded-md border p-2">
-          <CommentAttachment file={file} />
+          <CommentAttachments files={[file]} />
           <Button
             type="button"
             size="icon"

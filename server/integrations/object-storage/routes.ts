@@ -184,6 +184,7 @@ export function registerObjectStorageRoutes(app: Express): void {
         contents,
         token.contentType,
         token.name,
+        req.session.userId,
       );
       return res.status(200).end();
     } catch (error) {

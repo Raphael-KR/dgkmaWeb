@@ -14,6 +14,12 @@ import type {
 const currentAdmin = (id: string) =>
   sql<boolean>`exists (select 1 from ${users} where ${users.id} = ${id} and ${users.isAdmin} = true)`;
 
+const readableParent = (id: string) =>
+  and(
+    eq(posts.isPublished, true),
+    or(eq(posts.isHidden, false), eq(posts.authorId, id), currentAdmin(id)),
+  );
+
 const commentFields = {
   id: comments.id,
   postId: comments.postId,
@@ -50,9 +56,7 @@ export class CommentStorage implements CommentStorageContract {
       .from(comments)
       .innerJoin(posts, eq(comments.postId, posts.id))
       .leftJoin(users, eq(comments.authorId, users.id))
-      .where(
-        and(eq(comments.postId, postId), eq(posts.isPublished, true), eq(posts.isHidden, false)),
-      )
+      .where(and(eq(comments.postId, postId), readableParent(viewer.id)))
       .orderBy(asc(comments.createdAt), asc(comments.id));
     return rows.map(({ authorName, authorId, affiliation, ...comment }) => ({
       ...comment,
@@ -104,13 +108,7 @@ export class CommentStorage implements CommentStorageContract {
       const [parent] = await tx
         .select({ id: posts.id })
         .from(posts)
-        .where(
-          and(
-            eq(posts.id, reference.postId),
-            eq(posts.isPublished, true),
-            or(eq(posts.isHidden, false), eq(posts.authorId, viewer.id), currentAdmin(viewer.id)),
-          ),
-        )
+        .where(and(eq(posts.id, reference.postId), readableParent(viewer.id)))
         .for("update");
       if (!parent) return "missing";
       const [comment] = await tx.select().from(comments).where(eq(comments.id, id)).for("update");

@@ -28,7 +28,7 @@ export default function Directory() {
   // 페이지 로드 시 최상단으로 스크롤
   useScrollToTop();
 
-  const { data, isLoading, isError, isFetching, refetch } = useQuery<DirectoryResult>({
+  const { data, isError, isFetching, refetch } = useQuery<DirectoryResult>({
     queryKey: [user?.isAdmin ? ADMIN_DIRECTORY_ENDPOINT : "/api/alumni"],
     enabled: !!user,
     gcTime: 0,
@@ -36,7 +36,7 @@ export default function Directory() {
     refetchOnWindowFocus: true,
   });
 
-  const alumni = data?.alumni ?? [];
+  const alumni = !isFetching && !isError ? (data?.alumni ?? []) : [];
   const total = data?.total ?? 0;
   const hasScope = data?.hasScope ?? false;
 
@@ -117,7 +117,7 @@ export default function Directory() {
                       {user?.isAdmin ? "조회된 동문" : "열람 가능한 동문"}
                     </p>
                     <p className="text-xl font-bold">
-                      {isLoading || isError
+                      {isFetching || isError
                         ? "—"
                         : `${(user?.isAdmin ? filteredAlumni.length : total).toLocaleString()}명`}
                     </p>
@@ -165,7 +165,7 @@ export default function Directory() {
               onRetry={() => void refetch()}
               retrying={isFetching}
             />
-          ) : isLoading ? (
+          ) : isFetching ? (
             <div className="directory-grid">
               {[0, 1, 2].map((i) => (
                 <Card key={i} className="shadow-sm">

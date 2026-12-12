@@ -62,6 +62,7 @@ function sendDecisionError(res: Response, error: unknown) {
 export function registerDirectoryRoutes(app: Express): void {
   // Alumni directory (회원 전용) — 본인 기수/지부 범위 동문만 열람. q 로 이름·기수 검색.
   app.get("/api/alumni", async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
     try {
       const userId = req.session.userId;
       if (!userId) {

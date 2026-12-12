@@ -1,5 +1,5 @@
 import { users, type User } from "@shared/schema";
-import { eq, and, like, or, asc, count, sql } from "drizzle-orm";
+import { eq, and, isNotNull, like, or, asc, count, sql } from "drizzle-orm";
 import { db, pool } from "../../db";
 import { directoryAcademicDetails } from "../../lib/member-labels";
 import type { DirectoryFilter, DirectoryResult } from "@shared/contracts/directory";
@@ -11,12 +11,20 @@ import { inRoster, rosterName } from "./roster";
 export class DirectoryStorage {
   async getDirectoryAlumni(viewer: User, q?: string, management = false): Promise<DirectoryResult> {
     const managed = management && viewer.isAdmin === true;
+    // 예전에 직접 고른 지부가 남아 있어도 주소 확인 전에는 지부로 연결하지 않는다.
+    const confirmed = and(
+      isNotNull(users.memberDetailsConfirmedAt),
+      isNotNull(users.residenceAddress),
+    );
     const [self] = await db
-      .select({ generation: users.generation })
+      .select({
+        generation: users.generation,
+        region: sql<string | null>`case when ${confirmed} then ${users.activityRegion} end`,
+      })
       .from(users)
       .where(eq(users.id, viewer.id));
     const generation = self?.generation || null;
-    const region = viewer.activityRegion || null;
+    const region = self?.region || null;
     const scope = { generation, region };
     if (!viewer.isAdmin && !generation && !region)
       return { alumni: [], total: 0, hasScope: false, scope };
@@ -29,7 +37,7 @@ export class DirectoryStorage {
           isMember,
           or(
             generation ? eq(users.generation, generation) : undefined,
-            region ? eq(users.activityRegion, region) : undefined,
+            region ? and(confirmed, eq(users.activityRegion, region)) : undefined,
           ),
         );
     const term = managed ? undefined : q?.trim();

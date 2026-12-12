@@ -57,6 +57,8 @@ export default function Boards() {
       selectedCategory === "all" ? undefined : selectedCategory,
       showHidden ? "hidden" : "visible",
     ],
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     initialPageParam: 0,
     getNextPageParam: (lastPage: PostWithCategory[], pages) =>
       lastPage.length === POST_PAGE_SIZE ? pages.length * POST_PAGE_SIZE : undefined,
@@ -165,13 +167,13 @@ export default function Boards() {
                 <h2 className="text-lg font-semibold text-gray-800">{categoryLabel}</h2>
                 <span className="text-xs text-gray-500">최근 등록순</span>
               </div>
-              {postsError && !posts?.length ? (
+              {postsError && !isFetchNextPageError ? (
                 <QueryError
                   message="게시글을 불러오지 못했습니다."
                   onRetry={() => void refetchPosts()}
                   retrying={postsFetching}
                 />
-              ) : postsLoading ? (
+              ) : postsLoading || (postsFetching && !isFetchingNextPage) ? (
                 <div className="flex justify-center py-8">
                   <LoadingSpinner />
                 </div>
@@ -219,7 +221,7 @@ export default function Boards() {
                   )}
                   <Button
                     variant="outline"
-                    disabled={isFetchingNextPage}
+                    disabled={postsFetching}
                     onClick={() => void fetchNextPage()}
                   >
                     {isFetchingNextPage
