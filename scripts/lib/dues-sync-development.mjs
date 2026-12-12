@@ -333,6 +333,19 @@ export async function runWorker(mode, input) {
       const { assessedBatch } = await import("./rights-ledger-members.mjs");
       onboarding = await assessedBatch(client, input.onboarding, bank, input.receipts);
       if (currentRights?.length) onboarding.currentRights = currentRights;
+      const candidates = new Set(
+        [...onboarding.members, ...(currentRights ?? [])].map((m) => m.id),
+      );
+      const priorYear = Number(input.onboarding.queriedAt.slice(0, 4)) - 1;
+      onboarding.priorYearPayers = [
+        ...new Set(
+          input.receipts.flatMap((r) =>
+            r.allocations
+              .filter((a) => a.year === priorYear && a.amount > 0 && candidates.has(a.userId))
+              .map((a) => a.userId),
+          ),
+        ),
+      ].sort();
     }
     let pendingResults;
     if (mode === "verify" && input.pendingWindows) {

@@ -1,6 +1,5 @@
 import { PUBLIC_HOME_DESCRIPTION, SITE_NAME } from "./site";
 import { HERITAGE_PAGES, type HeritagePagePath } from "./heritage/navigation";
-import officers from "./heritage/officers.json";
 
 type PublicPageMetadata = { title: string; description: string; noIndex?: boolean };
 const home = { title: SITE_NAME, description: PUBLIC_HOME_DESCRIPTION };
@@ -21,7 +20,7 @@ export const PUBLIC_PAGES = {
   },
   "/about/executives": {
     title: "임원 명단",
-    description: `${SITE_NAME} ${officers.currentTerm}대 임원 명단입니다.`,
+    description: `${SITE_NAME} 현 임원 명단입니다.`,
   },
   ...heritagePages,
   "/about/bylaws": {

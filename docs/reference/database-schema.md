@@ -2,21 +2,21 @@
 
 dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약을 정의한다. 제품 정책은 [제품·개발 계획](../product/planning-proposal.md), DB 작업은 [운영 런북](../runbooks/database-operations.md)과 [DB 스크립트 분류](database-scripts.md)를 따른다.
 
-역사관의 공개 연혁·회장·임원·수상자·기부·문서는 `shared/heritage/`의 정적 자료다. 회원 전용 사진첩의 목록과 사진은 환경별 비공개 Object Storage에 저장한다. [역사관 콘텐츠 기준](heritage-content.md)
+역대 회장과 임원은 [역대 임원 재임](#역대-임원-재임)의 테이블 한 개와 조회 뷰 세 개로 관리한다. 공개 연혁·수상·기부·문서는 정적 자료이며, 회원 전용 사진첩은 환경별 비공개 Object Storage를 사용한다. [역사관 콘텐츠 기준](heritage-content.md)
 
 ## 기준 소스와 마지막 DB 관찰
 
-개발·운영 `public` 스키마를 **2026-12-08 KST**에 [스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 확인했다.
+[스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 `public` 스키마를 확인한 날짜는 개발과 운영 모두 **2026-12-12 KST**다.
 
 구조 정의는 [Drizzle 테이블](../../server/db/schema/index.ts), [런타임 세션 테이블](../../server/index.ts), [회원 상태 제약과 트리거](../../scripts/lib/member-status-contract.sql), [회비 원장과 배분](../../scripts/lib/dues-ledger-contract.sql), [연도별 회비 판정 구조를 정의하는 개발용 SQL](../../scripts/add-annual-dues-development.sql)에 있다. `shared/schema.ts`는 Drizzle 정의와 타입을 다시 내보낸다. [회원 신상 정보와 입회 근거](#회원-신상-정보와-입회-근거)의 컬럼·CHECK와 탈퇴·사망 시 정리 함수·트리거는 두 환경에 적용했다.
 
 | 객체 | 개발 | 운영 |
 |---|---|---|
 | DB / PostgreSQL | heliumdb / 16.10 | neondb / 16.16 |
-| tables / columns | 19 / 188 | 19 / 188 |
-| PK / FK / non-PK UNIQUE / CHECK | 19 / 18 / 13 / 46 | 19 / 18 / 13 / 46 |
-| indexes / sequences | 41 / 13 | 41 / 13 |
-| view / trigger / policy / routine / enum / domain | 0 / 7 / 0 / 8 / 0 / 0 | 0 / 7 / 0 / 8 / 0 / 0 |
+| tables / table columns | 20 / 208 | 20 / 208 |
+| PK / FK / non-PK UNIQUE / CHECK | 20 / 19 / 14 / 50 | 20 / 19 / 14 / 50 |
+| indexes / sequences | 45 / 14 | 45 / 14 |
+| view / trigger / policy / routine / enum / domain | 3 / 7 / 0 / 8 / 0 / 0 | 3 / 7 / 0 / 8 / 0 / 0 |
 | RLS | 모든 public 테이블 비활성 | 모든 public 테이블 비활성 |
 
 개발·운영 모두 원장 검산 시각을 `dues_source_reviews.data_through_time`에 저장한다. 두 환경에는 회원 신상정보 정리 트리거, 계정 수정 이력표와 기록·보존 트리거, 본회와 지역 한의사회의 별도 직책 컬럼이 있다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
@@ -24,6 +24,14 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 운영에는 Replit이 관리하는 `_system.replit_database_migrations_v1`이 별도로 있다. 컬럼 5개, PK 1개, 인덱스 2개이며 앱 테이블을 참조하는 FK는 없다. 개발의 사용자 테이블은 모두 `public`에 있다.
 
 ## 현행 관계
+
+### 역대 임원 재임
+
+`officer_appointments`의 기본키는 재임 기록의 `id`다. `member_id`는 확인된 경우 `users.id`를 참조하며 회원 행 삭제 시 NULL로 보존한다. `term`, `position`, `recorded_name`, `start_year`, `end_year`, `source_refs`는 대수·직책·원문 성명·확인된 재임 기간·근거를 담는다. 학적·설명·사진·문서와 그룹·순서는 당시 공개 명단의 값을 보존한다. 참고 수록과 실제 재임을 구분한다. 공식 현 대수는 회장 행 하나에만 표시하고, 대수별 표시 순서와 현 대수 표시의 유일성을 DB에서 검사한다.
+
+회비 판정은 실제 재임 행의 동문 UUID와 회비 적용 기간을 사용한다. `dues_from`과 `dues_through`는 시작일·종료일을 포함하는 nullable `date`이며 기본값은 없다. 확인된 날짜만 기록하고 연도까지만 알려진 경계는 재임 연도로 판단한다. `officer_dues_period_check`는 두 날짜의 순서와 재임 연도 범위를 검사한다. 두 날짜는 공개 뷰에 포함하지 않는다. [회비 직책 기준](../product/annual-dues-database-design.md#회비-판정에-쓰는-본회-직책)
+
+`officer_term_roster`와 `officer_presidents`는 공식 현 대수까지의 공개 열만 제공한다. `officer_member_history`는 확인된 UUID별 실제 재임과 현 대수를 제공하는 서버 전용 뷰다. 세 뷰는 원표가 바뀌면 즉시 갱신된다. 두 환경에서 세 뷰의 열은 각각 16개·9개·6개이며, 공개 뷰 두 개에 `member_id`가 없음을 확인했다.
 
 ### 계정 수정 이력
 
@@ -33,6 +41,7 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 
 ```mermaid
 erDiagram
+  users o|--o{ officer_appointments : member_id
   users o|--o{ posts : author_id
   users o|--o{ comments : author_id
   users o|--o{ payments : user_id
@@ -45,11 +54,19 @@ erDiagram
   comments o|--o{ comments : parent_in_same_post
 ```
 
-두 환경에는 위 10개와 연도별 회비 판정용 8개를 합쳐 FK가 18개씩 있다. 댓글의 상위 참조는 `(post_id, parent_comment_id) → comments(post_id, id)`다. `dues_source_reviews`는 회원, `dues_member_roles`는 회원·검토 근거, `dues_decisions`는 회원·요율·회원 검토·원장 검토·직전 판정을 참조한다. session·OAuth·가입 심사·수집 규칙은 별도 FK가 없다. JSON 안의 회원·출처와 Object Storage 경로는 논리 참조다.
+두 환경의 FK 19개에는 임원 재임의 `member_id`에서 `users.id`로 연결하는 FK가 포함된다. 댓글의 상위 참조는 `(post_id, parent_comment_id) → comments(post_id, id)`다. `dues_source_reviews`는 회원, `dues_member_roles`는 회원·검토 근거, `dues_decisions`는 회원·요율·회원 검토·원장 검토·직전 판정을 참조한다. session·OAuth·가입 심사·수집 규칙은 별도 FK가 없다. JSON 안의 회원·출처와 Object Storage 경로는 논리 참조다.
 
 ## 현행 테이블 사전
 
-개발·운영 DB에는 [연도별 회비 판정 테이블](#연도별-회비-자격) 4개와 계정 수정 이력표를 포함해 각각 19개 테이블이 있다. 회원 PK와 이를 참조하는 FK는 UUID다. 사전 등록 회원의 이메일은 NULL일 수 있다. serial은 명시된 nextval 기본값을 쓰고 회비 판정 테이블 4개의 정수 PK는 `GENERATED ALWAYS AS IDENTITY`다. 표의 `—`는 기본값 없음, NULL 열의 `허용`은 nullable이다.
+개발·운영 DB에는 [연도별 회비 판정 테이블](#연도별-회비-자격) 4개와 계정 수정 이력표, 임원 재임표를 포함해 공통 테이블 20개가 있다. 회원 PK와 이를 참조하는 FK는 UUID다. 사전 등록 회원의 이메일은 NULL일 수 있다. serial은 명시된 nextval 기본값을 쓰고 회비 판정 테이블 4개의 정수 PK는 `GENERATED ALWAYS AS IDENTITY`다. 표의 `—`는 기본값 없음, NULL 열의 `허용`은 nullable이다.
+
+### TABLE_ROW: officer_appointments
+
+두 환경에 적용했다. `id`는 serial PK이며 `term`·`display_order`의 조합은 유일하다. 내부 UUID는 nullable이며 FK의 삭제 동작은 SET NULL이다. `recorded_name`, `position`, `group_key`, `group_title`은 비어 있지 않은 텍스트다. `source_refs`에는 한 개 이상의 원자료 참조를 보관한다. `start_year`, `end_year`, `admission_year`, `graduation_class`는 nullable 정수이고 `subtitle`, `photo`는 nullable 텍스트다. `document_ids`는 기본값이 빈 배열인 text[]다.
+
+`holds_office` 기본값은 true, `is_current_term` 기본값은 false다. `officer_current_president_check`와 부분 유일 인덱스 `officer_one_current_term`이 공식 현 대수 지정을 회장 한 행으로 제한한다. `officer_appointment_fields_check`와 `officer_appointment_period_check`가 필수 값·범위·기간 순서를 검사한다. `officer_member_term_idx`는 개인별 이력을 조회한다. [구조 SQL](../../scripts/add-officer-appointments.sql)
+
+두 환경의 `dues_from`·`dues_through`는 NULL을 허용하는 `date`이며 기본값이 없다. `officer_dues_period_check`의 범위와 사용 방법은 [역대 임원 재임](#역대-임원-재임)을 따른다. [회비 적용 기간 SQL](../../scripts/add-officer-dues-period.sql)
 
 ### TABLE_ROW: account_change_history
 
@@ -97,7 +114,7 @@ PK는 `id`이고 `account_change_member_idx`는 `(member_id, id)` 순으로 조�
 | `alumni_mobile` | `text` | 허용 | — |
 | `alumni_group` | `text` | 허용 | — |
 | `alumni_status` | `text` | 불가 | `'미가입'::text` |
-| `alumni_position` | `text` | 허용 | 이전 대수·명예회장·기장 등 보충 본회 직책. 현직은 [임원명단](../../shared/heritage/officers.json)에서 조회 |
+| `alumni_position` | `text` | 허용 | 명예회장·기장 등 보충 본회 직책. UUID가 연결된 재임은 임원 재임표에서 조회 |
 | `regional_association_position` | `text` | 허용 | 지역 한의사회·분회 직책 |
 | `alumni_memo` | `text` | 허용 | — |
 | `membership_history` | `jsonb` | 불가 | `'[]'::jsonb` |
@@ -237,7 +254,7 @@ PK `dues_receipts_pkey(id)`가 원거래의 중복을 막는다. CHECK 5개가 �
 
 ### 연도별 회비 자격
 
-당일 판정은 요율·직책·자료 확인 테이블과 원장의 회원별 배분을 읽는다. 운영 초기 등록에는 검산된 거래와 판정 근거를 이전한다. [회비 판정 SQL](../../scripts/add-annual-dues-development.sql) · [회비 정책](../product/annual-dues-database-design.md)
+당일 판정은 요율·직책·자료 확인 테이블과 원장의 회원별 배분을 읽는다. `officer_appointments`에서 UUID별 실제 재임을 읽고 `dues_member_roles`에서는 명예회원 자격만 읽는다. [회비 판정 SQL](../../scripts/add-annual-dues-development.sql) · [회비 정책](../product/annual-dues-database-design.md)
 
 | 테이블 | 컬럼 | 보관하는 근거 |
 |---|---|---|
@@ -438,7 +455,7 @@ PK `source_collection_rules_pkey(id)`; UNIQUE `source_collection_rules_domain_pa
 
 ## 비테이블 객체와 재검증
 
-공통 serial 소유 시퀀스는 `categories`, `posts`, `comments`, `payments`, `alumni_database`, `alumni_name_aliases`, `pending_registrations`, `source_collection_rules`, `account_change_history`의 9개다. 두 환경 모두 회비 판정 테이블의 identity 시퀀스 4개를 포함해 13개를 사용한다.
+공통 serial 소유 시퀀스는 `categories`, `posts`, `comments`, `payments`, `alumni_database`, `alumni_name_aliases`, `pending_registrations`, `source_collection_rules`, `account_change_history`, `officer_appointments`의 10개다. 두 환경 모두 회비 판정 테이블의 identity 시퀀스 4개를 포함해 14개를 사용한다.
 
 두 환경에서 `users_clear_ended_member_details`는 회원 상태가 ‘동문회 탈퇴자’ 또는 ‘사망’으로 바뀌면 `clear_ended_member_details()`를 실행한다. 두 환경에서 `record_membership_change()`, `clear_dues_allocation_identity()`, `redact_dues_source_labels(jsonb, uuid[])`를 사용한다. [회비 보호 SQL](../../scripts/lib/annual-dues-triggers.sql)에는 직책의 근거와 임기 중복을 검사하는 트리거 `dues_role_period`와 함수 `check_dues_role_period()`, 탈퇴 시 개인별 판정 근거를 정리하는 트리거와 함수 `clear_withdrawn_dues_evidence`가 있다.
 

@@ -1,6 +1,6 @@
 import { users } from "@shared/schema";
 import { rosterName } from "./roster";
-import { directoryPosition, type CurrentOfficeLabels } from "./directory-offices";
+import { directoryPosition, type DirectoryOffices } from "./directory-offices";
 
 export const adminAlumniColumns = {
   id: users.id,
@@ -19,7 +19,7 @@ export const adminAlumniColumns = {
 
 export function withDirectoryPosition<T extends { id: string; alumniPosition: string | null }>(
   row: T,
-  current: CurrentOfficeLabels,
+  current: DirectoryOffices,
 ) {
   return { ...row, alumniPosition: directoryPosition(row.id, row.alumniPosition, current) };
 }

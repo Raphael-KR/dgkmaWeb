@@ -17,6 +17,12 @@ type Rate = {
   monthly: number;
   annual: number;
 };
+type Appointment = {
+  position: string;
+  startYear: number | null;
+  from: string | null;
+  through: string | null;
+};
 type Evidence = {
   id: string;
   asOf: string;
@@ -28,14 +34,73 @@ type Evidence = {
   deceasedOn?: string | null;
   history: { type: string; on: string }[];
   rolesUnconfirmed: boolean;
+  officesUnconfirmed?: boolean;
   ledgerReview: number | null;
   through: string | null;
   ledgerVerifiedThrough: string | null;
   relinkedOn: string | null;
   rates: Rate[];
   roles: { role: Role | "명예회원"; on: string; until: string | null }[];
+  appointments?: Appointment[] | null;
   payments: { paidOn: string; amount: number; createdAt: string | null }[];
 };
+
+function appointmentRole(position: string): Role | null {
+  const title = position.replace(/\s+/g, "");
+  if (title.endsWith("지부장(부회장)")) return "부회장";
+  const role = title.split("(")[0];
+  switch (role) {
+    case "회장":
+    case "총회의장":
+    case "수석부회장":
+    case "부회장":
+    case "감사":
+    case "명예회장":
+      return role;
+    case "지역부회장":
+    case "운영부회장":
+    case "여성부회장":
+      return "부회장";
+    case "고문":
+      return "일반회원";
+    default:
+      return role.endsWith("이사") ? "이사" : null;
+  }
+}
+
+// The SQL window includes earlier offices in this dues year, even after resignation.
+// A known start year alone doesn't prove that the appointment had begun mid-year.
+function withAppointments(row: Evidence): Evidence {
+  if (!row.appointments?.length || row.officesUnconfirmed) return row;
+  const roles = [...row.roles];
+  const uncertain = new Set<Role | null>();
+  const year = Number(row.asOf.slice(0, 4));
+  for (const office of row.appointments) {
+    const role = appointmentRole(office.position);
+    const started =
+      office.from !== null ||
+      (office.startYear !== null && (office.startYear < year || row.asOf.endsWith("-12-31"))) ||
+      (office.through !== null && office.through <= row.asOf);
+    if (role && started) {
+      roles.push({ role, on: office.from ?? row.asOf, until: office.through });
+    } else {
+      uncertain.add(role === "명예회장" ? "일반회원" : role);
+    }
+  }
+  if (!uncertain.size) return { ...row, roles };
+  const known = row.rates.filter(
+    (rate) => rate.role === "일반회원" || roles.some((r) => r.role === rate.role),
+  );
+  const affectsRate = Array.from(uncertain).some((role) => {
+    const possible = row.rates.find((r) => r.role === role);
+    const candidates = role === null ? row.rates : possible ? [possible] : [];
+    return (
+      !candidates.length ||
+      candidates.some((r) => !known.some((k) => k.monthly >= r.monthly && k.annual >= r.annual))
+    );
+  });
+  return { ...row, roles, officesUnconfirmed: affectsRate };
+}
 
 // One statement gives a consistent view of the registry, dated evidence and allocations.
 export async function readAnnualMembership(
@@ -53,6 +118,24 @@ export async function readAnnualMembership(
       SELECT as_of, extract(year FROM as_of)::int AS year,
              LEAST($4::date, make_date(extract(year FROM as_of)::int,12,31)) AS paid_through
       FROM unnest($3::date[]) AS days(as_of)
+    ), official AS (
+      SELECT term FROM public.officer_appointments WHERE is_current_term
+    ), offices AS (
+      SELECT a.member_id, p.as_of, jsonb_agg(jsonb_build_object(
+        'position',a.position,'startYear',a.start_year,
+        'from',a.dues_from,'through',a.dues_through) ORDER BY a.term,a.display_order) AS appointments
+      FROM public.officer_appointments a CROSS JOIN periods p
+      LEFT JOIN (
+        SELECT term, min(start_year) AS start_year, max(end_year) AS end_year
+        FROM public.officer_presidents GROUP BY term
+      ) term ON term.term=a.term
+      WHERE a.holds_office AND a.member_id IS NOT NULL
+        AND a.term <= (SELECT term FROM official)
+        AND ($1::uuid[] IS NULL OR a.member_id=ANY($1::uuid[]))
+        -- Term years only bound undated historical records. They never supply an appointment date.
+        AND coalesce(a.dues_from <= p.as_of, a.start_year <= p.year, term.start_year <= p.year, true)
+        AND coalesce(a.dues_through >= make_date(p.year,1,1), a.end_year >= p.year, term.end_year >= p.year, true)
+      GROUP BY a.member_id,p.as_of
     ), rates AS (
       SELECT DISTINCT ON (p.as_of,r.role) p.as_of, r.role, r.monthly, r.annual
       FROM periods p JOIN public.dues_rates r ON r.year=p.year AND r.effective_on <= p.as_of
@@ -85,7 +168,8 @@ export async function readAnnualMembership(
       coalesce((SELECT jsonb_agg(to_jsonb(rates)-'as_of') FROM rates WHERE rates.as_of=p.as_of),'[]') AS rates,
       coalesce((SELECT jsonb_agg(jsonb_build_object('role',r.role,'on',coalesce(r.term_from,r.observed_on),
         'until',r.term_to)) FROM public.dues_member_roles r WHERE r.member_id=u.id AND r.year=p.year
-        AND coalesce(r.term_from,r.observed_on) <= p.as_of),'[]') AS roles,
+        AND r.role='명예회원' AND coalesce(r.term_from,r.observed_on) <= p.as_of),'[]') AS roles,
+      NOT EXISTS (SELECT 1 FROM official) AS "officesUnconfirmed", offices.appointments,
       coalesce((SELECT jsonb_agg(jsonb_build_object('paidOn',r.received_on,'amount',a.amount,
         'createdAt',a.created_at AT TIME ZONE 'UTC') ORDER BY r.received_on DESC,a.id DESC)
         FROM public.payments a JOIN public.dues_receipts r ON r.id=a.dues_receipt_id
@@ -93,11 +177,13 @@ export async function readAnnualMembership(
           AND r.received_on <= p.paid_through
           AND NOT coalesce(a.dues_allocation_key=ANY($5::uuid[]),false)),'[]') AS payments
     FROM public.users u CROSS JOIN periods p LEFT JOIN ledger ON ledger.as_of=p.as_of
+    LEFT JOIN offices ON offices.member_id=u.id AND offices.as_of=p.as_of
     WHERE ($1::uuid[] IS NULL OR u.id=ANY($1::uuid[]))`,
     [ids, on, days, paymentsThrough, excludedAllocations],
   );
-  const prior = new Map(rows.filter((r) => r.asOf === priorDay).map((r) => [r.id, r]));
-  return rows.filter((r) => r.asOf === on).map((r) => evaluateMember(r, prior.get(r.id)));
+  const members = rows.map(withAppointments);
+  const prior = new Map(members.filter((r) => r.asOf === priorDay).map((r) => [r.id, r]));
+  return members.filter((r) => r.asOf === on).map((r) => evaluateMember(r, prior.get(r.id)));
 }
 
 function eligibilityInput(row: Evidence): AnnualEligibilityInput {
@@ -153,7 +239,7 @@ function eligibilityInput(row: Evidence): AnnualEligibilityInput {
     },
     honoraryMemberOnDate: honorary ? true : row.rolesUnconfirmed ? null : false,
     schedule,
-    roles: row.rolesUnconfirmed ? null : roles,
+    roles: row.rolesUnconfirmed || row.officesUnconfirmed ? null : roles,
     paymentsThrough: row.paymentsThrough,
     ledgerReviewed: row.ledgerReview !== null,
     payments:

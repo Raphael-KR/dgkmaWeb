@@ -144,13 +144,17 @@ for (const entry of timeline) {
   dated(entry, field);
   albumReferences(entry.albumIds, `${field}.albumIds`);
   references(entry.documentIds, documentIds, `${field}.documentIds`);
-  if (entry.presidentTerm !== undefined)
-    expect(
-      terms.has(entry.presidentTerm),
-      `${field}.presidentTerm`,
-      "existing term",
-      entry.presidentTerm,
-    );
+  if (entry.presidentTerm !== undefined) {
+    positive(entry.presidentTerm, `${field}.presidentTerm`);
+    // Terms after the archived roster are maintained in the officer database.
+    if (entry.presidentTerm <= officers.currentTerm)
+      expect(
+        terms.has(entry.presidentTerm),
+        `${field}.presidentTerm`,
+        "archived term",
+        entry.presidentTerm,
+      );
+  }
   for (const source of entry.sources ?? []) {
     text(source.label, `${field}.source.label`);
     let url;
@@ -245,9 +249,9 @@ if (errors.length) {
   console.log(
     "Heritage content static checks passed:",
     JSON.stringify({
-      presidents: presidents.length,
+      archivedPresidents: presidents.length,
       timeline: timeline.length,
-      officerTerms: officers.terms.length,
+      archivedOfficerTerms: officers.terms.length,
       donations: timeline.reduce((count, entry) => count + (entry.donations?.length ?? 0), 0),
       awards: awards.length,
       documents: documents.length,

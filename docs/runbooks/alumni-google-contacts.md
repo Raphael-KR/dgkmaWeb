@@ -1,6 +1,34 @@
 # 동문회 Google 주소록 동기화
 
-동문회 연락처의 입력은 Google Sheets `구글주소록양식`의 A:G다. 대상은 동문회 계정 `alumni.dkom@gmail.com`의 `2026-11-20` 라벨이다. 도구가 인식하는 가져오기 라벨 별칭은 [라벨 정의](../../scripts/alumni_contacts/formats.py)에 있다. `신문사` 라벨의 카드는 다른 라벨과 겹쳐도 보호한다.
+동문회 연락처는 운영 DB의 기본명부에서 동문회 계정 `alumni.dkom@gmail.com`의 `2026-11-20` 라벨로 단방향 반영한다. 입력은 운영 DB의 고정 동문 UUID, 명부 기수·성명·휴대전화다. `신문사` 라벨의 카드는 다른 라벨과 겹쳐도 보호한다. 가져오기 라벨 별칭은 [라벨 정의](../../scripts/alumni_contacts/formats.py)에 있다.
+
+### 운영 명부 기준
+
+Mac에서 운영 DB를 읽기 전용으로 조회하고 저장된 연락처 전체에서 `users.id`와 카드의 사용자 지정 항목 `alumni_uid`를 대조한다. 홈페이지 가입 여부와 관계없이 기본명부 행을 비교한다. 동기화 관리 필드는 기수 표기, 명부 성명(A/B 포함), 명부 휴대전화다. 보조 연락처·조직·라벨은 보존한다. 신규 카드에는 동문 UUID와 대상 라벨을 함께 기록한다. 구글시트는 이 경로의 입력이나 쓰기 대상에 포함하지 않는다.
+
+먼저 읽기 전용 미리보기에서 신규·수정·중복·수동 검토 대상을 구분한다. 카드의 UUID가 없거나 충돌하거나, 다른 카드에 기수·성명 또는 번호가 겹치면 자동으로 연결하지 않는다. 운영 명부에 없는 카드는 삭제하지 않는다. 적용은 검토한 계획에서 지정한 UUID만 대상으로 하며, 변경 직전에 최신 원본·연락처와 비교하고 적용 후 같은 카드를 재조회한다.
+
+학과가 `대학원`이고 졸업기수가 SQL `NULL`인 동문은 Google 주소록의 성(Family Name)에 `동국한의대학원`, 이름(Given Name)에 명부 성명을 기록한다. 신규 등록과 기존 카드 수정에 같은 규칙을 적용한다. 입학일·졸업일 확인 여부와 관계없이 같은 동문 UUID로 대조한다. [대학원 동문 학적 기준](database-operations.md#동문-기본명부-관리)
+
+Mac의 저장소 루트에서 실행한다. [운영 DB 조회 경로](../../scripts/alumni_contacts/production_source.py)는 Replit의 운영 읽기 전용 연결을 우선하고 `neondb`와 `READ ONLY`를 확인한다. Google은 이미 동의한 동문회 연결을 사용한다. 미리보기에서는 연락처·라벨 조회만 호출한다.
+
+```sh
+review_dir="local-backups/production-contacts-$(date +%Y%m%d-%H%M%S)"
+local-backups/.alumni-contacts-venv/bin/python -B -m scripts.alumni_contacts.production preview --output "$review_dir"
+```
+
+`summary.json`은 명부 행 기준 건수와 명부에 연결되지 않은 라벨 카드 건수를 따로 표시한다. `candidates.csv`에는 검토할 항목·근거·필드와 번호 끝 네 자리를 담는다. `plan.json`에는 신규·수정 가능한 UUID와 원본·카드 버전이 들어 있다. 이 결과는 로컬 비공개 폴더에 보관한다.
+
+적용할 동문 UUID를 지정한 경우에만 아래 명령을 사용한다. 같은 계획에서 여러 UUID를 공백으로 구분할 수 있다.
+
+```sh
+local-backups/.alumni-contacts-venv/bin/python -B -m scripts.alumni_contacts.production apply \
+  --plan "$review_dir/plan.json" --uids "${alumni_uid:?검토한 동문 UUID를 설정하세요}"
+```
+
+### 기존 시트 도구
+
+아래의 시트·CSV 절차는 과거 내보내기와 시트 기준 자료 비교에 사용한다. 입력은 Google Sheets `구글주소록양식`의 A:G다.
 
 일반 미리보기는 명부 휴대전화로 카드를 찾는다. `010-0000-…` 대체번호도 전체 자릿수를 보존한다. UUID 대조에서는 `통합주소록` A열과 카드의 사용자 지정 항목 `alumni_uid`로 같은 동문을 식별한다. 확인된 카드의 관리 필드는 명부 값을 쓰고, 다른 사용자 지정 항목·보조 연락처·소속 라벨은 보존한다.
 
@@ -13,7 +41,13 @@
 
 ### 로컬 준비
 
-Mac에서 저장소 루트를 작업 디렉터리로 사용한다. Google Cloud 프로젝트에서 **Google People API**와 **Google Sheets API**를 사용 설정한다. Google Auth Platform에서 동의 화면을 설정하고 OAuth 클라이언트를 **Desktop app** 유형으로 만든다. 외부 앱의 게시 상태가 테스트라면 동문회 주소를 테스트 사용자에 추가한다. 다운로드한 클라이언트 JSON은 사용자 전용 경로 `~/.config/dgkma-alumni-contacts/desktop-client.json`에 저장하고 권한을 `600`으로 설정한다. 개인 주소록 접근에는 동문회 계정의 OAuth 동의가 필요하다. 외부 테스트 앱의 인증이 만료되면 같은 동문회 계정으로 다시 동의한다. [인증 정보 설정](https://developers.google.com/workspace/guides/create-credentials) · [테스트 사용자 인증](https://support.google.com/cloud/answer/15549945)
+2026-12-08에 동문회의 기존 외부(External) OAuth 앱을 게시하고 Google Auth Platform에서 **프로덕션 단계**를 확인했다. 앱 홈페이지와 개인정보처리방침 URL을 설정하고 `dgkma.org`를 승인된 도메인으로 등록했다.
+
+같은 날 Mac의 쓰기 모드에서 운영용 권한을 저장했다. 새 Python 프로세스가 저장된 권한으로 동의창 없이 액세스 토큰을 갱신했고, 같은 동문 UUID의 명부 행과 연락처 카드를 각각 재조회했다.
+
+Mac에서는 저장소 루트에서 실행한다. **Google People API**와 **Google Sheets API**를 사용하는 동문회 프로젝트의 기존 **Desktop app** 클라이언트 JSON을 `~/.config/dgkma-alumni-contacts/desktop-client.json`에 저장하고 권한을 `600`으로 설정한다. [Google 인증 정보 설정](https://developers.google.com/workspace/guides/create-credentials)
+
+동문회 계정으로 필요한 모드(읽기·쓰기)마다 최초 한 번 오프라인 접근에 동의한다. 이후 CLI는 저장한 갱신 토큰으로 액세스 토큰을 자동 갱신한다. 외부 앱의 테스트 단계에서 이 권한으로 발급한 갱신 토큰에는 7일 제한이 있다. 프로덕션 단계에서 발급한 토큰은 이 제한을 받지 않는다. 갱신 토큰 만료 또는 접근 권한 철회가 확인되면 같은 상태 폴더에서 해당 모드의 `read-token.json` 또는 `write-token.json`만 이름을 바꾸고, 다음 실행 때 같은 계정으로 다시 동의한다. [Google OAuth 갱신 토큰 만료 조건](https://developers.google.com/identity/protocols/oauth2#expiration)
 
 ```sh
 python3 -m venv local-backups/.alumni-contacts-venv

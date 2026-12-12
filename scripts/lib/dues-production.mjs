@@ -58,11 +58,13 @@ async function evidence(db) {
       THEN to_jsonb(r)-'id'-'data_through_time' ELSE to_jsonb(r)-'id' END
       ORDER BY year,reviewed_on,kind,member_id),'[]')
       FROM public.dues_source_reviews r WHERE r.kind IN ('ledger','roles','relink')
-      OR EXISTS (SELECT 1 FROM public.dues_member_roles mr WHERE mr.review_id=r.id)) AS reviews,
+      OR EXISTS (SELECT 1 FROM public.dues_member_roles mr
+        WHERE mr.review_id=r.id AND mr.role='명예회원')) AS reviews,
     (SELECT coalesce(jsonb_agg((to_jsonb(r)-'id'-'review_id') || jsonb_build_object(
       'reviewed_on',v.reviewed_on,'review_kind',v.kind,'review_member',v.member_id)
       ORDER BY r.year,r.member_id,r.role,r.observed_on),'[]')
-      FROM public.dues_member_roles r JOIN public.dues_source_reviews v ON v.id=r.review_id) AS roles`);
+      FROM public.dues_member_roles r JOIN public.dues_source_reviews v ON v.id=r.review_id
+      WHERE r.role='명예회원') AS roles`);
   return result;
 }
 
@@ -102,11 +104,14 @@ async function compareMembers(dev, prod, day) {
   const byId = new Map(production.map((row) => [row.id, row]));
   let differences = 0;
   const tiers = {};
-  for (const { id, status, paymentCount } of development) {
+  for (const { id, status, assessment, paymentCount } of development) {
     const other = byId.get(id);
     if (
       !other ||
       paymentCount !== other.paymentCount ||
+      assessment.rate?.role !== other.assessment.rate?.role ||
+      assessment.rate?.monthly !== other.assessment.rate?.monthly ||
+      assessment.rate?.annual !== other.assessment.rate?.annual ||
       status.eligible !== other.status.eligible ||
       status.tier !== other.status.tier ||
       status.paidAmount !== other.status.paidAmount ||
@@ -121,7 +126,7 @@ async function compareMembers(dev, prod, day) {
   differences += byId.size;
   requireMatch(
     development.length > 0 && differences === 0,
-    "동일 기준일 개발·운영 회원별 납부·등급 차이 " + differences + "건",
+    "동일 기준일 개발·운영 회원별 납부·요율·등급 차이 " + differences + "건",
   );
   return { day, members: development.length, differences, tiers };
 }

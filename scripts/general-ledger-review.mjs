@@ -200,7 +200,12 @@ export function reviewRows(window, bank, annual) {
 }
 
 export async function questionMarker(dir, command, date, count, now = new Date()) {
-  const action = accountingCore("question", {command,date:day(date),today:dates.format(now),count:Number.isSafeInteger(count) ? count : null});
+  const action = accountingCore("question", {
+    command,
+    date: day(date),
+    today: dates.format(now),
+    count: Number.isSafeInteger(count) ? count : null,
+  });
   const reservation = join(dir, date + ".question");
   if (action === "claim") {
     await mkdir(dir, { recursive: true, mode: 0o700 });
@@ -288,13 +293,10 @@ export function inspectChecklist(page) {
       if (heading === title) found = true;
       continue;
     }
-    if (!/^\s*-\s+\[ \](?:\s|$)/.test(line) || /(?:^|\s)특별회계\s+인계\s*$/.test(heading))
-      continue;
+    if (heading !== title || !/^\s*-\s+\[ \](?:\s|$)/.test(line)) continue;
     open++;
     const question = line.includes("사무국 확인");
-    if (heading === title)
-      requireValue(question || line.includes("자료 확인 중"), "unreviewed_notion_item");
-    if (!question && heading !== title) continue;
+    requireValue(question || line.includes("자료 확인 중"), "unreviewed_notion_item");
     // The first linked annual row is the case; later links can be refund candidates.
     const [, date, cash] = line
       .replaceAll("\\|", "|")
@@ -314,18 +316,16 @@ export function inspectChecklist(page) {
       "notion_row_reference_missing",
     );
     const ref = row[1] + "!" + row[2];
-    if (heading === title) {
-      requireValue(!cases.has(ref), "checklist_missing_or_duplicated");
-      const money = /^(입금|출금|수입|지출)\s*([+-]?[\d,]+)\s*원$/.exec(cash);
-      cases.set(ref, {
-        sheetId: Number(gid),
-        at: timestamp(date),
-        amount: money
-          ? (["출금", "지출"].includes(money[1]) ? -1 : 1) *
-            Math.abs(Number(money[2].replaceAll(",", "")))
-          : null,
-      });
-    }
+    requireValue(!cases.has(ref), "checklist_missing_or_duplicated");
+    const money = /^(입금|출금|수입|지출)\s*([+-]?[\d,]+)\s*원$/.exec(cash);
+    cases.set(ref, {
+      sheetId: Number(gid),
+      at: timestamp(date),
+      amount: money
+        ? (["출금", "지출"].includes(money[1]) ? -1 : 1) *
+          Math.abs(Number(money[2].replaceAll(",", "")))
+        : null,
+    });
     if (question) rows.push(ref);
   }
   requireValue(found && validRows(rows), "checklist_missing_or_duplicated");
@@ -500,7 +500,7 @@ async function assessmentUsage(requestId) {
   return totals;
 }
 
-async function queueReview(date) {
+export async function queueAccountingMessage(message) {
   let config;
   try {
     config = await readJson(join(reviewDir, "relay-config.json"));
@@ -514,10 +514,6 @@ async function queueReview(date) {
   ) {
     return { error: { code: "invalid_relay_config" } };
   }
-  // Leave financial details in the existing accounting records, out of argv and logs.
-  const message =
-    `동국한의동문회 자동화 앱의 ${date} 일반회계 미결 확인입니다. 이 대화에서 docs/runbooks/ledger-review.md의 전달 절차를 진행하세요. 오늘 날짜와 ` +
-    `node scripts/general-ledger-review.mjs delivery ${date} 결과를 확인하고 해당 노션 체크박스와 이미 받은 답을 대조하세요. 오늘 남은 질문이 있고 claim을 확보한 경우에만 한 번 묻고 접수 후 asked로 기록하세요. 지난 날짜 요청이나 중복 요청은 새 질문으로 보내지 마세요.`;
   return spawnSync(
     "/opt/homebrew/bin/codex",
     ["queue", "--thread", accountingThread, "--resume", "--message", message],
@@ -529,6 +525,30 @@ async function queueReview(date) {
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
+}
+
+function queueReview(date) {
+  return queueAccountingMessage(
+    `동국한의동문회 자동화 앱의 ${date} 일반회계 미결 확인입니다. 이 대화에서 docs/runbooks/ledger-review.md의 전달 절차를 진행하세요. 오늘 날짜와 ` +
+      `node scripts/general-ledger-review.mjs delivery ${date} 결과를 확인하고 해당 노션 체크박스와 이미 받은 답을 대조하세요. 오늘 남은 질문이 있고 claim을 확보한 경우에만 한 번 묻고 접수 후 asked로 기록하세요. 지난 날짜 요청이나 중복 요청은 새 질문으로 보내지 마세요.`,
+  );
+}
+
+export function accountingQueueStatus(response) {
+  if (
+    ["ENOENT", "EACCES", "relay_config_unreadable", "invalid_relay_config"].includes(
+      response?.error?.code,
+    ) &&
+    !response?.pid
+  )
+    return "queue_unavailable";
+  if (response?.status !== 0) return "delivery_unconfirmed";
+  const output = [response.stdout, response.stderr].join("\n");
+  return /(?:warn|fail|unable|could not|cannot).*resum|resum[^\n]*(?:fail|unavailable)/i.test(
+    output,
+  )
+    ? "resume_pending"
+    : "queued";
 }
 
 export async function relayQuestion(dir, date, remaining, queue = queueReview) {
@@ -545,22 +565,10 @@ export async function relayQuestion(dir, date, remaining, queue = queueReview) {
     };
   }
   const response = await queue(date);
-  const failure = response?.error?.code;
-  if (
-    ["ENOENT", "EACCES", "relay_config_unreadable", "invalid_relay_config"].includes(failure) &&
-    !response.pid
-  ) {
+  const state = accountingQueueStatus(response);
+  if (state === "queue_unavailable") {
     await rmdir(reservation); // The process could not start and never reached the queue.
-    return { status: "queue_unavailable", remaining, reason: response.configError ?? failure };
-  }
-  const output = [response?.stdout, response?.stderr].join("\n");
-  let state = "delivery_unconfirmed";
-  if (response?.status === 0) {
-    state = /(?:warn|fail|unable|could not|cannot).*resum|resum[^\n]*(?:fail|unavailable)/i.test(
-      output,
-    )
-      ? "resume_pending"
-      : "queued";
+    return { status: state, remaining, reason: response.configError ?? response.error.code };
   }
   await marker(join(reservation, state));
   return { status: state, remaining };

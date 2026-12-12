@@ -6,8 +6,8 @@ export interface HeritagePerson {
 
 export interface President extends HeritagePerson {
   term: number;
-  startYear: number;
-  endYear: number;
+  startYear: number | null;
+  endYear: number | null;
   documentIds?: string[];
 }
 
@@ -20,6 +20,12 @@ export interface Officer extends HeritagePerson {
 export interface OfficerTerm {
   term: number;
   groups: { id: string; title: string; members: Officer[] }[];
+}
+
+export interface OfficerCatalog {
+  currentTerm: number;
+  terms: OfficerTerm[];
+  presidents: President[];
 }
 
 export interface HeritageSource {

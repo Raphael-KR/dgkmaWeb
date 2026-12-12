@@ -1,8 +1,13 @@
 import type { Express } from "express";
-import { HERITAGE_ALBUMS_API_PATH, heritagePhotoHref } from "@shared/heritage/navigation";
+import {
+  HERITAGE_ALBUMS_API_PATH,
+  PUBLIC_OFFICER_CATALOG_PATH,
+  heritagePhotoHref,
+} from "@shared/heritage/navigation";
 import type { HeritageAlbumCatalog } from "@shared/heritage/types";
 import { requireAuthenticated } from "../../middleware/auth";
-import { logObjectStorageFailure } from "../../lib/safe-logging";
+import { readOfficerCatalog } from "./officer-catalog";
+import { getErrorType, logObjectStorageFailure } from "../../lib/safe-logging";
 import {
   ObjectNotFoundError,
   ObjectStorageService,
@@ -37,6 +42,15 @@ async function readableAlbums(catalog: StoredHeritageCatalog, userId: string, ph
 export function registerHeritageRoutes(app: Express) {
   const objects = new ObjectStorageService();
   const catalog = new HeritageCatalogStore(objects);
+
+  app.get(PUBLIC_OFFICER_CATALOG_PATH, async (_req, res) => {
+    try {
+      res.json(await readOfficerCatalog());
+    } catch (error) {
+      console.error("Public officer catalog unavailable", { errorType: getErrorType(error) });
+      res.status(503).json({ message: "임원 명단을 불러오지 못했습니다." });
+    }
+  });
 
   // The global verified-session guard runs before these routes. Do not expose
   // catalogue data or storage paths through public assets or signed URLs.

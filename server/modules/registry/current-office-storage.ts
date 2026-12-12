@@ -1,37 +1,32 @@
-import { and, eq, inArray, or } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { db } from "../../db";
-import { alumniNameAliases, users } from "../../db/schema";
-import { normalizeNameForComparison } from "./alumni-match";
-import { currentOfficeLabels, incumbentOfficers } from "./directory-offices";
-import { readOfficerIdentityBindings } from "./officer-identity-config";
-import { inRoster, normalizedRosterName, rosterName } from "./roster";
+import { officerMemberHistory as history, officerTermRoster as roster } from "../../db/schema";
+import { officeRoleName, type DirectoryOffices } from "./directory-offices";
 
-const names = Array.from(
-  new Set(incumbentOfficers.map(({ name }) => normalizeNameForComparison(name))),
-);
-
-// Resolve against the whole roster before applying any viewer scope or search filter.
-export async function readCurrentOfficeLabels() {
-  const people = db
-    .select({
-      id: users.id,
-      name: rosterName,
-      generation: users.generation,
-      admissionDate: users.admissionDate,
-      alias: alumniNameAliases.normalizedName,
-    })
-    .from(users)
-    .leftJoin(alumniNameAliases, eq(alumniNameAliases.userId, users.id))
-    .where(
-      and(
-        inRoster,
-        or(inArray(normalizedRosterName, names), inArray(alumniNameAliases.normalizedName, names)),
-      ),
-    );
-  const [rows, confirmedIds] = await Promise.all([people, readOfficerIdentityBindings()]);
-  return currentOfficeLabels(
-    rows,
-    rows.flatMap(({ id, alias }) => (alias ? [{ userId: id, name: alias }] : [])),
-    confirmedIds,
+export function readDirectoryOffices(memberIds?: string[]): Promise<DirectoryOffices> {
+  return db.transaction(
+    async (tx) => {
+      const roles = await tx
+        .selectDistinct({ term: roster.currentTerm, position: roster.position })
+        .from(roster)
+        .where(eq(roster.holdsOffice, true));
+      const records = await tx
+        .select()
+        .from(history)
+        .where(memberIds && inArray(history.memberId, memberIds))
+        .orderBy(desc(history.term), history.displayOrder);
+      const members = new Map<string, typeof records>();
+      for (const record of records) {
+        const entries = members.get(record.memberId) ?? [];
+        entries.push(record);
+        members.set(record.memberId, entries);
+      }
+      return {
+        currentTerm: roles[0]?.term ?? null,
+        roles: new Set(roles.map((r) => officeRoleName(r.position))),
+        members,
+      };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
   );
 }

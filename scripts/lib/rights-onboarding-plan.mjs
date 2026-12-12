@@ -17,10 +17,15 @@ const template = async (name) => (await readFile(new URL(name, templates), "utf8
 export const alreadyNamed = (alias) => /정회원/.test(alias ?? "");
 export const label = (p) => p.generation + "기 " + p.name;
 function noticeInput(p, template) {
-  return {name:p.name, generation:Number(p.generation), year:Number(p.year),
-    facultyPaid:p.fees.every(f => f.facultyPaid), template};
+  return {
+    name: p.name,
+    generation: Number(p.generation),
+    year: Number(p.year),
+    facultyPaid: p.fees.every((f) => f.facultyPaid),
+    template,
+  };
 }
-export const firstGreetingFor = p => accountingCore("notices", [noticeInput(p, "")])[0].greeting;
+export const firstGreetingFor = (p) => accountingCore("notices", [noticeInput(p, "")])[0].greeting;
 
 async function locate(person, owner, binding, desired) {
   if (binding) {
@@ -59,7 +64,10 @@ export async function makePlan(path, bindPath, out) {
   const members = [],
     held = [...ledger.held],
     excluded = [...ledger.excluded];
-  const tiers = accountingCore("eligibility", ledger.members.map(({ before, after }) => ({ before, after })));
+  const tiers = accountingCore(
+    "eligibility",
+    ledger.members.map(({ before, after }) => ({ before, after })),
+  );
   for (const [i, m] of ledger.members.entries()) {
     if (tiers[i] === "include") members.push(m);
     else if (tiers[i] === "exclude")
@@ -97,10 +105,32 @@ export async function makePlan(path, bindPath, out) {
         reason: "조회 기준일의 현재 권리회원 자격 확인 필요",
       });
   }
+  const priorYearPayers = new Set(ledger.priorYearPayers ?? []);
+  const eligible = [];
+  for (const m of members) {
+    if (!Array.isArray(ledger.priorYearPayers)) {
+      held.push({
+        id: m.id,
+        name: m.name,
+        rows: m.fees.map((f) => f.row),
+        reason: "전년도 회비 귀속 대조 필요",
+      });
+    } else if (!priorYearPayers.has(m.id)) {
+      eligible.push(m);
+    }
+  }
+  for (const m of members.filter((m) => priorYearPayers.has(m.id))) {
+    excluded.push({
+      id: m.id,
+      name: m.name,
+      rows: m.fees.map((f) => f.row),
+      reason: "전년도 회비 납부 이력",
+    });
+  }
   let owner = null,
     group = null,
     connectionIssue = null;
-  if (members.length) {
+  if (eligible.length) {
     try {
       owner = kakao.account();
       group = kakao.resolveGroup(owner);
@@ -116,10 +146,15 @@ export async function makePlan(path, bindPath, out) {
     if (e.code !== "ENOENT") throw e;
   }
   const people = [];
-  const orderedMembers = members.sort((a, b) => Number(a.generation) - Number(b.generation));
-  const validMembers = orderedMembers.filter(m => Number.isInteger(Number(m.generation)) && Number(m.generation) > 0);
-  const texts = accountingCore("notices", validMembers.map(m => noticeInput(m, invite)));
-  const notices = new Map(validMembers.map((m,i) => [m,texts[i]]));
+  const orderedMembers = eligible.sort((a, b) => Number(a.generation) - Number(b.generation));
+  const validMembers = orderedMembers.filter(
+    (m) => Number.isInteger(Number(m.generation)) && Number(m.generation) > 0,
+  );
+  const texts = accountingCore(
+    "notices",
+    validMembers.map((m) => noticeInput(m, invite)),
+  );
+  const notices = new Map(validMembers.map((m, i) => [m, texts[i]]));
   for (const m of orderedMembers) {
     const notice = notices.get(m);
     const prior = previous.get(m.id),
@@ -206,11 +241,18 @@ export async function loadPlan(path) {
 
 export async function welcomePreview(group, owner, entrants) {
   if (!entrants.length) return null;
-  const rendered = accountingCore("welcome", entrants.map(({person:p,alias}) => ({
-    generation:p.generation, name:p.name, alias,
-    academic:alias.match(/기\s*\((\d{2})(?:학번)?\)/)?.[1] ?? p.admissionDate?.match(/^\d{2}(\d{2})/)?.[1],
-  })));
-  const ordered = rendered.order.map(i => entrants[i]);
+  const rendered = accountingCore(
+    "welcome",
+    entrants.map(({ person: p, alias }) => ({
+      generation: p.generation,
+      name: p.name,
+      alias,
+      academic:
+        alias.match(/기\s*\((\d{2})(?:학번)?\)/)?.[1] ??
+        p.admissionDate?.match(/^\d{2}(\d{2})/)?.[1],
+    })),
+  );
+  const ordered = rendered.order.map((i) => entrants[i]);
   const members = ordered.map(({ person, alias }) => ({
     id: person.id,
     friendId: person.target.id,

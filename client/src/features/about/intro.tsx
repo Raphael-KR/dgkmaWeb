@@ -21,7 +21,6 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { SITE_NAME, SITE_SHORT_NAME } from "@shared/site";
-import { currentOfficerTerm } from "@shared/heritage/content";
 
 const programs = [
   {
@@ -248,7 +247,7 @@ export default function AboutIntro() {
             <Link href="/about/executives">
               <Button size="lg" className="tp-bg-brand text-white hover:opacity-90 font-bold">
                 <Building2 size={18} className="mr-2" />
-                <span>제{currentOfficerTerm}대 임원 명단 보기</span>
+                <span>현 임원 명단 보기</span>
                 <ArrowRight size={18} className="ml-2" />
               </Button>
             </Link>

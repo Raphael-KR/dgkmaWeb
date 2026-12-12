@@ -39,7 +39,17 @@ export async function selectForDaily(plan, hash, manual) {
   else if (copy.hash !== hash || digest(copy.plan) !== hash) throw new Error("보관한 계획 불일치");
   const index = await registry(),
     before = serializeRecord(index);
-  index.current[scopeOf(plan)] = hash;
+  const scope = scopeOf(plan);
+  const current = index.current[scope];
+  if (manual && current && current !== hash) {
+    const selected = await loadPlan(canonical(current));
+    const excluded = new Set(
+      selected.plan.excluded.filter((e) => e.reason === "전년도 회비 납부 이력").map((e) => e.id),
+    );
+    if (plan.people.some((p) => excluded.has(p.id)))
+      throw new Error("전년도 납부 확인으로 종결된 안내 계획입니다.");
+  }
+  index.current[scope] = hash;
   if (manual) {
     if (manual.confirm !== hash) throw new Error("명시적 계획 승인값 불일치");
     const existing = index.approvals[hash];
@@ -179,9 +189,13 @@ export function dailyReport(status = "success") {
 }
 function memberDecisions(result, approval) {
   return accountingCore("members", {
-    members: result.members, manual: mcpOnly(), approved: Boolean(approval),
-    pendingWelcome: result.welcome && result.welcome.hash !== approval?.welcomeHash
-      ? result.welcome.members.map((person) => person.id) : [],
+    members: result.members,
+    manual: mcpOnly(),
+    approved: Boolean(approval),
+    pendingWelcome:
+      result.welcome && result.welcome.hash !== approval?.welcomeHash
+        ? result.welcome.members.map((person) => person.id)
+        : [],
   });
 }
 export async function runDaily({ lockFd, blockWrites }) {
@@ -234,8 +248,7 @@ export async function runDaily({ lockFd, blockWrites }) {
       for (const [i, m] of result.members.entries()) {
         const id = m.year + "/" + m.id,
           previous = people.get(id);
-        if (!previous || !previous.complete)
-          people.set(id, { member: m, ...decisions[i] });
+        if (!previous || !previous.complete) people.set(id, { member: m, ...decisions[i] });
       }
     } catch {
       report.failedPlans++;

@@ -1,15 +1,9 @@
-import presidentsData from "./presidents.json";
 import timelineData from "./timeline.json";
-import officersData from "./officers.json";
 import awardsData from "./awards.json";
 import documentsData from "./documents.json";
-import type { Award, HeritageDocument, HistoryEntry, OfficerTerm, President } from "./types";
+import type { Award, HeritageDocument, HistoryEntry } from "./types";
 
-export const presidents: President[] = presidentsData;
 export const timeline: HistoryEntry[] = timelineData;
-export const officerTerms: OfficerTerm[] = officersData.terms;
-export const currentOfficerTerm = officersData.currentTerm;
-export const currentOfficers = officerTerms.find(({ term }) => term === currentOfficerTerm);
 // JSON string literals widen on import; the heritage content checker validates kind values.
 export const awards: Award[] = awardsData as Award[];
 export const documents: HeritageDocument[] = documentsData;
