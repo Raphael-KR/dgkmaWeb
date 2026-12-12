@@ -7,12 +7,14 @@ BEGIN
 END $guard$;
 
 CREATE TEMP TABLE new_alumni (
-  id uuid PRIMARY KEY, department text, generation text NOT NULL CHECK (btrim(generation) <> ''),
+  id uuid PRIMARY KEY, department text, generation text,
   alumni_name text NOT NULL CHECK (btrim(alumni_name) <> ''), admission_date text,
   graduation_date text, alumni_mobile text, alumni_group text, alumni_status text,
-  alumni_position text, alumni_memo text
+  alumni_position text, alumni_memo text,
+  CHECK (CASE WHEN department = '대학원' THEN generation IS NULL
+              ELSE nullif(btrim(generation), '') IS NOT NULL END)
 ) ON COMMIT DROP;
-\copy new_alumni FROM pstdin WITH (FORMAT csv, HEADER MATCH, ENCODING 'UTF8')
+\copy new_alumni FROM pstdin WITH (FORMAT csv, HEADER MATCH, ENCODING 'UTF8', FORCE_NULL (generation))
 LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE;
 DO $validate$
 BEGIN

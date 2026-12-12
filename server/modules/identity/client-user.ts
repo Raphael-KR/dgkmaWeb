@@ -1,11 +1,11 @@
 import type { ClientUser, User } from "@shared/schema";
 import { directoryAcademicDetails, profileAcademicLabel } from "../../lib/member-labels";
-import { directoryPosition, type CurrentOfficeLabels } from "../registry/directory-offices";
+import { directoryPosition, type DirectoryOffices } from "../registry/directory-offices";
 
 export function toClientUser(
   user: User,
   needsMemberDetails: boolean,
-  offices: CurrentOfficeLabels,
+  offices: DirectoryOffices,
 ): ClientUser {
   return {
     email: user.email ?? "",

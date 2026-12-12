@@ -18,6 +18,8 @@
 | 동문 기수·누락 동문 신규 등재 | `psql -X -v ON_ERROR_STOP=1 -f scripts/add-roster-cohort-development.sql < "$ROSTER_CSV"` | 기본 실행은 입력을 임시 테이블에서 대조하고 롤백한다. 같은 입력에 psql 옵션 `-v apply=true`를 추가해 새 UUID만 등록한다. [등록 SQL](../../scripts/add-roster-cohort-development.sql) |
 | 동문 사망 처리·실제 사망일 보완 | `node --import tsx scripts/record-alumni-death.ts --id "$ROSTER_ID"` | 실제 사망일이 확인되면 `--date YYYY-MM-DD`를 추가한다. 적용 시 같은 인자에 `--apply "$PREVIEW_HASH"`를 붙인다. 새 연결에서 다시 미리보기로 결과를 확인한다. [사망 처리 CLI](../../scripts/record-alumni-death.ts) |
 
+역대 임원은 [재임표·조회 뷰 SQL](../../scripts/add-officer-appointments.sql), [회비 적용 기간 SQL](../../scripts/add-officer-dues-period.sql), [개발 최초 이관 CLI](../../scripts/import-officer-appointments.ts) 순으로 반영한다. 이미 재임표를 사용 중이면 필요한 기간 열만 추가하고 사무국이 확인한 재임 기록을 정정한다. 기본 실행은 미리보기이며, 적용 순서와 확인 범위는 [DB 운영 런북](../runbooks/database-operations.md#동문-기본명부-관리)을 따른다.
+
 기존 명부 정정은 `users.id`의 해당 행을 잠그고 필요한 필드만 변경한다. 운영 명부에는 승인된 UUID·필드 범위로 운영 SQL을 사용한다. [명부 등록·정정](../runbooks/database-operations.md#동문-기본명부-관리) · [사망 처리](../runbooks/database-operations.md#동문-사망-처리)
 
 명부 직책 분리는 [지역 한의사회 직책 컬럼 추가](../../scripts/add-regional-association-position.sql)와 [기존 직책 분류](../../scripts/split-roster-positions.sql) 순서로 실행한다. 두 SQL 모두 기본값은 개발 DB 미리보기다. 운영은 승인된 연결에 `-v expected_database=neondb`를 지정한다.

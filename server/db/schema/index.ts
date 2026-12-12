@@ -1,6 +1,7 @@
 import { POST_IMPORT_DATA_CHECK_SQL } from "./post-import-check";
 import {
   pgTable,
+  pgView,
   text,
   serial,
   uuid,
@@ -144,6 +145,102 @@ export const users = pgTable(
     ),
   ],
 );
+
+export const officerAppointments = pgTable(
+  "officer_appointments",
+  {
+    id: serial("id").primaryKey(),
+    term: integer("term").notNull(),
+    memberId: uuid("member_id"),
+    recordedName: text("recorded_name").notNull(),
+    position: text("position").notNull(),
+    startYear: integer("start_year"),
+    endYear: integer("end_year"),
+    duesFrom: date("dues_from"),
+    duesThrough: date("dues_through"),
+    sourceRefs: text("source_refs").array().notNull(),
+    groupKey: text("group_key").notNull(),
+    groupTitle: text("group_title").notNull(),
+    displayOrder: integer("display_order").notNull(),
+    holdsOffice: boolean("holds_office").notNull().default(true),
+    isCurrentTerm: boolean("is_current_term").notNull().default(false),
+    subtitle: text("subtitle"),
+    photo: text("photo"),
+    admissionYear: integer("admission_year"),
+    graduationClass: integer("graduation_class"),
+    documentIds: text("document_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+  },
+  (t) => [
+    foreignKey({
+      name: "officer_appointments_member_fk",
+      columns: [t.memberId],
+      foreignColumns: [users.id],
+    }).onDelete("set null"),
+    unique("officer_term_order_unique").on(t.term, t.displayOrder),
+    index("officer_member_term_idx").on(t.memberId, t.term),
+    uniqueIndex("officer_one_current_term")
+      .on(t.isCurrentTerm)
+      .where(sql`${t.isCurrentTerm}`),
+    check(
+      "officer_appointment_fields_check",
+      sql`${t.term} > 0 AND ${t.displayOrder} > 0 AND btrim(${t.recordedName}) <> '' AND btrim(${t.position}) <> '' AND btrim(${t.groupKey}) <> '' AND btrim(${t.groupTitle}) <> '' AND cardinality(${t.sourceRefs}) > 0`,
+    ),
+    check(
+      "officer_appointment_period_check",
+      sql`(${t.startYear} IS NULL OR ${t.startYear} BETWEEN 1000 AND 9999) AND (${t.endYear} IS NULL OR ${t.endYear} BETWEEN 1000 AND 9999) AND ${t.startYear} <= ${t.endYear}`,
+    ),
+    check(
+      "officer_dues_period_check",
+      sql`${t.duesFrom} <= ${t.duesThrough}
+          AND extract(year FROM ${t.duesFrom}) BETWEEN ${t.startYear} AND ${t.endYear}
+          AND extract(year FROM ${t.duesThrough}) BETWEEN ${t.startYear} AND ${t.endYear}`,
+    ),
+    check(
+      "officer_current_president_check",
+      sql`NOT ${t.isCurrentTerm} OR (${t.holdsOffice} AND ${t.position} = '회장')`,
+    ),
+  ],
+);
+
+// The SQL migration owns the view definitions. Public projections have no member UUID.
+function publicOfficerFields() {
+  return {
+    term: integer("term").notNull(),
+    displayOrder: integer("display_order").notNull(),
+    recordedName: text("recorded_name").notNull(),
+    admissionYear: integer("admission_year"),
+    graduationClass: integer("graduation_class"),
+    startYear: integer("start_year"),
+    endYear: integer("end_year"),
+    documentIds: text("document_ids").array().notNull(),
+    isCurrentTerm: boolean("is_current_term").notNull(),
+  };
+}
+
+export const officerTermRoster = pgView("officer_term_roster", {
+  ...publicOfficerFields(),
+  currentTerm: integer("current_term").notNull(),
+  position: text("position").notNull(),
+  groupKey: text("group_key").notNull(),
+  groupTitle: text("group_title").notNull(),
+  holdsOffice: boolean("holds_office").notNull(),
+  subtitle: text("subtitle"),
+  photo: text("photo"),
+}).existing();
+
+export const officerPresidents = pgView("officer_presidents", publicOfficerFields()).existing();
+
+export const officerMemberHistory = pgView("officer_member_history", {
+  memberId: uuid("member_id").notNull(),
+  term: integer("term").notNull(),
+  currentTerm: integer("current_term").notNull(),
+  displayOrder: integer("display_order").notNull(),
+  position: text("position").notNull(),
+  subtitle: text("subtitle"),
+}).existing();
 
 export const accountChangeHistory = pgTable(
   "account_change_history",

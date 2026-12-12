@@ -10,9 +10,11 @@ import "./heritage.css";
 export function HeritagePage({
   section,
   children,
+  recordsReady = true,
 }: {
   section: HeritageSection;
   children: ReactNode;
+  recordsReady?: boolean;
 }) {
   const page = HERITAGE_PAGES[section];
   const search = useSearch();
@@ -29,10 +31,10 @@ export function HeritagePage({
       if (details) details.open = true;
       target.scrollIntoView();
     }
-    revealRecord();
+    if (recordsReady) revealRecord();
     window.addEventListener("hashchange", revealRecord);
     return () => window.removeEventListener("hashchange", revealRecord);
-  }, [section, search]);
+  }, [section, search, recordsReady]);
 
   return (
     <PublicLayout>

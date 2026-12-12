@@ -3,7 +3,7 @@ import { users } from "@shared/schema";
 import type { AdminApprovedMemberDto } from "@shared/contracts";
 import { db } from "../../db";
 import { adminAlumniColumns, withDirectoryPosition } from "./admin-alumni-record";
-import { readCurrentOfficeLabels } from "./current-office-storage";
+import { readDirectoryOffices } from "./current-office-storage";
 
 export async function getApprovedMemberDetails(): Promise<AdminApprovedMemberDto[]> {
   const members = await db
@@ -24,7 +24,7 @@ export async function getApprovedMemberDetails(): Promise<AdminApprovedMemberDto
     .from(users)
     .where(eq(users.isVerified, true))
     .orderBy(sql`${users.joinedAt} desc nulls last`, desc(users.id));
-  const current = await readCurrentOfficeLabels();
+  const current = await readDirectoryOffices(members.map((member) => member.id));
   return members.map((member) => ({
     id: member.id,
     memberId: member.id,

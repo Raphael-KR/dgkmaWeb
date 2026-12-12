@@ -15,7 +15,7 @@ mkdir -p "$app/Contents/MacOS" "$workflow/scripts/lib" "$workflow/$assets" "$wor
 
 cp "$src/Info.plist" "$app/Contents/Info.plist"
 install -m 0755 "$project/../Extensions/kakao/scripts/accounting-kakaocli" "$workflow/scripts/accounting-kakaocli"
-for script in dgkma-automation-daily.mjs ibk-daily-ledger.mjs general-ledger-review.mjs rights-member-onboarding.mjs; do
+for script in dgkma-automation-daily.mjs ibk-daily-ledger.mjs general-ledger-review.mjs prior-dues-deposits.mjs rights-member-onboarding.mjs; do
     cp "$project/scripts/$script" "$workflow/scripts/"
 done
 for module in accounting-core rights-kakao rights-onboarding-files rights-onboarding-daily rights-onboarding-pending rights-onboarding-plan rights-onboarding-run rights-onboarding-direct ledger-review-notion ledger-classification ledger-evidence; do

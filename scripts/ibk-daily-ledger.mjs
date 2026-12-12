@@ -204,9 +204,27 @@ export async function verifyDailyProof(job, window, proof, now = new Date()) {
       ledger.checks.database === "heliumdb",
     "ledger_mismatch",
   );
+  // Existing receipts remain readable. New ones must bind the production check via ledgerHash.
+  if (proof.productionRequired) {
+    const prod = ledger.checks.production;
+    requireMatch(
+      prod?.status === "verified" &&
+        prod.remaining === 0 &&
+        prod.memberYearDifferences === 0 &&
+        count(prod.receipts) &&
+        count(prod.allocations) &&
+        typeof prod.recordedThrough === "string" &&
+        Number.isFinite(Date.parse(prod.recordedThrough)),
+      "production_unverified",
+    );
+  }
   return accountingCore("proof", {
-    window, scope:ledger.scope, bankAdded:window.bankAdded, annualAdded:window.annualAdded,
-    rows:proof.unclassifiedRows, previouslyOpen:ledger.scope.unclassified.map(item => item.row),
+    window,
+    scope: ledger.scope,
+    bankAdded: window.bankAdded,
+    annualAdded: window.annualAdded,
+    rows: proof.unclassifiedRows,
+    previouslyOpen: ledger.scope.unclassified.map((item) => item.row),
   });
 }
 // A submit marker is written before the bank click and may disappear after collection.
@@ -327,7 +345,11 @@ async function run(command, args) {
   const input = JSON.parse(values.evidence);
   if (command === "bind") return bindBankSpace(job, input);
   if (command === "stage") return stageWindow(job, input, now);
-  const proof = { planHash: input.planHash, unclassifiedRows: input.unclassifiedRows };
+  const proof = {
+    productionRequired: true,
+    planHash: input.planHash,
+    unclassifiedRows: input.unclassifiedRows,
+  };
   const report = await verifyDailyProof(job, await readJson(attachment(job, "window")), proof, now);
   const path = attachment(job, "receipt");
   if (!(await publish(path, proof)))

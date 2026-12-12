@@ -32,7 +32,7 @@ export function createKakaoLoginCompletion(
         authenticatedUser.kakaoId === profile.kakaoId &&
         isKakaoAdministrator(profile.kakaoId),
     };
-    const offices = await context.readCurrentOfficeLabels();
+    const offices = await context.readDirectoryOffices([authenticatedUser.id]);
     try {
       const user = await kakaoAuthStorage.finalizeKakaoLogin(
         authenticatedUser.id,

@@ -4,7 +4,11 @@ import { useScrollToTop } from "@/hooks/use-scroll-to-top";
 import { PublicLayout } from "@/app/layout/public-layout";
 import { usePublicPageSeo } from "@/lib/seo";
 
-import { currentOfficerTerm, currentOfficers, presidents } from "@shared/heritage/content";
+import {
+  useOfficerCatalog,
+  OfficerCatalogStatus,
+  presidentPeriod,
+} from "./heritage/officer-catalog";
 import type { Officer } from "@shared/heritage/types";
 
 const groupLayouts: Record<string, { grid: string; size: "lg" | "md" | "sm" }> = {
@@ -48,30 +52,33 @@ function ExecCard({ exec, size = "md" }: { exec: Officer; size?: "lg" | "md" | "
 export default function AboutExecutives() {
   usePublicPageSeo("/about/executives");
   useScrollToTop();
-  const president = presidents.find((person) => person.term === currentOfficerTerm);
+  const { data, isError } = useOfficerCatalog();
+  const president = data?.presidents.find((person) => person.term === data.currentTerm);
+  const currentOfficers = data?.terms.find((term) => term.term === data.currentTerm);
 
   return (
     <PublicLayout>
       <div className="public-page public-page--wide">
         <PublicHeading title="임원 명단" eyebrow="EXECUTIVES" className="mb-10">
-          <p className="text-sm text-gray-500 mt-3">
-            {SITE_NAME} {currentOfficerTerm}대 임원진
-          </p>
-          {president && (
-            <p className="text-xs text-gray-400 mt-1">
-              임기: {president.startYear}년 ~ {president.endYear}년
+          {data && (
+            <p className="text-sm text-gray-500 mt-3">
+              {SITE_NAME} {data.currentTerm}대 임원진
             </p>
+          )}
+          {president && presidentPeriod(president) && (
+            <p className="text-xs text-gray-400 mt-1">임기: {presidentPeriod(president)}</p>
           )}
         </PublicHeading>
 
+        {!data && <OfficerCatalogStatus error={isError} />}
         {currentOfficers?.groups.map((group) => {
           const layout = groupLayouts[group.id] ?? groupLayouts.directors;
           return (
             <section key={group.id} className="mb-12">
               <h2 className="public-section-title">{group.title}</h2>
               <div className={layout.grid}>
-                {group.members.map((exec) => (
-                  <ExecCard key={`${exec.title}-${exec.name}`} exec={exec} size={layout.size} />
+                {group.members.map((exec, index) => (
+                  <ExecCard key={index} exec={exec} size={layout.size} />
                 ))}
               </div>
             </section>

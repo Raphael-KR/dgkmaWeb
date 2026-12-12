@@ -1,15 +1,10 @@
-import { alumniNameAliases, users, type User } from "@shared/schema";
+import { users, type User } from "@shared/schema";
 import { eq, and, like, or, asc, count, sql } from "drizzle-orm";
 import { db, pool } from "../../db";
 import { directoryAcademicDetails } from "../../lib/member-labels";
 import type { DirectoryFilter, DirectoryResult } from "@shared/contracts/directory";
-import {
-  currentOfficeLabels,
-  directoryOfficeHistory,
-  directoryPosition,
-} from "./directory-offices";
-import { readCurrentOfficeLabels } from "./current-office-storage";
-import { readOfficerIdentityBindings } from "./officer-identity-config";
+import { directoryOfficeFlags, directoryPosition } from "./directory-offices";
+import { readDirectoryOffices } from "./current-office-storage";
 import { readAnnualMembership } from "../dues/annual-membership";
 import { inRoster, rosterName } from "./roster";
 
@@ -66,24 +61,11 @@ export class DirectoryStorage {
     const rows = await (managed ? listing : listing.limit(5000));
 
     const memberIds = rows.filter((row) => managed || row.isMatched).map((row) => row.id);
-    const [memberships, aliases] = await Promise.all([
+    const [memberships, offices] = await Promise.all([
       memberIds.length ? readAnnualMembership(pool, memberIds) : [],
-      managed
-        ? db
-            .select({ userId: alumniNameAliases.userId, name: alumniNameAliases.name })
-            .from(alumniNameAliases)
-        : undefined,
+      readDirectoryOffices(managed || viewer.isAdmin ? undefined : memberIds),
     ]);
-    const offices = aliases
-      ? directoryOfficeHistory(
-          rows,
-          aliases,
-          new Map(memberships.map((member) => [member.id, member.activeRoles])),
-        )
-      : undefined;
-    const current = aliases
-      ? currentOfficeLabels(rows, aliases, await readOfficerIdentityBindings())
-      : await readCurrentOfficeLabels();
+    const activeRoles = new Map(memberships.map((m) => [m.id, m.activeRoles]));
     const rightsMemberIds = new Set(
       memberships.filter(({ status }) => status.eligible === true).map(({ id }) => id),
     );
@@ -99,10 +81,15 @@ export class DirectoryStorage {
           filters.push(row.status === "사망" ? "사망" : row.isMatched ? "회원" : "미가입");
           if (isRightsMember) filters.push("권리회원");
           if (row.department?.trim() === "대학원") filters.push("대학원");
-          const office = offices?.get(row.id);
-          if (office?.honorary) filters.push("명예회장");
-          if (current.has(row.id)) filters.push("현직임원");
-          else if (office?.former) filters.push("전직임원");
+          const office = directoryOfficeFlags(
+            row.id,
+            row.position,
+            activeRoles.get(row.id) ?? [],
+            offices,
+          );
+          if (office.honorary) filters.push("명예회장");
+          if (office.current) filters.push("현직임원");
+          else if (office.former) filters.push("전직임원");
         }
         return {
           name: row.name,
@@ -110,7 +97,7 @@ export class DirectoryStorage {
           generation: row.generation ?? "",
           department: row.department ?? "",
           ...directoryAcademicDetails(row),
-          position: directoryPosition(row.id, row.position, current),
+          position: directoryPosition(row.id, row.position, offices),
           regionalAssociationPosition: row.regionalAssociationPosition,
           isMatched: row.isMatched,
           isRightsMember,

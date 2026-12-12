@@ -1,17 +1,12 @@
 import { Link } from "wouter";
-import {
-  formatHeritageDate,
-  groupHeritageByYear,
-  presidents,
-  timeline,
-} from "@shared/heritage/content";
+import { formatHeritageDate, groupHeritageByYear, timeline } from "@shared/heritage/content";
 import { HERITAGE_PAGES } from "@shared/heritage/navigation";
-import type { HistoryEntry } from "@shared/heritage/types";
+import { useOfficerCatalog } from "./heritage/officer-catalog";
+import type { HistoryEntry, President } from "@shared/heritage/types";
 import { HeritagePage } from "./heritage/heritage-page";
 import { DonationDetails, RecordLinks } from "./heritage/record-details";
 
-function TimelineEntry({ entry }: { entry: HistoryEntry }) {
-  const president = presidents.find((person) => person.term === entry.presidentTerm);
+function TimelineEntry({ entry, president }: { entry: HistoryEntry; president?: President }) {
   return (
     <li id={entry.id} className="heritage-record">
       <time dateTime={entry.date} className="heritage-meta">
@@ -38,6 +33,8 @@ function TimelineEntry({ entry }: { entry: HistoryEntry }) {
 }
 
 export default function AboutHeritage() {
+  const { data } = useOfficerCatalog();
+  const presidents = new Map(data?.presidents.map((person) => [person.term, person]));
   const years = groupHeritageByYear(timeline);
   return (
     <HeritagePage section="timeline">
@@ -61,7 +58,11 @@ export default function AboutHeritage() {
             </h2>
             <ol className="heritage-records">
               {entries.slice(0, 4).map((entry) => (
-                <TimelineEntry key={entry.id} entry={entry} />
+                <TimelineEntry
+                  key={entry.id}
+                  entry={entry}
+                  president={entry.presidentTerm ? presidents.get(entry.presidentTerm) : undefined}
+                />
               ))}
             </ol>
             {entries.length > 4 && (
@@ -71,7 +72,13 @@ export default function AboutHeritage() {
                 </summary>
                 <ol className="heritage-records mt-4">
                   {entries.slice(4).map((entry) => (
-                    <TimelineEntry key={entry.id} entry={entry} />
+                    <TimelineEntry
+                      key={entry.id}
+                      entry={entry}
+                      president={
+                        entry.presidentTerm ? presidents.get(entry.presidentTerm) : undefined
+                      }
+                    />
                   ))}
                 </ol>
               </details>

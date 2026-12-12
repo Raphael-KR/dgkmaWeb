@@ -24,11 +24,12 @@ function resolveLedgerSheetsLinkId() {
   return linkId;
 }
 
-return async function run({phase, space, checkpoint, classifications, production = false, onboarding = false, dailyRequestId}) {
+return async function run({phase, space, checkpoint, classifications, production = true, onboarding = false, dailyRequestId}) {
   const scheduled = dailyRequestId !== undefined;
-  if (scheduled && (production !== false || onboarding !== true || checkpoint !== undefined || classifications !== undefined ||
+  if (production !== true) throw new Error("운영 DB 검산이 필요합니다.");
+  if (scheduled && (onboarding !== true || checkpoint !== undefined || classifications !== undefined ||
       !['prepare','submit','read','resume'].includes(phase))) {
-    throw new Error('예약은 현재 은행 조회와 두 장부·개발 DB 검산만 실행합니다.');
+    throw new Error('예약은 현재 은행 조회와 두 장부·개발·운영 DB 검산만 실행합니다.');
   }
   const root = '/Users/raphael/Playground/dgkmaWeb';
   const skill = '.agents/skills/dgkma-ibk-quick-ledger/scripts/';
@@ -98,7 +99,12 @@ return async function run({phase, space, checkpoint, classifications, production
       workdir:root, cmd:['node', ...args].map(quote).join(' '),
       max_output_tokens, yield_time_ms:1000, sandbox_permissions:'require_escalated', justification,
     });
-    while (r.session_id) r = await tools.write_stdin({session_id:r.session_id, chars:'', yield_time_ms:1000, max_output_tokens});
+    let output = r.output;
+    while (r.session_id) {
+      r = await tools.write_stdin({session_id:r.session_id, chars:'', yield_time_ms:1000, max_output_tokens});
+      output += r.output;
+    }
+    r = {...r, output};
     if (r.exit_code !== 0) throw new Error(r.output.trim() || '실행 상태 ' + r.exit_code);
     if (r.output.startsWith('Warning: truncated')) throw new Error('실행 결과가 잘렸습니다. 같은 조회 결과를 다시 읽으세요.');
     return r.output;
@@ -112,7 +118,13 @@ return async function run({phase, space, checkpoint, classifications, production
     return JSON.parse(result.output);
   }
   const job = scheduled ? await dailyStep('context') : null;
-  if (job?.status === 'verified') return {complete:true,phase:'검산 완료', ...job};
+  if (job?.status === 'verified') {
+    const proof = JSON.parse(await command(['scripts/sync-dues-development.mjs','--production','--verify','--summary'],
+      '기존 요청의 개발·운영 회비를 읽기 전용으로 재검산합니다.'));
+    if (proof.status !== 'verified' || proof.remaining !== 0 || proof.memberYearDifferences !== 0)
+      throw new Error('운영 DB 검산 미완료');
+    return {complete:true,phase:'검산 완료', ...job};
+  }
   if (job?.existingSubmissionAt && !['read','resume'].includes(phase)) {
     throw new Error('재개 요청은 기존 공간의 조회 결과만 읽을 수 있습니다.');
   }
@@ -174,23 +186,16 @@ return async function run({phase, space, checkpoint, classifications, production
   if (!scheduled) summary.annualClassification = classification;
   if (!verified.complete) return scheduled ? {complete:false,phase:'장부 재검산 필요'} : {...summary,phase:'장부 재검산 필요'};
   let db, ledgerResult;
-  if (state.duesChanged || scope.entries.length || onboarding) {
-    const duesToSync = state.duesChanged || scope.entries.length;
-    const flags = [...(production && duesToSync ? ['--production'] : []), audit || !duesToSync ? '--verify' : '--apply'];
-    try {
-      db = await command(['scripts/sync-dues-development.mjs', ...flags,'--onboarding-scope', JSON.stringify(scope)],
-        audit ? '기존 빠른조회 결과를 사용해 회원별 납부액·횟수와 전후 자격을 읽기 전용으로 검산합니다.' :
-        '새 회비를 홈페이지 DB에 반영하고 납부액과 횟수를 검산합니다.', 10000);
-      ledgerResult = JSON.parse(db.trim().split('\n').at(-1)).ledgerResult;
-      if (!ledgerResult) throw new Error('검산 결과 파일 경로가 없습니다.');
-    } catch (error) {
-      if (scheduled) return {complete:false,phase:'장부 검산 완료, 개발 DB 검산 미완료'};
-      return {...summary, complete:false, phase:'장부 검산 완료, 홈페이지 DB 검산 미완료', dbError:error.message};
-    }
-  } else {
-    const out = await command(['scripts/rights-member-onboarding.mjs','empty-ledger','--scope',JSON.stringify(scope)],
-      '이번 검산에서 신규 회비 배분이 없음을 로컬에 기록합니다.');
-    ledgerResult = JSON.parse(out).ledgerResult;
+  const flags = ['--production', audit ? '--verify' : '--apply'];
+  try {
+    db = await command(['scripts/sync-dues-development.mjs', ...flags,'--onboarding-scope', JSON.stringify(scope)],
+      audit ? '기존 빠른조회 결과를 사용해 회원별 납부액·횟수와 전후 자격을 읽기 전용으로 검산합니다.' :
+      '새 회비를 홈페이지 DB에 반영하고 납부액과 횟수를 검산합니다.', 10000);
+    ledgerResult = JSON.parse(db.trim().split('\n').at(-1)).ledgerResult;
+    if (!ledgerResult) throw new Error('검산 결과 파일 경로가 없습니다.');
+  } catch (error) {
+    if (scheduled) return {complete:false,phase:'장부 검산 완료, 개발·운영 DB 검산 미완료'};
+    return {...summary, complete:false, phase:'장부 검산 완료, 홈페이지 DB 검산 미완료', dbError:error.message};
   }
   if (!audit) store('dgkma-ibk-last-verified', verified.checkpoint);
   const result = {...summary, phase:'검산 완료', newTransactions:inquiry.transactions.length - 1, db, ledgerResult};

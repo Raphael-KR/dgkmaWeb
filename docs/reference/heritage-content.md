@@ -4,13 +4,13 @@
 
 ## 공개 자료
 
-`shared/heritage/`의 JSON을 타입이 있는 공통 모듈로 읽는다. 화면·메뉴·소개 요약은 같은 자료를 재사용한다. 원천은 사용자가 지정한 [역대회장 명단](https://app.notion.com/p/rapl/7f284ed2f9b74ea59fb77fb16378f64e)과 [연혁](https://app.notion.com/p/rapl/c619eafe4d514df0a22063d90789b70d)이며, 현 임원은 기존 공개 임원 데이터를 사용한다. 홈페이지에서 Notion을 실시간 조회하지 않는다.
+역대 회장과 임원은 PostgreSQL의 `officer_appointments`를 공동으로 사용한다. 대수별 명단과 회장 뷰에는 공개 자료에 있는 성명·학적·사진·문서만 제공한다. 내부 동문별 재임 뷰는 확인된 UUID로 연결한다. 최초 이관은 [역대회장 명단](https://app.notion.com/p/rapl/7f284ed2f9b74ea59fb77fb16378f64e)을 반영한 두 JSON 자료를 사용한다. [연혁](https://app.notion.com/p/rapl/c619eafe4d514df0a22063d90789b70d) 등 다른 공개 자료는 `shared/heritage/`에서 읽는다.
 
 | 자료 | 책임 |
 |---|---|
-| `presidents.json` | 대수·성명·학번·졸업기수·재임 연도. 원천의 기간 겹침·학번과 기수 차이를 추정 보정하지 않음 |
+| `officer_presidents` | 역대 회장의 원문 성명·학번·졸업기수·재임 연도·인사말 문서. 원천의 기간 겹침과 학적의 차이를 보존 |
 | `timeline.json` | ID·기록일·제목·설명·기사 링크·회장 대수·기부 기록·앨범/문서 ID. 연혁과 기부 목록의 공통 원본 |
-| `officers.json` | 대수별 직책·성명·확인된 학적·설명·사진. `currentTerm` 명단이 공개 임원 화면, 회원 명부의 현직 표시와 ‘현직임원’ 필터의 정본 |
+| `officer_term_roster` | 대수·그룹·원문 순서별 공개 명단. 제18대 전임회장단은 역대 회장 기록과 중복되므로 제18대 명단에서 제외한다. 같은 사람의 실제 제18대 직책과 학생·고문 등 다른 참고 수록은 유지한다. 현직 명단은 공식 현 대수를 조회 |
 | `awards.json` | ID·기록일·수여 기관·상명·졸업생 수상자·공적·앨범 ID |
 | `documents.json` | 문서 ID·제목·공개 승인된 파일 경로 |
 

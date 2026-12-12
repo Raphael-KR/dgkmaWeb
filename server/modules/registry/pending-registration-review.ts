@@ -17,7 +17,7 @@ import { normalizeNameForComparison } from "./alumni-match";
 import { toAdminPendingRegistrationDto } from "./admin-pending-registration";
 import { parsePendingUserData } from "./pending-registration-data";
 import { adminAlumniColumns, withDirectoryPosition } from "./admin-alumni-record";
-import { readCurrentOfficeLabels } from "./current-office-storage";
+import { readDirectoryOffices } from "./current-office-storage";
 
 import { inRoster, normalizedRosterName, normalizedAliases, hasAccount } from "./roster";
 
@@ -193,7 +193,7 @@ export async function getPendingRegistrationReviews(
     ]);
   }
   if (alumni.length) {
-    const offices = await readCurrentOfficeLabels();
+    const offices = await readDirectoryOffices(alumni.map((row) => row.id));
     alumni = alumni.map((row) => withDirectoryPosition(row, offices));
   }
   const checkedAt = new Date().toISOString();

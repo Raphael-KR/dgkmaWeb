@@ -8,7 +8,7 @@ import { profileAcademicLabel } from "../../lib/member-labels";
 import { storage } from "../../storage";
 import { identifyAccountEditor } from "../identity/account-change-history";
 import { inRoster } from "./roster";
-import { readCurrentOfficeLabels } from "./current-office-storage";
+import { readDirectoryOffices } from "./current-office-storage";
 import { directoryPosition } from "./directory-offices";
 
 export async function getManagedAccount(id: string): Promise<ManagedAccount | undefined> {
@@ -38,7 +38,7 @@ export async function getManagedAccount(id: string): Promise<ManagedAccount | un
   const [membership, payments, current] = await Promise.all([
     storage.getMembershipStatus(id),
     storage.getMemberPaymentHistory(id),
-    readCurrentOfficeLabels(),
+    readDirectoryOffices([id]),
   ]);
   return {
     membership,

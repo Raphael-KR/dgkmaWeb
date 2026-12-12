@@ -6,6 +6,7 @@ import re
 import stat
 import tempfile
 from pathlib import Path
+from uuid import UUID
 
 from .formats import CURRENT_LABEL, IMPORT_NAMES, PRESS_LABEL, SOURCE_HEADER, TARGET_NAMES
 
@@ -338,9 +339,20 @@ class GoogleStore:
 
     def create_contact(self, person):
         imported, _ = self._write_groups()
-        if (set(person) - {"names", "phoneNumbers", "organizations", "memberships"}
+        if (set(person) - {"names", "phoneNumbers", "organizations", "memberships", "userDefined"}
                 or _groups_on(person) != {imported}):
             raise GoogleApiError("신규 연락처 필드와 가져오기 라벨을 확인하세요.")
+        if "userDefined" in person:
+            items = person["userDefined"]
+            if not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], dict):
+                raise GoogleApiError("신규 연락처의 동문 UUID 항목은 하나여야 합니다.")
+            uid = items[0].get("value")
+            try:
+                canonical = str(UUID(str(uid)))
+            except ValueError:
+                raise GoogleApiError("신규 연락처의 동문 UUID 형식을 확인하세요.") from None
+            if items != [{"key": "alumni_uid", "value": canonical}]:
+                raise GoogleApiError("신규 연락처의 사용자 지정 항목을 확인하세요.")
         return self._mutate_once("연락처 생성", self._service("people", "v1").people().createContact(
             body=person, personFields=PERSON_FIELDS, sources=CONTACT_SOURCE
         ))

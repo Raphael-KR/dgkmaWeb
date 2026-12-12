@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+import { gzipSync } from "node:zlib";
 import { spawn } from "node:child_process";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -30,6 +32,8 @@ function remote(mode, input) {
       "ssh",
       [
         "-T",
+        "-i",
+        join(homedir(), ".ssh", "replit"),
         "-o",
         "BatchMode=yes",
         "-o",
@@ -41,7 +45,9 @@ function remote(mode, input) {
         "-p",
         "22",
         destination,
-        "cd /home/runner/workspace && node --import tsx scripts/sync-dues-development.mjs --worker " +
+        "cd /home/runner/workspace && " +
+          (input ? "base64 -d | gzip -dc | " : "") +
+          "node --import tsx scripts/sync-dues-development.mjs --worker " +
           mode,
       ],
       { stdio: ["pipe", "pipe", "pipe"] },
@@ -67,12 +73,16 @@ function remote(mode, input) {
           ),
         );
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        // The SSH proxy can prepend a banner or locale warning. Parse one complete JSON object.
+        const raw = Buffer.concat(chunks).toString("utf8");
+        const start = raw.indexOf("{");
+        if (start < 0 || start > 1024) throw new Error();
+        resolve(JSON.parse(raw.slice(start)));
       } catch {
-        reject(new Error("개발 워크스페이스 응답 형식을 확인하세요."));
+        reject(new Error("개발 워크스페이스 응답 형식을 확인하세요: " + mode));
       }
     });
-    p.stdin.end(input ? JSON.stringify(input) : "");
+    p.stdin.end(input ? gzipSync(JSON.stringify(input)).toString("base64") + "\n" : "");
   });
 }
 
@@ -82,6 +92,7 @@ async function main() {
       apply: { type: "boolean" },
       verify: { type: "boolean" },
       "record-review": { type: "boolean" },
+      summary: { type: "boolean" },
       production: { type: "boolean" },
       "initial-evidence": { type: "boolean" },
       review: { type: "string" },
@@ -91,9 +102,19 @@ async function main() {
       help: { type: "boolean" },
     },
   });
+  if (
+    values.summary &&
+    (!values.production ||
+      (!values.apply && !values.verify) ||
+      values.worker ||
+      values["initial-evidence"] ||
+      values["onboarding-scope"] ||
+      values["verify-pending"])
+  )
+    throw new Error("집계는 운영 회비 반영 또는 검산 전용입니다.");
   if (values.help) {
     console.log(
-      "node scripts/sync-dues-development.mjs [--apply | --verify | --record-review] [--review 비공개대조표] [--production [--initial-evidence]]",
+      "node scripts/sync-dues-development.mjs [--apply | --verify | --record-review] [--review 비공개대조표] [--production [--initial-evidence | --summary]]",
     );
     return;
   }
@@ -159,8 +180,12 @@ async function main() {
         ? "verify"
         : "preview";
   const result = await remote(mode, input);
+  const report = (message) => {
+    if (!values.summary) console.log(message);
+  };
+  let production;
   // Print the committed change count before read-back so a lost response can be retried safely.
-  console.log(
+  report(
     JSON.stringify({
       mode,
       added: result.added,
@@ -175,7 +200,7 @@ async function main() {
     checked.recordedThrough !== result.checkedThrough
   )
     throw new Error("새 연결에서 읽은 검산 범위가 대조한 마지막 입금과 다릅니다.");
-  console.log(
+  report(
     JSON.stringify(
       {
         receipts: checked.receipts,
@@ -192,9 +217,9 @@ async function main() {
     ),
   );
   if (values.production) {
-    if (checked.mismatches || checked.added || checked.corrected) {
+    if (checked.mismatches !== 0 || checked.added !== 0 || checked.corrected !== 0) {
       if (values.apply || values.verify) throw new Error("개발 원장 검산 차이가 있습니다.");
-      console.log(JSON.stringify({ production: "개발 원장 반영·검산 후 운영 미리보기 가능" }));
+      report(JSON.stringify({ production: "개발 원장 반영·검산 후 운영 미리보기 가능" }));
       return;
     }
     const request = {
@@ -203,37 +228,56 @@ async function main() {
       initial: Boolean(values["initial-evidence"]),
     };
     const preview = await remote("production-preview", request);
-    console.log(JSON.stringify({ production: preview }));
+    report(JSON.stringify({ production: preview }));
     if (values.apply) {
       if (request.initial && !preview.protectedTarget) {
-        console.log(JSON.stringify({ production: await remote("production-structure", request) }));
+        report(JSON.stringify({ production: await remote("production-structure", request) }));
       }
-      console.log(JSON.stringify({ production: await remote("production-apply", request) }));
+      report(JSON.stringify({ production: await remote("production-apply", request) }));
     }
     if (values.apply || values.verify) {
       const verified = await remote("production-verify", request);
       if (
-        values.apply &&
-        verified.reviewTimeInstalled &&
-        verified.recordedThrough !== checked.recordedThrough
+        verified.mode !== "verify" ||
+        verified.protectedTarget !== true ||
+        checked.reviewTimeInstalled !== true ||
+        verified.reviewTimeInstalled !== true ||
+        !checked.checkedThrough ||
+        !Number.isFinite(Date.parse(checked.checkedThrough)) ||
+        checked.recordedThrough !== checked.checkedThrough ||
+        verified.recordedThrough !== checked.checkedThrough ||
+        verified.receipts !== checked.receipts ||
+        verified.added !== 0 ||
+        verified.corrected !== 0 ||
+        verified.memberYearDifferences !== 0
       )
-        throw new Error("새 연결에서 읽은 개발·운영 원장 검산 범위가 다릅니다.");
-      console.log(JSON.stringify({ production: verified }));
+        throw new Error("개발·운영 회비 증분, 회원별 금액·횟수 또는 마지막 입금시각 검산 미완료");
+      production = {
+        status: "verified",
+        receipts: verified.receipts,
+        allocations: verified.allocations,
+        remaining: verified.added + verified.corrected,
+        memberYearDifferences: verified.memberYearDifferences,
+        recordedThrough: verified.recordedThrough,
+      };
+      if (values.summary) console.log(JSON.stringify(production));
+      report(JSON.stringify({ production: verified }));
     }
   }
   if (onboarding) {
     if (!checked.onboarding) throw new Error("개발 DB에서 기장 전후 회원 자격을 받지 못했습니다.");
     const ledgerResult = await saveLedgerResult(onboarding, checked.onboarding, {
       database: "heliumdb",
+      ...(production ? { production } : {}),
       mismatches: checked.mismatches,
       remaining: checked.added + checked.corrected,
     });
-    console.log(JSON.stringify({ ledgerResult }));
+    report(JSON.stringify({ ledgerResult }));
   }
   if (pending) {
     if (checked.mismatches || checked.added || checked.corrected || !checked.pendingResults)
       throw new Error("회비수입과 개발 DB의 회원별 검산을 확인하세요.");
-    console.log(
+    report(
       JSON.stringify(await recordPending(pending, checked.pendingResults, checked.currentRights)),
     );
   }
