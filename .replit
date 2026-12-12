@@ -16,6 +16,9 @@ run = [
   "npm", "run", "start",
 ]
 
+[deployment.database]
+replitManagedMigrations = false
+
 [[ports]]
 localPort = 5000
 externalPort = 80
