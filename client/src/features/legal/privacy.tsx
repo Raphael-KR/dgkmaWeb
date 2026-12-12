@@ -6,7 +6,7 @@ export default function Privacy() {
   usePublicPageSeo("/privacy");
 
   return (
-    <LegalPage title="개인정보 처리방침" revisionDate="2026년 12월 8일">
+    <LegalPage title="개인정보 처리방침" revisionDate="2026년 12월 13일">
       {/* 제1조 개인정보의 처리목적 */}
       <section>
         <h3 className="text-lg font-semibold mb-3 tp-text-body">제1조 (개인정보의 처리목적)</h3>
@@ -73,10 +73,11 @@ export default function Privacy() {
             사무국에 처리 정지나 동의 철회를 요청할 수 있습니다.
           </p>
           <p>
-            ⑦ 계정 정보 정정 내역을 확인할 수 있도록 대상과 수정자의 동문 식별번호, 수정 주체, 수정
-            시각, 변경한 항목명을 영구 보관합니다. 이전 값과 새 값은 이력에 저장하지 않습니다.
-            본인은 계정 관리에서 자신의 이력을, 관리자는 명부에서 해당 동문의 이력을 열람할 수
-            있습니다.
+            ⑦ 계정과 명부의 변경 경위를 확인하기 위해 등록·수정·삭제 이력을 영구 보관합니다. 대상과
+            확인된 처리자의 동문 식별번호, 처리 주체, 일시, 작업 종류, 변경 항목명, 처리 경로와
+            사유를 기록합니다. 변경 전후의 개인정보 값은 이력에 복사하지 않습니다. 본인은 계정
+            관리에서 자신의 계정·명부 변경 항목과 처리 주체, 일시를 볼 수 있습니다. 처리 경로와
+            사유, 내부 관리 항목을 포함한 전체 이력은 관리자만 열람할 수 있습니다.
           </p>
         </div>
       </section>
@@ -100,7 +101,7 @@ export default function Privacy() {
               <li>
                 개인정보 보호법 제15조제1항제1호에 따라 동의를 받습니다. 동의를 거부할 수 있으며
                 필수 항목을 제공하지 않으면 신규 가입을 마칠 수 없습니다.{" "}
-                <a href="/documents/consent/member-privacy-20261207.html" className="underline">
+                <a href="/documents/consent/member-privacy-20261213.html" className="underline">
                   회원 개인정보 수집 및 이용 동의 전문
                 </a>
               </li>
@@ -153,13 +154,15 @@ export default function Privacy() {
             <ul className="list-disc list-inside ml-4 space-y-1">
               <li>접속 IP 주소, 서비스 이용 기록</li>
               <li>쿠키, 접속 로그</li>
+              <li>제2조제7항의 계정·명부 변경 이력</li>
             </ul>
           </div>
           <div>
             <h4 className="font-medium mb-2">④ 회원 기본정보 조회와 정정</h4>
             <p>
               생년월일과 현재 주소는 인증한 성명·휴대전화번호 및 입회 기록과 연계합니다. 본인과 해당
-              업무를 담당하는 사무국만 확인할 수 있습니다.
+              업무를 담당하는 사무국만 확인할 수 있습니다. 사무국이 수동으로 정정할 때에는 확인
+              근거를 사유로 입력합니다.
             </p>
           </div>
         </div>
@@ -323,7 +326,8 @@ export default function Privacy() {
           </p>
           <p>
             ③ 회원이 탈퇴하면 같은 카카오 회원번호나 이메일로 접수한 가입 신청정보도 함께
-            삭제합니다. 로그인 보안 기록은 제2조제3항에 따라 보관합니다.
+            삭제합니다. 로그인 보안 기록과 계정·명부 변경 이력은 각각 제2조제3항과 제7항에 따라
+            보관합니다.
           </p>
           <p>④ 파기의 절차 및 방법은 다음과 같습니다:</p>
           <ul className="list-disc list-inside ml-4 space-y-1">
