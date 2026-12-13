@@ -16,5 +16,3 @@ export const ASSOCIATION_BANK_ACCOUNT = {
   number: "085-110653-04-017",
   holder: SITE_NAME,
 } as const;
-
-export const ASSOCIATION_ACCOUNT_LABEL = `${ASSOCIATION_BANK_ACCOUNT.shortBank} ${ASSOCIATION_BANK_ACCOUNT.number} ${ASSOCIATION_BANK_ACCOUNT.holder}`;

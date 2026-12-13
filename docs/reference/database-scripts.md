@@ -6,6 +6,21 @@
 
 [업무별 역할과 잠금 함수](../../scripts/lib/operations-roles.sql)는 대상 DB와 기존 역할·함수 부재를 확인한 후 관리 연결의 단일 트랜잭션에서 적용한다. 기본값은 로그인 불가다. 개발에서 역할별 허용·차단과 잠금을 검증하고 결과를 보고한 뒤에만 운영에 적용한다. 운영 로그인 설정은 새 Secret과 연결하며 SQL 파일에는 자격 증명을 넣지 않는다. [운영 런북](../runbooks/database-operations.md#secret-수명과-명시적-연결)
 
+[안내 자격 조회](../../scripts/lib/dues-assessment-access.sql)는 기존 역할 설치 뒤에 별도로 적용한다. [전환 절차](../runbooks/database-operations.md#정본-전환-검증)의 대상 환경과 기존 권한을 확인한다. 이 파일은 사용자 자료를 수정하지 않는다.
+
+운영 적용 후 로컬 `node scripts/sync-dues-development.mjs --production --verify --compare-rights`로 운영과 개발의 기준일별 UUID 집합·납부액·횟수·요율·등급을 대조한다. 실행 성공과 자격 차이 0건을 구분하고 `membership.differences`를 직접 확인한다. 회원 변동 등 실제 차이를 개발 자료로 덮어쓰지 않는다. [신규 안내 절차](../product/kakaotalk-friend-name-cli-prd.md)에 따라 운영 조회가 불가능하면 안내를 보류한다.
+
+## 정본 전환용 개발 도구
+
+다음 네 단계는 Replit 개발 DB 전용이다. [전환 검증](../runbooks/database-operations.md#정본-전환-검증) 순서에 따라 최초 한 번만 각 SQL을 독립된 트랜잭션에서 적용한다. 표가 있으면 DDL을 반복하지 않는다. 각 명령은 옵션 없이 미리 보고, 검토된 신규분은 `--apply`로 추가한다. `--verify`는 원본과 DB를 읽기만 한다. 자료가 다르면 먼저 원인을 확인한다.
+
+| 순서와 대조 범위 | 구조 | Replit 개발 명령 |
+|---|---|---|
+| 4. [단체·회비·경조 안내](ssot-public-info.md) | [공개 단체 정보와 지원 기준](../../scripts/ssot/public-info.sql) | `node --import tsx scripts/ssot/public-info.ts` |
+| 5. [개인별 약정](ssot-notice.md) | [안내 대상과 적용 기간](../../scripts/ssot/notice.sql) | `node scripts/ssot/notice.mjs` |
+| 6. [일반회계](ssot-accounting.md) | [원거래·분개·입금 연결·정정 이력](../../scripts/ssot/accounting.sql) | `node scripts/ssot/accounting.mjs` |
+| 7. [역사관과 사진첩](ssot-heritage.md) | [공개 자료와 비공개 목록](../../scripts/ssot/heritage.sql) | `node --import tsx scripts/ssot/heritage.ts` |
+
 ## 조회 도구
 
 | 작업 | 환경과 명령 | 동작 |

@@ -56,7 +56,7 @@ export const publicQuickLinks = [
   { ...publicDestinations.heritage, title: "역사관", desc: "활동 사진 · 역사 자료 · 주요 행사" },
   { path: "/about/bylaws", icon: FileText, title: "회칙", desc: "동문회 정관 및 규정" },
   { path: "/about/join", icon: UserPlus, title: "회원 가입", desc: "가입 안내 및 절차" },
-  { path: "/about/dues", icon: Wallet, title: "2026 회비 안내", desc: "회비 납부 및 납부자 혜택" },
+  { path: "/about/dues", icon: Wallet, title: "회비 안내", desc: "회비 납부 및 납부자 혜택" },
   { path: "/about/condolence", icon: Heart, title: "경조사 지원", desc: "문자 · 화환 · 근조기" },
   { ...publicDestinations.notices, title: "공지 & 소식", desc: "동문회 최근 소식" },
 ];

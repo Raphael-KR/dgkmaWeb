@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { SiteLogo } from "@/components/site-brand";
 import { SITE_NAME } from "@shared/site";
-import { ASSOCIATION_CONTACT } from "@shared/association";
+import { usePublicInfo } from "@/lib/use-public-info";
 import { KAKAO_LOGIN_START } from "./lib/auth";
 
 export default function Login() {
+  const { info, loading } = usePublicInfo();
   const [, setLocation] = useLocation();
   const { user, isLoading } = useAuth();
 
@@ -57,14 +58,20 @@ export default function Login() {
 
               <p className="my-4 text-sm text-muted-foreground">
                 가입 심사나 명부 정정이 필요하신가요?{" "}
-                <a
-                  className="underline underline-offset-2"
-                  href={ASSOCIATION_CONTACT.inquiryUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  사무국에 문의하기
-                </a>
+                {info ? (
+                  <a
+                    className="underline underline-offset-2"
+                    href={info.profile.contact.inquiryUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    사무국에 문의하기
+                  </a>
+                ) : (
+                  <span role="status">
+                    {loading ? "문의처 확인 중" : "문의처를 불러오지 못했습니다."}
+                  </span>
+                )}
               </p>
 
               <a

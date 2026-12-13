@@ -1,4 +1,5 @@
-import { ASSOCIATION_ACCOUNT_LABEL, ASSOCIATION_CONTACT } from "@shared/association";
+import { usePublicInfo } from "@/lib/use-public-info";
+import { formatKoreanCalendarDate } from "@shared/domain/korea-date";
 import { PublicHeading } from "@/components/public-heading";
 import { useScrollToTop } from "@/hooks/use-scroll-to-top";
 import { PublicLayout } from "@/app/layout/public-layout";
@@ -11,6 +12,23 @@ export default function AboutCondolence() {
   usePublicPageSeo("/about/condolence");
 
   useScrollToTop();
+  const { info, loading } = usePublicInfo();
+  const support = info?.support;
+  const account = info?.profile.account;
+  if (!info || !support || !account) {
+    return (
+      <PublicLayout>
+        <div className="public-page">
+          <PublicHeading title="회원 경조사 신청 안내" eyebrow="CONDOLENCE" size="section" />
+          <p role="status">
+            {loading
+              ? "경조사 안내를 불러오고 있습니다."
+              : "경조사 지원 기준을 확인할 수 없습니다. 입금 전 사무국에 문의해 주세요."}
+          </p>
+        </div>
+      </PublicLayout>
+    );
+  }
 
   return (
     <PublicLayout>
@@ -22,12 +40,12 @@ export default function AboutCondolence() {
         <Card className="mb-6 border-l-4 tp-border-accent">
           <CardContent className="p-6">
             <h2 className="public-card-title mb-3">신청 대상</h2>
-            <p className="text-sm text-gray-700 leading-relaxed">
-              경조사 문자·화환·근조기는 <strong>권리회원</strong>이 신청할 수 있습니다. 동문
-              본인상이나 회장단이 인정한 예외에 해당하면 권리회원이 아니어도 신청할 수 있습니다. 이
-              경우 아래 4단계의 카카오톡으로 먼저 문의해 주세요.
-            </p>
-            <p className="text-xs text-gray-500 mt-3">2026년 9월 1일 시행</p>
+            <p className="text-sm text-gray-700 leading-relaxed">{support.eligibility}</p>
+            {support.effectiveFrom && (
+              <p className="text-xs text-gray-500 mt-3">
+                {formatKoreanCalendarDate(support.effectiveFrom)} 시행
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -77,24 +95,20 @@ export default function AboutCondolence() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 text-gray-700">
-                      <tr>
-                        <td className="py-3 px-2 font-medium">문자(장문)</td>
-                        <td className="py-3 px-2">10만원</td>
-                      </tr>
-                      <tr>
-                        <td className="py-3 px-2 font-medium">근조기</td>
-                        <td className="py-3 px-2">5만원</td>
-                      </tr>
-                      <tr>
-                        <td className="py-3 px-2 font-medium">화환</td>
-                        <td className="py-3 px-2">8만원</td>
-                      </tr>
+                      {support.fees.map(({ label, won }) => (
+                        <tr key={label}>
+                          <td className="py-3 px-2 font-medium">{label}</td>
+                          <td className="py-3 px-2">{won.toLocaleString("ko-KR")}원</td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
                 <div className="support-note">
                   <p>
-                    <strong>{ASSOCIATION_ACCOUNT_LABEL}</strong>
+                    <strong>
+                      {account.shortBank} {account.number} {account.holder}
+                    </strong>
                   </p>
                   <p>
                     입금자명: <strong>졸업기수+이름+신청항목</strong>
@@ -110,7 +124,7 @@ export default function AboutCondolence() {
                 <p className="text-sm text-gray-700 leading-relaxed">
                   경조사 내용을{" "}
                   <a
-                    href={ASSOCIATION_CONTACT.inquiryUrl}
+                    href={info.profile.contact.inquiryUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-semibold tp-text-emphasis underline underline-offset-2"
@@ -121,7 +135,7 @@ export default function AboutCondolence() {
                       })
                     }
                   >
-                    {ASSOCIATION_CONTACT.inquiryPerson}에게 카카오톡으로 전달
+                    {info.profile.contact.inquiryPerson}에게 카카오톡으로 전달
                   </a>
                   하고 문자·화환·근조기 발송을 요청해 주세요.
                 </p>
@@ -154,7 +168,10 @@ export default function AboutCondolence() {
           <CardContent className="p-6">
             <h2 className="public-card-title mb-4">FAQ</h2>
             <ol className="space-y-3 text-sm text-gray-700 list-decimal list-outside ml-5">
-              <li>졸업생 전체 문자는 단문 약 3만원, 장문 약 9만원의 실비가 발생합니다.</li>
+              <li>
+                졸업생 전체 문자는 단문 약 {support.textEstimates.short.toLocaleString("ko-KR")}원,
+                장문 약 {support.textEstimates.long.toLocaleString("ko-KR")}원의 실비가 발생합니다.
+              </li>
               <li>
                 문자에 홈페이지 게시글 링크가 있어도 가입 승인을 받은 회원만 로그인 후 글을 볼 수
                 있습니다.

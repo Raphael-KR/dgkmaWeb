@@ -1,3 +1,4 @@
+import { registerPublicInfoRoutes } from "./modules/public-info/routes";
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { registerIdentityRoutes } from "./modules/identity/routes";
@@ -23,6 +24,7 @@ export async function registerRoutes(
   // search/draft routes before parameter routes.
   registerIdentityRoutes(app, context);
   registerMembershipRoutes(app);
+  registerPublicInfoRoutes(app);
   registerEventRoutes(app, context);
   registerContentRoutes(app);
   registerDirectoryRoutes(app);

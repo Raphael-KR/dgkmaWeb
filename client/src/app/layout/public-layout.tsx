@@ -1,4 +1,4 @@
-import { ASSOCIATION_CONTACT } from "@shared/association";
+import { usePublicInfo } from "@/lib/use-public-info";
 import { ReactNode, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Menu, X, LogIn, LogOut, Users } from "lucide-react";
@@ -12,6 +12,7 @@ import { SiteNavLink } from "./site-nav-link";
 import { isPublicNavActive, publicNavItems, type PublicNavItem } from "./nav-items";
 
 export function PublicLayout({ children }: { children: ReactNode }) {
+  const { info, loading } = usePublicInfo();
   const [location] = useLocation();
   const { user, logout } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -194,23 +195,31 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 
       <footer className="site-brand-surface py-8 mt-12">
         <div className="site-container text-sm space-y-3">
-          <div className="font-bold tp-text-accent text-base">{SITE_NAME}</div>
-          <dl className="grid grid-cols-1 sm:grid-cols-[7rem_1fr] gap-x-3 gap-y-1 text-white/85">
-            <dt className="text-white/60">단체명</dt>
-            <dd>{SITE_NAME}</dd>
-            <dt className="text-white/60">대표자</dt>
-            <dd>{ASSOCIATION_CONTACT.representative}</dd>
-            <dt className="text-white/60">고유번호</dt>
-            <dd>{ASSOCIATION_CONTACT.registrationNumber}</dd>
-            <dt className="text-white/60">소재지</dt>
-            <dd>{ASSOCIATION_CONTACT.address}</dd>
-            <dt className="text-white/60">이메일</dt>
-            <dd>
-              <a href={`mailto:${ASSOCIATION_CONTACT.email}`} className="hover:underline">
-                {ASSOCIATION_CONTACT.email}
-              </a>
-            </dd>
-          </dl>
+          <div className="font-bold tp-text-accent text-base">
+            {info?.profile.name ?? SITE_NAME}
+          </div>
+          {info ? (
+            <dl className="grid grid-cols-1 sm:grid-cols-[7rem_1fr] gap-x-3 gap-y-1 text-white/85">
+              <dt className="text-white/60">단체명</dt>
+              <dd>{info.profile.name}</dd>
+              <dt className="text-white/60">대표자</dt>
+              <dd>{info.president}</dd>
+              <dt className="text-white/60">고유번호</dt>
+              <dd>{info.profile.contact.registrationNumber}</dd>
+              <dt className="text-white/60">소재지</dt>
+              <dd>{info.profile.contact.address}</dd>
+              <dt className="text-white/60">이메일</dt>
+              <dd>
+                <a href={`mailto:${info.profile.contact.email}`} className="hover:underline">
+                  {info.profile.contact.email}
+                </a>
+              </dd>
+            </dl>
+          ) : (
+            <p role="status">
+              {loading ? "단체 정보 확인 중" : "단체 정보를 불러오지 못했습니다."}
+            </p>
+          )}
           <div className="text-xs text-white/60 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
             <div>© {SITE_NAME} · All Rights Reserved.</div>
             <div>

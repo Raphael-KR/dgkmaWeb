@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
-import { ASSOCIATION_CONTACT } from "@shared/association";
+import { usePublicInfo } from "@/lib/use-public-info";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
@@ -15,6 +15,7 @@ import { consumeAuthReturnPath } from "../lib/return-path";
 const applicationApi = "/api/auth/kakao/application";
 
 export default function OnboardingApplication() {
+  const { info, loading } = usePublicInfo();
   const [identity, setIdentity] = useState<{
     name: string;
     phoneNumber: string;
@@ -98,14 +99,20 @@ export default function OnboardingApplication() {
               ) : (
                 <p>
                   사무국에서 동문 명부를 확인합니다. 승인 후 생년월일과 현재 주소를 확인해 주세요.{" "}
-                  <a
-                    className="underline underline-offset-2"
-                    href={ASSOCIATION_CONTACT.inquiryUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    사무국에 문의하기
-                  </a>
+                  {info ? (
+                    <a
+                      className="underline underline-offset-2"
+                      href={info.profile.contact.inquiryUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      사무국에 문의하기
+                    </a>
+                  ) : (
+                    <span role="status">
+                      {loading ? "문의처 확인 중" : "문의처를 불러오지 못했습니다."}
+                    </span>
+                  )}
                 </p>
               )}
               <Button className="w-full" type="submit" disabled={submitting}>
