@@ -19,6 +19,7 @@ import {
 import { relations, sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
+import { isPostCategoryName } from "@shared/category-policy";
 import type { PostImportData } from "@shared/contracts/post-import";
 import type { PostDocument } from "@shared/contracts/post-document";
 import type { NoticeData } from "@shared/contracts/notices";
@@ -589,13 +590,26 @@ export const insertUserSchema = createInsertSchema(users, { email: z.string().em
   affiliation: true,
 });
 
-export const insertCategorySchema = createInsertSchema(categories).omit({
+export const insertCategorySchema = createInsertSchema(categories, {
+  name: z.string().trim().refine(isPostCategoryName, "유효한 게시판 분류명을 입력해 주세요."),
+}).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
 });
 
-export const insertPaymentSchema = createInsertSchema(payments).omit({
+// This schema is exclusively for manual payments. Ledger allocations use the office import.
+export const insertPaymentSchema = createInsertSchema(payments, {
+  type: z
+    .string()
+    .trim()
+    .min(1)
+    .refine(
+      (type) => type.normalize("NFKC").replace(/[\s\u200B-\u200F\u2060]/g, "") !== "연회비",
+      "연회비는 회비 원장에 입금을 확인하고 배분해 주세요.",
+    ),
+  status: z.enum(["pending", "completed", "failed"]).optional(),
+}).omit({
   id: true,
   createdAt: true,
 });

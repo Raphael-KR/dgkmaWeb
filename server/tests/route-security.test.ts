@@ -203,7 +203,6 @@ test("post creation enforces the approved category policy before writing", async
       { categoryId: 999 },
       { categoryId: 2 },
       { categoryId: 3 },
-      { categoryId: 4 },
       { categoryId: 5 },
       { categoryId: 6 },
     ]) {
@@ -217,6 +216,13 @@ test("post creation enforces the approved category policy before writing", async
     assert.equal(createdPosts.length, 1);
     assert.equal(createdPosts[0].categoryId, 1);
     assert.equal(createdPosts[0].authorId, memberId);
+
+    // Active regular categories come from the directory of categories, including new ones.
+    const added = await request({ categoryId: 4 });
+    assert.equal(added.status, 201);
+    assert.equal(createdPosts.length, 2);
+    assert.equal(createdPosts[1].categoryId, 4);
+    assert.equal(createdPosts[1].authorId, memberId);
   } finally {
     await server.close();
   }

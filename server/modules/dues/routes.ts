@@ -76,7 +76,7 @@ export function registerPaymentRoutes(app: Express, { requireAdmin }: RouteConte
     const id = z.string().uuid().safeParse(req.params.userId);
     if (!id.success) return res.status(400).json({ message: "회원 ID를 확인해 주세요." });
     try {
-      res.json(await storage.getPaymentsByUser(id.data));
+      res.json(await storage.getMemberPaymentHistory(id.data));
     } catch (error) {
       console.error("Failed to fetch payments", { errorType: getErrorType(error) });
       res.status(500).json({ message: "Failed to fetch payments" });

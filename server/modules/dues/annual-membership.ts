@@ -9,6 +9,7 @@ import {
   type AnnualDuesSchedule,
 } from "./annual-eligibility";
 import type { AssociationMembershipHistory } from "./association-membership-period";
+import { effectiveRatesSql } from "./rates-sql";
 import { latestLedgerReviewSql } from "./ledger-review";
 
 type Role = NonNullable<AnnualEligibilityInput["roles"]>[number]["role"];
@@ -109,7 +110,14 @@ export async function readAnnualMembership(
   on = koreaCalendarDay(),
   paymentsThrough = on,
   excludedAllocations: readonly string[] = [],
+  source: "website" | "onboarding" = "website",
 ) {
+  const restricted = source === "onboarding";
+  const membersTable = restricted ? "public.dues_assessment_members" : "public.users";
+  const deceasedDate = restricted
+    ? "u.deceased_on"
+    : `CASE WHEN u.alumni_status='사망' THEN substring(u.alumni_memo FROM
+        '(?:^|[;|[:space:]])(?:본인[[:space:]]*)?(?:사망|별세)(?:일자|일)?[[:space:]]*[:：][[:space:]]*([0-9]{4}-[0-9]{2}-[0-9]{2})(?:$|[^0-9])') END`;
   const priorDay = graceAssessmentDay(on);
   const days = priorDay ? [on, priorDay] : [on];
   const { rows } = await database.query<Evidence>(
@@ -137,9 +145,7 @@ export async function readAnnualMembership(
         AND coalesce(a.dues_through >= make_date(p.year,1,1), a.end_year >= p.year, term.end_year >= p.year, true)
       GROUP BY a.member_id,p.as_of
     ), rates AS (
-      SELECT DISTINCT ON (p.as_of,r.role) p.as_of, r.role, r.monthly, r.annual
-      FROM periods p JOIN public.dues_rates r ON r.year=p.year AND r.effective_on <= p.as_of
-      ORDER BY p.as_of, r.role, r.effective_on DESC, r.version DESC
+      ${effectiveRatesSql}
     ), ledger AS (
       SELECT DISTINCT ON (p.as_of) p.as_of, r.id, r.data_through
       FROM periods p JOIN public.dues_source_reviews r ON r.year=p.year
@@ -150,8 +156,7 @@ export async function readAnnualMembership(
       to_char(p.paid_through,'YYYY-MM-DD') AS "paymentsThrough",
       u.alumni_status AS status, u.graduation_date AS graduation,
       to_char(u.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD') AS "registeredOn",
-      CASE WHEN u.alumni_status='사망' THEN substring(u.alumni_memo FROM
-        '(?:^|[;|[:space:]])(?:본인[[:space:]]*)?(?:사망|별세)(?:일자|일)?[[:space:]]*[:：][[:space:]]*([0-9]{4}-[0-9]{2}-[0-9]{2})(?:$|[^0-9])') END AS "deceasedOn",
+      ${deceasedDate} AS "deceasedOn",
       to_char(u.joined_at AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD') AS joined,
       coalesce((SELECT jsonb_agg(jsonb_build_object('type',e->>'type','on',
         to_char((e->>'at')::timestamptz AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD')) ORDER BY ord)
@@ -176,7 +181,7 @@ export async function readAnnualMembership(
         WHERE a.user_id=u.id AND a.year=p.year AND a.type='연회비' AND a.status='ledger_staged'
           AND r.received_on <= p.paid_through
           AND NOT coalesce(a.dues_allocation_key=ANY($5::uuid[]),false)),'[]') AS payments
-    FROM public.users u CROSS JOIN periods p LEFT JOIN ledger ON ledger.as_of=p.as_of
+    FROM ${membersTable} u CROSS JOIN periods p LEFT JOIN ledger ON ledger.as_of=p.as_of
     LEFT JOIN offices ON offices.member_id=u.id AND offices.as_of=p.as_of
     WHERE ($1::uuid[] IS NULL OR u.id=ANY($1::uuid[]))`,
     [ids, on, days, paymentsThrough, excludedAllocations],
