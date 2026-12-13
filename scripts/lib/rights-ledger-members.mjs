@@ -1,13 +1,11 @@
 import { readAnnualMembership } from "../../server/modules/dues/annual-membership.ts";
+import { koreaCalendarDay } from "../../shared/domain/korea-date.ts";
 
-export async function currentRights(client, ids, on) {
-  if (!ids?.length) return [];
-  const rows = await readAnnualMembership(client, ids, on, on);
-  return rows.map((r) => ({ id: r.id, on, tier: r.status.tier, reason: r.status.reason }));
-}
+const read = (client, ids, day, excluded = []) =>
+  readAnnualMembership(client, ids, day, day, excluded, "onboarding");
 
 // Only called after member/year totals have matched in the same read-only DB transaction.
-export async function assessedBatch(client, scope, bank, receipts) {
+async function assessedBatch(client, scope, bank, receipts) {
   const on = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(
     new Date(scope.queriedAt),
   );
@@ -81,15 +79,25 @@ export async function assessedBatch(client, scope, bank, receipts) {
       groups.set(detail.memberId, fees);
     }
   }
+  const members = await transitions(client, on, groups, held);
+  return { members, held, excluded };
+}
+
+// Reconstruct the before state by removing only this bank window's allocations.
+// A retried production verification has no pending INSERTs to identify the window.
+async function transitions(client, on, groups, held) {
   const ids = [...groups.keys()];
-  if (!ids.length) return { members: [], held, excluded };
+  if (!ids.length) return [];
   const { rows: roster } = await client.query(
-    'SELECT id, alumni_name AS name, generation, department, admission_date AS "admissionDate" FROM public.users WHERE id=ANY($1::uuid[])',
+    `SELECT u.id, u.alumni_name AS name, u.generation, u.department,
+            d.admission_date AS "admissionDate"
+       FROM public.users u JOIN public.dues_assessment_members d ON d.id=u.id
+      WHERE u.id=ANY($1::uuid[])`,
     [ids],
   );
   const allocationKeys = [...groups.values()].flat().map((a) => a.allocation);
-  const before = await readAnnualMembership(client, ids, on, on, allocationKeys);
-  const after = await readAnnualMembership(client, ids, on, on);
+  const before = await read(client, ids, on, allocationKeys);
+  const after = await read(client, ids, on);
   const members = [];
   for (const id of ids) {
     const person = roster.find((r) => r.id === id),
@@ -123,7 +131,123 @@ export async function assessedBatch(client, scope, bank, receipts) {
       amount: r.status.paidAmount,
       count: r.paymentCount,
     });
-    members.push({ ...person, year: yr, before: reduced(b), after: reduced(a), fees });
+    members.push({
+      ...person,
+      year: Number(on.slice(0, 4)),
+      assessmentOn: on,
+      before: reduced(b),
+      after: reduced(a),
+      fees,
+    });
   }
-  return { members, held, excluded };
+  return members;
+}
+
+// Ignore locally cached tiers. A pending or approved plan must still have the
+// same allocated deposit, a qualifying transition and a current right to join.
+export async function recheckCandidates(client, members, target, today = koreaCalendarDay()) {
+  const byDay = new Map();
+  for (const { id, year, assessmentOn, fees } of members) {
+    if (
+      !id ||
+      !/^\d{4}-\d\d-\d\d$/.test(assessmentOn) ||
+      assessmentOn > today ||
+      Number(assessmentOn.slice(0, 4)) !== year ||
+      !fees?.length ||
+      new Set(fees.map((f) => f.allocation)).size !== fees.length ||
+      !fees.every((f) => {
+        const r = target.byId.get(f.receipt),
+          a = r?.payments.get(f.allocation);
+        return (
+          a?.userId === id &&
+          a.year === year &&
+          a.amount === f.amount &&
+          a.status === "ledger_staged" &&
+          a.type === "연회비" &&
+          r.receivedOn <= assessmentOn
+        );
+      })
+    )
+      continue;
+    const group = byDay.get(assessmentOn) ?? new Map();
+    group.set(id, fees);
+    byDay.set(assessmentOn, group);
+  }
+  const reviewed = [];
+  for (const [day, group] of byDay) reviewed.push(...(await transitions(client, day, group, [])));
+  const active = reviewed.filter(
+    (m) =>
+      m.before.tier === "일반회원" &&
+      m.after.tier === "권리회원" &&
+      ["annual-paid", "monthly-paid"].includes(m.after.reason),
+  );
+  if (!active.length) return [];
+  const status = new Map(
+    (
+      await read(
+        client,
+        active.map((m) => m.id),
+        today,
+      )
+    ).map((r) => [r.id, r.status]),
+  );
+  const prior = new Set();
+  for (const r of target.byId.values()) {
+    for (const p of r.payments.values()) {
+      if (p.userId && p.amount > 0) prior.add(p.userId + "/" + p.year);
+    }
+  }
+  return active.map(({ id, year, name, generation, admissionDate, assessmentOn, fees }) => ({
+    id,
+    name,
+    generation,
+    admissionDate,
+    assessmentOn,
+    on: today,
+    tier: status.get(id)?.tier,
+    reason: status.get(id)?.reason,
+    priorYearPayer: prior.has(id + "/" + (year - 1)),
+    allocations: fees.map((f) => f.allocation),
+  }));
+}
+
+export async function assessProductionWindow(
+  client,
+  { onboarding, backlog, pendingWindows, bank },
+  target,
+) {
+  const today = koreaCalendarDay();
+  const receipts = [...target.byId.values()].map((r) => ({
+    ...r,
+    receiptKey: r.id,
+    allocations: [...r.payments.values()],
+  }));
+  if (pendingWindows) {
+    const pendingResults = [];
+    for (const window of pendingWindows)
+      pendingResults.push(await assessedBatch(client, window, bank, receipts));
+    const currentRights = await recheckCandidates(
+      client,
+      pendingResults.flatMap((r) => r.members),
+      target,
+      today,
+    );
+    return { pendingResults, currentRights };
+  }
+  const batch = await assessedBatch(client, onboarding, bank, receipts);
+  // A routine top-up must not replace an older unprocessed transition for
+  // the same UUID. Validate each transition against its own allocation set.
+  const currentRights = await recheckCandidates(client, batch.members, target, today);
+  const remaining = backlog.filter((m) => !currentRights.some((r) => r.id === m.id));
+  if (remaining.length)
+    currentRights.push(...(await recheckCandidates(client, remaining, target, today)));
+  return {
+    ...batch,
+    currentRights,
+    checkedOn: today,
+    priorYearPayers: currentRights
+      .filter((r) => r.priorYearPayer)
+      .map((r) => r.id)
+      .sort(),
+  };
 }

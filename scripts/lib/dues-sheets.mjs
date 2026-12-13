@@ -1,7 +1,11 @@
 import { google } from "googleapis";
 import { sheetTime } from "./dues-source.mjs";
-
-const spreadsheetId = "1aStEZeCSHIUqS4W81umlW8B3pMCJpx-u5Oe_IHcD49k";
+import {
+  annualRanges,
+  annualSpreadsheetId as spreadsheetId,
+  duesLayout,
+  uuidStartYear,
+} from "./dues-year-config.mjs";
 
 function sheetsClient() {
   const { GOOGLE_SERVICE_ACCOUNT_EMAIL: client_email, GOOGLE_PRIVATE_KEY } = process.env;
@@ -15,14 +19,20 @@ function sheetsClient() {
 
 export async function readDuesSheets(withAnnual = false) {
   const service = sheetsClient();
-  const ranges = ["'회비수입'"];
-  const meta = await service.get({ spreadsheetId, fields: "sheets(properties(title))" });
-  const years = meta.data.sheets
-    .map((s) => s.properties.title)
-    .filter((s) => /^20\d\d$/.test(s) && (withAnnual || s >= "2026"))
-    .sort();
-  if (!years.includes("2026")) throw new Error("동문 UUID의 정본인 2026 거래 장부가 없습니다.");
-  for (const year of years) ranges.push("'" + year + "'!B2:" + (year >= "2026" ? "N" : "I"));
+  const meta = await service.get({ spreadsheetId, fields: "sheets(properties(title,sheetId))" });
+  const sheets = meta.data.sheets;
+  if (
+    !sheets.some(
+      ({ properties: p }) => p.title === duesLayout.title && p.sheetId === duesLayout.sheetId,
+    )
+  )
+    throw new Error("회비수입 탭의 이름과 ID를 확인하세요.");
+  const year = Number(
+    new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone: "Asia/Seoul" }).format(),
+  );
+  const byYear = annualRanges(sheets, withAnnual, year);
+  const years = [...byYear.keys()];
+  const ranges = [`'${duesLayout.title}'`, ...byYear.values()];
   const { data } = await service.values.batchGet({
     spreadsheetId,
     ranges,
@@ -59,13 +69,13 @@ function compareAnnualUuids(grid, annual, years) {
   for (const [i, cells] of grid.entries()) {
     if (cells[5] !== "회비수입" || !cells[6]) continue;
     const at = sheetTime(cells[0], i + 1);
-    if (at.slice(0, 4) < "2026") continue;
+    if (Number(at.slice(0, 4)) < uuidStartYear) continue;
     const k = key(cells, at, cells[8]);
     if (!matches.has(k)) matches.set(k, []);
     matches.get(k).push(i + 1);
   }
   for (const [i, year] of years.entries()) {
-    if (year < "2026") continue;
+    if (Number(year) < uuidStartYear) continue;
     const source = annual[i];
     if (source[1]?.[12] !== "동문 UUID") throw new Error(year + " N3 동문 UUID 헤더를 확인하세요.");
     for (let j = 2; j < source.length; j++) {

@@ -1,18 +1,19 @@
-import { homedir } from "node:os";
-import { gzipSync } from "node:zlib";
-import { spawn } from "node:child_process";
+import { remote } from "./lib/rights-remote.mjs";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { prepareDues } from "./lib/dues-sync-plan.mjs";
-import { saveLedgerResult, validateWindow } from "./lib/rights-onboarding-files.mjs";
+import {
+  candidateProof,
+  saveLedgerResult,
+  validateWindow,
+} from "./lib/rights-onboarding-files.mjs";
 import { pendingFor, pendingWindows, recordPending } from "./lib/rights-onboarding-pending.mjs";
 
 const reviewDir = fileURLToPath(
   new URL("../local-backups/community-dues-review/", import.meta.url),
 );
-const destination = "dc5e5541-525b-4ad6-b914-2d2db70cb4a9@ssh.sisko.replit.dev";
 
 async function readReview(path) {
   if (!path) {
@@ -23,67 +24,6 @@ async function readReview(path) {
     path = join(reviewDir, names.at(-1));
   }
   return JSON.parse(await readFile(path, "utf8"));
-}
-
-function remote(mode, input) {
-  return new Promise((resolve, reject) => {
-    // The private review (including its HMAC secret) stays on the Mac.
-    const p = spawn(
-      "ssh",
-      [
-        "-T",
-        "-i",
-        join(homedir(), ".ssh", "replit"),
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "ConnectTimeout=10",
-        "-o",
-        "ServerAliveInterval=15",
-        "-o",
-        "ServerAliveCountMax=3",
-        "-p",
-        "22",
-        destination,
-        "cd /home/runner/workspace && " +
-          (input ? "base64 -d | gzip -dc | " : "") +
-          "node --import tsx scripts/sync-dues-development.mjs --worker " +
-          mode,
-      ],
-      { stdio: ["pipe", "pipe", "pipe"] },
-    );
-    const chunks = [];
-    let stderr = "";
-    p.stdout.on("data", (c) => chunks.push(c));
-    p.stderr.on("data", (c) => {
-      stderr = (stderr + c).slice(-4096);
-    });
-    p.on("error", reject);
-    p.stdin.on("error", (e) => {
-      if (e.code !== "EPIPE") reject(e);
-    });
-    p.on("close", (code) => {
-      if (code !== 0)
-        return reject(
-          new Error(
-            stderr
-              .split("\n")
-              .filter((l) => l.startsWith("회비 검산: "))
-              .join("\n") || "개발 워크스페이스 연결 또는 원장 조회에 실패했습니다.",
-          ),
-        );
-      try {
-        // The SSH proxy can prepend a banner or locale warning. Parse one complete JSON object.
-        const raw = Buffer.concat(chunks).toString("utf8");
-        const start = raw.indexOf("{");
-        if (start < 0 || start > 1024) throw new Error();
-        resolve(JSON.parse(raw.slice(start)));
-      } catch {
-        reject(new Error("개발 워크스페이스 응답 형식을 확인하세요: " + mode));
-      }
-    });
-    p.stdin.end(input ? gzipSync(JSON.stringify(input)).toString("base64") + "\n" : "");
-  });
 }
 
 async function main() {
@@ -99,6 +39,7 @@ async function main() {
       worker: { type: "string" },
       "onboarding-scope": { type: "string" },
       "verify-pending": { type: "string" },
+      "compare-rights": { type: "boolean" },
       help: { type: "boolean" },
     },
   });
@@ -114,7 +55,7 @@ async function main() {
     throw new Error("집계는 운영 회비 반영 또는 검산 전용입니다.");
   if (values.help) {
     console.log(
-      "node scripts/sync-dues-development.mjs [--apply | --verify | --record-review] [--review 비공개대조표] [--production [--initial-evidence | --summary]]",
+      "node scripts/sync-dues-development.mjs [--apply | --verify | --record-review] [--review 비공개대조표] [--production [--initial-evidence | --summary | --verify --compare-rights | --verify --verify-pending 인계파일]]",
     );
     return;
   }
@@ -141,21 +82,22 @@ async function main() {
   const pending = values["verify-pending"]
     ? JSON.parse(await readFile(values["verify-pending"], "utf8"))
     : null;
-  if (pending && (!values.verify || values.apply || values.production || onboarding))
-    throw new Error("미처리 명단은 개발 DB의 --verify 전용입니다.");
+  const compareRights = Boolean(values["compare-rights"]);
+  if (
+    (pending || onboarding || compareRights) &&
+    (!values.production || values["initial-evidence"])
+  )
+    throw new Error("안내 판정과 권리 대조는 일반 운영 검산(--production) 전용입니다.");
+  if (compareRights && (!values.verify || values.summary || pending || onboarding))
+    throw new Error("권리 대조는 --production --verify --compare-rights로 별도 실행하세요.");
+  if (pending && (!values.verify || values.apply || onboarding))
+    throw new Error("미처리 명단은 --production --verify 전용입니다.");
   if (onboarding) {
     validateWindow(onboarding);
     if (!values.apply && !values.verify)
       throw new Error("검산이 끝나야 신규 권리회원을 판정할 수 있습니다.");
   }
-  const asOf = onboarding?.queriedAt ?? (pending ? new Date().toISOString() : null);
-  const checkOn =
-    asOf && new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date(asOf));
-  const checkIds = pending
-    ? pending.members.map((m) => m.id)
-    : onboarding
-      ? (await pendingFor(checkOn.slice(0, 4))).map((p) => p.member.id)
-      : [];
+  const windows = pending ? pendingWindows(pending) : undefined;
   if (values["initial-evidence"] && !values.production)
     throw new Error("--initial-evidence에는 --production이 필요합니다.");
   const review = await readReview(values.review);
@@ -168,9 +110,6 @@ async function main() {
     inferred,
     sourceVersion: snapshot.sourceVersion,
     dbVersion: snapshot.dbVersion,
-    onboarding,
-    pendingWindows: pending ? pendingWindows(pending) : undefined,
-    checkCurrent: checkIds.length ? { ids: checkIds, on: checkOn } : undefined,
   };
   const mode = recordOnly
     ? "record-review"
@@ -183,7 +122,7 @@ async function main() {
   const report = (message) => {
     if (!values.summary) console.log(message);
   };
-  let production;
+  let production, assessment;
   // Print the committed change count before read-back so a lost response can be retried safely.
   report(
     JSON.stringify({
@@ -236,7 +175,26 @@ async function main() {
       report(JSON.stringify({ production: await remote("production-apply", request) }));
     }
     if (values.apply || values.verify) {
-      const verified = await remote("production-verify", request);
+      let window;
+      if (onboarding || pending) {
+        const rows = new Set((windows ?? [onboarding]).flatMap((w) => w.entries.map((e) => e.row)));
+        const bank = snapshot.bank.filter((e) => rows.has(e.row));
+        const year =
+          onboarding &&
+          new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" })
+            .format(new Date(onboarding.queriedAt))
+            .slice(0, 4);
+        const backlog = year
+          ? (await pendingFor(year)).map((p) => candidateProof(p.member, p.paymentAt))
+          : [];
+        window = { onboarding, pendingWindows: windows, backlog, bank };
+      }
+      const { assessment: reviewed, ...verified } = await remote("production-verify", {
+        ...request,
+        window,
+        compareRights,
+      });
+      assessment = reviewed;
       if (
         verified.mode !== "verify" ||
         verified.protectedTarget !== true ||
@@ -264,21 +222,28 @@ async function main() {
       report(JSON.stringify({ production: verified }));
     }
   }
+  if ((onboarding || pending) && (!production || !assessment || assessment.blocked))
+    throw new Error(
+      "운영 원장 검산 후 신규 안내 보류 · 운영 자격 조회 확인 필요 (" +
+        (assessment?.blocked ?? "unverified") +
+        ")",
+    );
   if (onboarding) {
-    if (!checked.onboarding) throw new Error("개발 DB에서 기장 전후 회원 자격을 받지 못했습니다.");
-    const ledgerResult = await saveLedgerResult(onboarding, checked.onboarding, {
-      database: "heliumdb",
-      ...(production ? { production } : {}),
+    const ledgerResult = await saveLedgerResult(onboarding, assessment, {
+      database: "neondb",
+      production,
       mismatches: checked.mismatches,
       remaining: checked.added + checked.corrected,
     });
     report(JSON.stringify({ ledgerResult }));
   }
   if (pending) {
-    if (checked.mismatches || checked.added || checked.corrected || !checked.pendingResults)
-      throw new Error("회비수입과 개발 DB의 회원별 검산을 확인하세요.");
+    if (!assessment.pendingResults || !assessment.currentRights)
+      throw new Error("회비수입과 운영 DB의 회원별 검산을 확인하세요.");
     report(
-      JSON.stringify(await recordPending(pending, checked.pendingResults, checked.currentRights)),
+      JSON.stringify(
+        await recordPending(pending, assessment.pendingResults, assessment.currentRights),
+      ),
     );
   }
 }

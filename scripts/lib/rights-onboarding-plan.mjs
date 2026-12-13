@@ -7,6 +7,7 @@ import {
   readJson,
   readLedgerResult,
   receiptPath,
+  verifiedRight,
   writeJson,
 } from "./rights-onboarding-files.mjs";
 import * as kakao from "./rights-kakao.mjs";
@@ -59,8 +60,14 @@ async function locate(person, owner, binding, desired) {
 
 export async function makePlan(path, bindPath, out) {
   const ledger = await readLedgerResult(path);
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
+  if (ledger.schema !== "dgkma.rights-ledger/2" || ledger.checkedOn !== today)
+    throw new Error("새 안내 계획을 만들려면 기존 조회 구간을 운영 DB에서 다시 검산하세요.");
   const bindings = bindPath ? await readJson(bindPath) : {};
-  const backlog = await pendingFor(ledger.scope.to.at.slice(0, 4));
+  const asOf = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(
+    new Date(ledger.scope.queriedAt),
+  );
+  const backlog = await pendingFor(asOf.slice(0, 4));
   const members = [],
     held = [...ledger.held],
     excluded = [...ledger.excluded];
@@ -89,21 +96,10 @@ export async function makePlan(path, bindPath, out) {
   const previous = new Map(
     backlog.filter((b) => b.paymentAt <= ledger.scope.to.at).map((b) => [b.member.id, b]),
   );
-  const asOf = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(
-    new Date(ledger.scope.queriedAt),
-  );
   for (const record of previous.values()) {
     const { member } = record;
     if (fromBank.has(member.id)) continue;
-    const current = ledger.currentRights?.find((m) => m.id === member.id) ?? record.current;
-    if (current?.on === asOf && current.tier === "권리회원") members.push(member);
-    else
-      held.push({
-        id: member.id,
-        name: member.name,
-        rows: member.fees.map((f) => f.row),
-        reason: "조회 기준일의 현재 권리회원 자격 확인 필요",
-      });
+    members.push({ ...member, assessmentOn: member.assessmentOn ?? record.paymentAt.slice(0, 10) });
   }
   const priorYearPayers = new Set(ledger.priorYearPayers ?? []);
   const eligible = [];
@@ -116,7 +112,14 @@ export async function makePlan(path, bindPath, out) {
         reason: "전년도 회비 귀속 대조 필요",
       });
     } else if (!priorYearPayers.has(m.id)) {
-      eligible.push(m);
+      if (verifiedRight(m, ledger.currentRights, ledger.checkedOn)) eligible.push(m);
+      else
+        held.push({
+          id: m.id,
+          name: m.name,
+          rows: m.fees.map((f) => f.row),
+          reason: "운영 명부와 납부 당시 전환·현재 권리회원 자격 확인 필요",
+        });
     }
   }
   for (const m of members.filter((m) => priorYearPayers.has(m.id))) {
@@ -168,6 +171,7 @@ export async function makePlan(path, bindPath, out) {
       name: m.name,
       generation: validGen ? gen : null,
       admissionDate: m.admissionDate,
+      assessmentOn: m.assessmentOn,
       year: m.year,
       fees: m.fees,
       before: m.before,
@@ -211,7 +215,8 @@ export async function makePlan(path, bindPath, out) {
   }
   const plan = {
     schema: "dgkma.rights-plan/1",
-    ledger: receiptPath(ledger.scope),
+    ledger: receiptPath(ledger.scope, ledger),
+    ledgerWindow: receiptPath(ledger.scope),
     ledgerHash: digest(ledger),
     owner,
     group,
@@ -230,11 +235,11 @@ export async function makePlan(path, bindPath, out) {
 
 export async function loadPlan(path) {
   const { plan, hash } = await readJson(path);
-  if (
-    plan?.schema !== "dgkma.rights-plan/1" ||
-    hash !== digest(plan) ||
-    plan.ledgerHash !== digest(await readLedgerResult(plan.ledger))
-  )
+  if (plan?.schema !== "dgkma.rights-plan/1" || hash !== digest(plan))
+    throw new Error("계획 또는 검산 근거가 바뀌었습니다. 다시 미리보기를 만드세요.");
+  const ledger = await readLedgerResult(plan.ledger);
+  const window = ledger.schema === "dgkma.rights-ledger/2" ? receiptPath(ledger.scope) : undefined;
+  if (plan.ledgerHash !== digest(ledger) || plan.ledgerWindow !== window)
     throw new Error("계획 또는 검산 근거가 바뀌었습니다. 다시 미리보기를 만드세요.");
   return { plan, hash };
 }

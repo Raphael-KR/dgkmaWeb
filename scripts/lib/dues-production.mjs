@@ -10,6 +10,7 @@ import {
 } from "../../server/modules/dues/ledger-review.ts";
 import { koreaCalendarDay } from "../../shared/domain/korea-date.ts";
 import { developmentClient } from "./dues-db-preview.mjs";
+import { assessProductionWindow, recheckCandidates } from "./rights-ledger-members.mjs";
 import {
   readState,
   classify,
@@ -100,9 +101,11 @@ async function installEvidence(db, source) {
   );
 }
 
-async function compareMembers(dev, prod, day) {
+async function compareMembers(dev, prod, day, initial) {
   const development = await readAnnualMembership(dev, null, day);
-  const production = await readAnnualMembership(prod, null, day);
+  const production = initial
+    ? await readAnnualMembership(prod, null, day)
+    : await readAnnualMembership(prod, null, day, day, [], "onboarding");
   const byId = new Map(production.map((row) => [row.id, row]));
   let differences = 0;
   const tiers = {};
@@ -126,11 +129,18 @@ async function compareMembers(dev, prod, day) {
     }
   }
   differences += byId.size;
-  requireMatch(
-    development.length > 0 && differences === 0,
-    "동일 기준일 개발·운영 회원별 납부·요율·등급 차이 " + differences + "건",
-  );
-  return { day, members: development.length, differences, tiers };
+  if (initial)
+    requireMatch(
+      development.length > 0 && differences === 0,
+      "동일 기준일 개발·운영 회원별 납부·요율·등급 차이 " + differences + "건",
+    );
+  return {
+    day,
+    members: development.length,
+    productionMembers: production.length,
+    differences,
+    tiers,
+  };
 }
 
 function expectedProductionTotals(verifiedTotals, receipts, target) {
@@ -182,12 +192,17 @@ function validateCorrections(changes, state) {
 
 export async function runProduction(mode, input) {
   requireMatch(
-    ["preview", "structure", "apply", "verify"].includes(mode),
+    ["preview", "structure", "apply", "verify", "rights"].includes(mode),
     "운영 회비 실행 모드를 확인하세요.",
   );
   const write = mode === "apply" || mode === "structure";
-  const dev = developmentClient();
+  const dev = mode === "rights" ? null : developmentClient();
   const maintenance = input.initial || mode === "structure";
+  requireMatch(
+    !(input.window || input.compareRights || mode === "rights") ||
+      (!maintenance && (mode === "verify" || mode === "rights")),
+    "안내 판정은 운영 조회 연결로만 수행합니다.",
+  );
   const role = maintenance ? undefined : write ? "dgkma_dues" : "dgkma_read";
   const connectionString = maintenance
     ? process.env.PROD_DATABASE_URL
@@ -203,8 +218,19 @@ export async function runProduction(mode, input) {
     options: write ? "-c lock_timeout=8s" : "-c default_transaction_read_only=on",
   });
   try {
-    await open(dev, "heliumdb", false);
+    if (dev) await open(dev, "heliumdb", false);
     await open(prod, "neondb", write, role);
+    if (mode === "rights") {
+      const target = await readState(prod);
+      const through = await readLedgerReview(prod);
+      requireMatch(
+        through && through === lastVerifiedDeposit([...target.byId.values()]),
+        "운영 원장 검산 시각 확인 필요",
+      );
+      const currentRights = await recheckCandidates(prod, input.members, target);
+      await prod.query("COMMIT");
+      return { currentRights, through };
+    }
     const devState = await readState(dev);
     requireMatch(
       input.devVersion && devState.version === input.devVersion,
@@ -335,9 +361,29 @@ export async function runProduction(mode, input) {
           await recordVerifiedLedgerReview(prod, through);
         }
       }
-      if (input.initial) membership = await compareMembers(dev, prod, koreaCalendarDay());
+      if (input.initial || input.compareRights)
+        membership = await compareMembers(dev, prod, koreaCalendarDay(), input.initial);
     }
     const recordedThrough = await readLedgerReview(prod);
+    let assessment;
+    if (input.window) {
+      requireMatch(
+        recordedThrough && recordedThrough === lastVerifiedDeposit(receipts),
+        "운영 원장 검산 시각이 일치하지 않아 안내를 보류합니다.",
+      );
+      // A missing read grant must hold invitations without losing the verified
+      // settlement or falling back to development history.
+      await prod.query("SAVEPOINT onboarding_rights");
+      try {
+        assessment = await assessProductionWindow(prod, input.window, target);
+      } catch (error) {
+        await prod.query("ROLLBACK TO SAVEPOINT onboarding_rights");
+        assessment = {
+          blocked: /^[0-9A-Z]{5}$/.test(error.code ?? "") ? error.code : "unverified",
+        };
+      }
+      await prod.query("RELEASE SAVEPOINT onboarding_rights");
+    }
     await prod.query("COMMIT");
     return {
       mode,
@@ -351,6 +397,7 @@ export async function runProduction(mode, input) {
       protectedTarget,
       referenceCounts,
       membership,
+      assessment,
     };
   } catch (error) {
     await prod.query("ROLLBACK").catch(() => {});
@@ -361,7 +408,7 @@ export async function runProduction(mode, input) {
         ").",
     );
   } finally {
-    await dev.end().catch(() => {});
+    if (dev) await dev.end().catch(() => {});
     await prod.end().catch(() => {});
   }
 }

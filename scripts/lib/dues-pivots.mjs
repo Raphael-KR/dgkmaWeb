@@ -1,4 +1,16 @@
-const requiredYears = [2022, 2023, 2024, 2025, 2026];
+import {
+  firstLedgerYear,
+  firstMemberPivotYear,
+  lastVerifiedPivotYear,
+} from "./dues-year-config.mjs";
+
+// Keep the original verified coverage even if an old year disappears from the export.
+// Later dues years become required as soon as the first payment is attributed to them.
+function requiredYears(source) {
+  const years = new Set(source.years.keys());
+  for (let year = firstLedgerYear; year <= lastVerifiedPivotYear; year++) years.add(year);
+  return years;
+}
 const empty = (value) => value === undefined || value === null || value === "";
 const isTotal = (label) => label === "총계" || label === "총합계" || label === "Grand Total";
 
@@ -80,7 +92,7 @@ function checkAnnualPivot(grid, source, problem) {
     details.set(currentYear, seen);
   }
   const coverage = [];
-  for (const year of new Set([...requiredYears, ...source.years.keys()])) {
+  for (const year of requiredYears(source)) {
     if (!totals.has(year)) problem("K2 연도 소계 누락", year);
     const seen = details.get(year);
     const groups = source.payers.get(year);
@@ -118,8 +130,8 @@ function checkMemberPivot(grid, source, problem) {
       else columns.set(year, column);
     }
   }
-  for (const year of requiredYears.filter((year) => year >= 2024)) {
-    if (!columns.has(year)) problem("Q1 필수 연도 누락", year);
+  for (const year of requiredYears(source)) {
+    if (year >= firstMemberPivotYear && !columns.has(year)) problem("Q1 필수 연도 누락", year);
   }
 
   // Column J is the account office's member grouping, which can differ from the payer text in E.
@@ -193,7 +205,7 @@ export function reconcileDuesPivots(rows, jRows, qRows) {
   for (const { year, amount, label, memberLabel } of rows) {
     if (
       !Number.isInteger(year) ||
-      year < 2022 ||
+      year < firstLedgerYear ||
       year > 9999 ||
       !Number.isSafeInteger(amount) ||
       amount <= 0 ||

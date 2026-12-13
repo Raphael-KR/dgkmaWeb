@@ -199,9 +199,10 @@ export async function verifyDailyProof(job, window, proof, now = new Date()) {
   );
   const ledger = await readLedgerResult(plan.ledger);
   requireMatch(
-    plan.ledger === receiptPath(ledger.scope) &&
+    plan.ledger === receiptPath(ledger.scope, ledger) &&
       plan.ledgerHash === digest(ledger) &&
-      ledger.checks.database === "heliumdb",
+      (ledger.schema === "dgkma.rights-ledger/2" ||
+        (!proof.productionRightsRequired && ledger.checks.database === "heliumdb")),
     "ledger_mismatch",
   );
   // Existing receipts remain readable. New ones must bind the production check via ledgerHash.
@@ -225,6 +226,10 @@ export async function verifyDailyProof(job, window, proof, now = new Date()) {
     annualAdded: window.annualAdded,
     rows: proof.unclassifiedRows,
     previouslyOpen: ledger.scope.unclassified.map((item) => item.row),
+    ...(proof.unclassifiedLocations && {
+      locations: proof.unclassifiedLocations,
+      previouslyOpenLocations: ledger.scope.unclassified,
+    }),
   });
 }
 // A submit marker is written before the bank click and may disappear after collection.
@@ -347,8 +352,10 @@ async function run(command, args) {
   if (command === "stage") return stageWindow(job, input, now);
   const proof = {
     productionRequired: true,
+    productionRightsRequired: true,
     planHash: input.planHash,
     unclassifiedRows: input.unclassifiedRows,
+    ...(input.unclassifiedLocations && { unclassifiedLocations: input.unclassifiedLocations }),
   };
   const report = await verifyDailyProof(job, await readJson(attachment(job, "window")), proof, now);
   const path = attachment(job, "receipt");

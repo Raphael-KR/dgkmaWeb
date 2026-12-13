@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { home, readJson, writeJson } from "./rights-onboarding-files.mjs";
+import { home, readJson, verifiedRight, writeJson } from "./rights-onboarding-files.mjs";
 
 export function pendingWindows(review) {
   if (
@@ -70,9 +70,16 @@ export async function recordPending(review, results, status) {
       continue;
     }
     const member = matches[0];
-    const current = status?.find((s) => s.id === member.id);
-    if (!current || current.tier !== "권리회원") {
-      held.push({ name: p.name, row: p.entry.row, reason: "현재 권리회원 자격 확인 필요" });
+    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
+    const current = status?.find(
+      (s) => s.id === member.id && s.assessmentOn === member.assessmentOn,
+    );
+    if (!verifiedRight(member, status, today)) {
+      held.push({
+        name: p.name,
+        row: p.entry.row,
+        reason: "운영 권리회원 자격·전년도 납부 확인 필요",
+      });
       continue;
     }
     const record = {

@@ -1,6 +1,14 @@
 import { accountingCore } from "./accounting-core.mjs";
 import { join } from "node:path";
-import { home, readJson, serializeRecord, writeJson } from "./rights-onboarding-files.mjs";
+import {
+  candidateProof,
+  home,
+  readJson,
+  serializeRecord,
+  verifiedRight,
+  writeJson,
+} from "./rights-onboarding-files.mjs";
+import { remote } from "./rights-remote.mjs";
 import { alreadyNamed, welcomePreview } from "./rights-onboarding-plan.mjs";
 import { ensureNotice, verifyPersonal } from "./rights-onboarding-direct.mjs";
 import * as k from "./rights-kakao.mjs";
@@ -12,6 +20,22 @@ const hold = (message) => {
 };
 const rowKey = (plan, p) => [plan.owner, plan.group?.id, p.year, p.id].join("/");
 const initial = () => ({ people: {}, welcomes: {} });
+const koreaDay = () =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
+
+// Historical approvals remain available for readback. For every uncompleted
+// action fetch fresh production evidence without sending Kakao data to Replit.
+async function revalidate(plan, people) {
+  if (!plan.ledgerWindow || !people.length) return [];
+  try {
+    const response = await remote("production-rights", {
+      members: people.map((person) => candidateProof(person)),
+    });
+    return response.currentRights;
+  } catch {
+    return [];
+  }
+}
 async function readJournal() {
   try {
     return await readJson(journalPath);
@@ -234,6 +258,16 @@ export async function executePlan(
   }
   const claims = new Set(),
     unverifiedWelcome = new Set();
+  const rights =
+    apply && !blockWrites
+      ? await revalidate(
+          plan,
+          plan.people.filter((p) => {
+            const s = journal.people[rowKey(plan, p)];
+            return !p.issue && p.target && !s?.invite && !s?.welcomed && !s?.welcomeClaim;
+          }),
+        )
+      : [];
   for (const p of plan.people) {
     const key = rowKey(plan, p),
       s = (journal.people[key] ??= {});
@@ -243,14 +277,26 @@ export async function executePlan(
       );
       if (s.welcomeClaim) linked.add(s.welcomeClaim);
       const action = accountingCore("route", {
-        claimCount:linked.size, welcomed:!!s.welcomed, apply:!!apply, target:!!p.target, hasIssue:!!p.issue,
-        hasPersonalEvidence:!!(s.firstGreeting || s.direct || s.invite),
+        claimCount: linked.size,
+        welcomed: !!s.welcomed,
+        apply: !!apply,
+        target: !!p.target,
+        hasIssue: !!p.issue,
+        hasPersonalEvidence: !!(s.firstGreeting || s.direct || s.invite),
       });
       for (const hash of linked) claims.add(hash);
       if (s.allocations && !p.fees.some((f) => s.allocations.includes(f.allocation)))
         hold("해당 연도에 다른 입금으로 처리한 이력 있음 · 재초대 확인 필요");
       s.allocations ??= p.fees.map((f) => f.allocation);
       if (action === "advance") {
+        if (
+          !s.invite &&
+          !blockWrites &&
+          !p.issue &&
+          p.target &&
+          !verifiedRight(p, rights, koreaDay())
+        )
+          hold("운영 명부·납부·권리회원 자격 재확인 전까지 안내 보류");
         delete s.issue;
         await one(plan, p, s, unlocked, save, beforeWrite);
       } else if (action === "verify") {
@@ -357,6 +403,12 @@ export async function executePlan(
     try {
       if (!welcome || welcome.hash !== welcomeHash)
         hold("현재 입장 확인 명단과 환영문으로 다시 승인 필요");
+      if (!blockWrites) {
+        const members = entrants.map((e) => e.person);
+        const verified = await revalidate(plan, members);
+        if (!members.every((p) => verifiedRight(p, verified, koreaDay())))
+          hold("운영 권리회원 자격 재확인 전까지 환영 게시 보류");
+      }
       if (onWelcomeApproved && !blockWrites) await onWelcomeApproved(welcomeHash);
       if (!unlocked) hold("멘션 게시는 잠금 해제 앱 선택 필요");
       k.sameGroup(plan.group, plan.owner);

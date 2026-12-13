@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { home, saveLedgerResult } from "./lib/rights-onboarding-files.mjs";
+import { home } from "./lib/rights-onboarding-files.mjs";
 import { makePlan, loadPlan } from "./lib/rights-onboarding-plan.mjs";
 import { executePlan } from "./lib/rights-onboarding-run.mjs";
 import { mcpOnly } from "./lib/rights-kakao.mjs";
@@ -64,11 +64,9 @@ function emitDaily(report) {
 async function verifyLock(fd) {
   // Only honor the internal entry with the expected open file and an active lock.
   if (!/^[0-9]+$/.test(fd ?? "")) throw new Error("적용 잠금 없음");
-  const check = spawnSync(
-    corePath(),
-    ["verify-lock", join(home, "apply.lock")],
-    { stdio: ["ignore", "ignore", "ignore", Number(fd)] },
-  );
+  const check = spawnSync(corePath(), ["verify-lock", join(home, "apply.lock")], {
+    stdio: ["ignore", "ignore", "ignore", Number(fd)],
+  });
   if (check.status !== 0) throw new Error("기존 적용 잠금을 검증할 수 없습니다.");
 }
 
@@ -84,7 +82,6 @@ async function main() {
       "ledger-result": { type: "string" },
       bindings: { type: "string" },
       out: { type: "string" },
-      scope: { type: "string" },
       plan: { type: "string" },
       confirm: { type: "string" },
       "confirm-welcome": { type: "string" },
@@ -122,18 +119,6 @@ async function main() {
         blockWrites: Boolean(v["block-kakao-writes"]),
       }),
     );
-    return;
-  }
-  if (cmd === "empty-ledger") {
-    const scope = JSON.parse(v.scope);
-    if (scope.entries?.length !== 0) throw new Error("회비 거래는 개발 DB 검산이 필요합니다.");
-    emit({
-      ledgerResult: await saveLedgerResult(
-        scope,
-        { members: [], held: scope.unclassified, excluded: [] },
-        { database: null, mismatches: 0, remaining: 0 },
-      ),
-    });
     return;
   }
   if (cmd === "plan" && v["ledger-result"]) {

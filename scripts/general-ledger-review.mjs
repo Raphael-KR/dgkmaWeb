@@ -94,6 +94,11 @@ async function verifiedWindow(date, now) {
     to: window.to,
     newCount: window.newCount,
     unclassifiedRows: proof.unclassifiedRows,
+    unclassifiedLocations:
+      proof.unclassifiedLocations ??
+      (window.from.at.slice(0, 4) === window.to.at.slice(0, 4)
+        ? proof.unclassifiedRows.map((row) => ({ year: Number(window.to.at.slice(0, 4)), row }))
+        : null),
     empty: emptyVerifiedRange(window, checked),
   };
 }
@@ -133,18 +138,37 @@ async function status(now) {
   };
 }
 
-function interval(block, kind, window) {
+function transactionYears(window) {
+  const start = Number(window.from.at.slice(0, 4));
+  const end = Number(window.to.at.slice(0, 4));
+  requireValue(start <= end && start >= 2000 && end < 2100, "invalid_ledger_years");
+  return Array.from({ length: end - start + 1 }, (_, index) => start + index);
+}
+
+function transactionRows(block, kind, window, year) {
   requireValue(
     Number.isSafeInteger(block?.firstRow) && block.firstRow > 0 && Array.isArray(block.values),
     "invalid_sheet_range",
   );
+  const from = window.from.at.slice(0, 10);
+  const to = window.to.at.slice(0, 10);
+  const carry =
+    kind === "annual" &&
+    block.firstRow === 4 &&
+    [1, 4, 5].some((i) =>
+      /^(전기)?이월(금)?$/.test(String(block.values[0]?.[i]).replace(/\s/g, "")),
+    );
   const { found, issues } = ledgerEntries(
-    block,
+    carry ? { firstRow: 5, values: block.values.slice(1) } : block,
     kind,
-    window.from.at.slice(0, 10),
-    window.to.at.slice(0, 10),
+    year && from < year + "-01-01" ? year + "-01-01" : from,
+    year && to > year + "-12-31" ? year + "-12-31" : to,
   );
   requireValue(!issues.length, "ledger_row_needs_review");
+  return found;
+}
+
+function interval(found, window) {
   const indices = (point) => found.flatMap((r, i) => (keyOf(r) === keyOf(point) ? [i] : []));
   const start = indices(window.from),
     end = indices(window.to);
@@ -157,11 +181,26 @@ function interval(block, kind, window) {
 
 // Return every new row, including already classified expenses and split details.
 // A cancellation label only flags a review; it never confirms a matching payment.
-export function reviewRows(window, bank, annual) {
-  const raw = interval(bank, "bank", window),
-    records = interval(annual, "annual", window);
+export function reviewRows(window, bank, source) {
+  const years = transactionYears(window);
+  const books = Array.isArray(source) ? source : [{ ...source, year: source?.year ?? years[0] }];
+  requireValue(books.length === years.length, "annual_tabs_missing");
+  // Keep each tab's actual row numbers. A split can only continue on its own tab.
+  const movements = books.flatMap((book, index) => {
+    const year = years[index];
+    requireValue(Number(book.year) === year, "annual_tab_year_mismatch");
+    const block = book.annual ?? book;
+    return transactionRows(block, "annual", window, year).map((entry) => ({
+      ...entry,
+      year,
+      block,
+    }));
+  });
+  const raw = interval(transactionRows(bank, "bank", window), window);
+  const records = interval(movements, window);
   return records.map((tx, i) => {
     requireValue(keyOf(tx) === keyOf(raw[i]), "ledger_row_mismatch");
+    const annual = tx.block;
     const index = tx.row - annual.firstRow;
     const rows = [index],
       parent = annual.values[index];
@@ -175,6 +214,7 @@ export function reviewRows(window, bank, annual) {
     }
     return {
       bankRow: raw[i].row,
+      year: tx.year,
       row: tx.row,
       at: tx.at,
       amount: tx.amount,
@@ -188,6 +228,7 @@ export function reviewRows(window, bank, annual) {
       entries: rows.map((k) => {
         const cells = annual.values[k];
         return {
+          year: tx.year,
           row: annual.firstRow + k,
           amount: cells[2],
           content: cells[4] ?? "",
@@ -349,10 +390,44 @@ export async function liveChecklist() {
   return completeChecklist(await fetchAccountingChecklist());
 }
 
-export async function liveCoverage(date) {
-  const year = day(date).slice(0, 4);
-  const { page, audit, sheetId } = await fetchAccountingSources(year);
-  return reconcileOpenCategories(year, sheetId, audit, completeChecklist(page));
+export async function liveCoverage(date, window) {
+  const year = Number(day(date).slice(0, 4));
+  if (!window && (await list(bankDir)).includes(date + ".json")) {
+    window = await verifiedWindow(date, new Date());
+  }
+  // On a zero-activity January day the verified endpoint may still be in December.
+  const years = new Set(window ? transactionYears(window) : []);
+  years.add(year);
+  const sources = [];
+  for (const y of years) sources.push({ year: y, ...(await fetchAccountingSources(String(y))) });
+  // The checklist spans all years. Count it once and match each tab by year and sheet ID.
+  const checklist = completeChecklist(sources.at(-1).page);
+  const combined = {
+    open: checklist.open,
+    questions: checklist.rows,
+    unclassified: 0,
+    untrackedRows: [],
+    totalCount: 0,
+    totalAmount: 0,
+    annualTotals: [],
+  };
+  for (const { year: ledgerYear, audit, sheetId } of sources) {
+    const result = reconcileOpenCategories(ledgerYear, sheetId, audit, checklist);
+    combined.unclassified += result.unclassified;
+    combined.annualTotals.push({
+      year: ledgerYear,
+      count: result.totalCount,
+      amount: result.totalAmount,
+    });
+    if (ledgerYear === year) {
+      combined.totalCount = result.totalCount;
+      combined.totalAmount = result.totalAmount;
+    }
+    combined.untrackedRows.push(
+      ...result.untrackedRows.map((item) => ({ ...item, year: ledgerYear, sheetId })),
+    );
+  }
+  return combined;
 }
 
 function sameCoverage(saved, coverage) {
@@ -375,7 +450,7 @@ async function screen(date, requestId, now, preview) {
     return { status: "needs_evidence" };
   let coverage;
   try {
-    coverage = await liveCoverage(date);
+    coverage = await liveCoverage(date, today);
   } catch (error) {
     if (
       [
@@ -655,8 +730,16 @@ async function run([command, date, arg], now) {
   const window = await verifiedWindow(date, now);
   requireValue(window && window.hash === arg, "verified_receipt_required");
   if (command === "rows") {
-    const { bank, annual } = await inputJson();
-    return reviewRows(window, bank, annual);
+    const { bank, annual, annualBooks } = await inputJson();
+    return reviewRows(window, bank, annualBooks ?? annual);
+  }
+  // Do not discard an earlier year's scope when its review was delayed to a new year.
+  if (
+    date.slice(0, 4) !== dates.format(now).slice(0, 4) ||
+    window.from.at.slice(0, 4) !== date.slice(0, 4)
+  ) {
+    const coverage = await liveCoverage(date, window);
+    requireValue(!coverage.untrackedRows.length, "unclassified_not_on_checklist");
   }
   await mkdir(reviewDir, { recursive: true, mode: 0o700 });
   await marker(join(reviewDir, date + "." + arg + ".reviewed"));
