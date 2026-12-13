@@ -13,6 +13,8 @@ type Props = {
   onClose: () => void;
 };
 
+type Page = { current: number; previous: number };
+
 export function PhotoViewer({ index, ...props }: Props) {
   return index === null ? null : <OpenViewer key={index} {...props} index={index} />;
 }
@@ -41,12 +43,20 @@ function useViewerHistory(onClose: () => void) {
 function OpenViewer({ photos, title, index, onClose }: Props & { index: number }) {
   const [opener] = useState(() => document.activeElement);
   const [sources] = useState(() => photos.map((photo) => photo.src));
-  const [current, setCurrent] = useState(index);
+  const [{ current, previous }, setPage] = useState<Page>({
+    current: index,
+    previous: index,
+  });
   const [failed, setFailed] = useState<Set<string>>(() => new Set());
   const photo = photos[current];
   const changed = photos.length !== sources.length || photos.some((p, i) => p.src !== sources[i]);
   const move = useCallback(
-    (step: -1 | 1) => setCurrent((i) => Math.min(photos.length - 1, Math.max(0, i + step))),
+    (step: -1 | 1, axis: "x" | "y" = "x") =>
+      setPage((page) => {
+        const next = page.current + step;
+        if (next < 0 || next >= photos.length) return page;
+        return { current: next, previous: axis === "y" ? page.current : next };
+      }),
     [photos.length],
   );
   const { surfaceProps, imageStyle, zoomed, reset } = usePhotoGestures(String(current), move);
@@ -71,9 +81,11 @@ function OpenViewer({ photos, title, index, onClose }: Props & { index: number }
           }}
           onKeyDown={(event) => {
             if (event.altKey || event.metaKey || event.ctrlKey) return;
-            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            const vertical = event.key === "ArrowUp" || event.key === "ArrowDown";
+            if (!vertical && event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
             event.preventDefault();
-            move(event.key === "ArrowLeft" ? -1 : 1);
+            const backward = event.key === "ArrowLeft" || event.key === "ArrowUp";
+            move(backward ? -1 : 1, vertical ? "y" : "x");
           }}
         >
           <header className="photo-viewer__header">
@@ -102,33 +114,40 @@ function OpenViewer({ photos, title, index, onClose }: Props & { index: number }
                 <ChevronLeft size={30} aria-hidden />
               </button>
             )}
-            {[current - 1, current, current + 1].map((i) => {
-              const item = photos[i];
-              if (!item) return null;
-              const active = i === current;
-              return (
-                <div
-                  key={i}
-                  className={active ? "photo-viewer__surface" : undefined}
-                  hidden={!active}
-                  {...(active ? surfaceProps : {})}
-                >
-                  {failed.has(item.src) ? (
-                    <p role="status">사진을 불러올 수 없습니다.</p>
-                  ) : (
-                    <img
-                      draggable={false}
-                      decoding="async"
-                      className={active ? "photo-viewer__image" : undefined}
-                      style={active ? imageStyle : undefined}
-                      src={item.src}
-                      alt={item.alt}
-                      onError={() => setFailed((previous) => new Set(previous).add(item.src))}
-                    />
-                  )}
-                </div>
-              );
-            })}
+            <div
+              className="photo-viewer__surface"
+              data-slide={current !== previous || undefined}
+              data-backward={current < previous || undefined}
+              {...surfaceProps}
+            >
+              {[current - 1, current, current + 1].map((i) => {
+                const item = photos[i];
+                if (!item) return null;
+                const active = i === current;
+                return (
+                  <div
+                    key={i}
+                    className="photo-viewer__page"
+                    hidden={!active && i !== previous}
+                    aria-hidden={!active}
+                  >
+                    {failed.has(item.src) ? (
+                      <p role="status">사진을 불러올 수 없습니다.</p>
+                    ) : (
+                      <img
+                        draggable={false}
+                        decoding="async"
+                        className={active ? "photo-viewer__image" : undefined}
+                        style={active ? imageStyle : undefined}
+                        src={item.src}
+                        alt={item.alt}
+                        onError={() => setFailed((items) => new Set(items).add(item.src))}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
             {photos.length > 1 && (
               <button
                 type="button"
