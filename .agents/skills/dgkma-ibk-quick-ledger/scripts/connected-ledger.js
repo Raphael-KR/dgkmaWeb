@@ -34,7 +34,6 @@ return async function run({phase, space, checkpoint, classifications, production
   const root = '/Users/raphael/Playground/dgkmaWeb';
   const skill = '.agents/skills/dgkma-ibk-quick-ledger/scripts/';
   const account = resolveLedgerSheetsLinkId();
-  const ids = ['1d9C3cMd_0MomQtF5cfAk-9doVKRxsy8OKiO1MqvYqA0', '1aStEZeCSHIUqS4W81umlW8B3pMCJpx-u5Oe_IHcD49k'];
   const quote = s => "'" + String(s).replaceAll("'", "'\\''") + "'";
   async function calculate(operation, input) {
     const cmd = 'stty -echo -icanon && exec node ' + quote(skill + 'ledger-compute.mjs') + ' ' + quote(operation);
@@ -54,7 +53,6 @@ return async function run({phase, space, checkpoint, classifications, production
     if (process.exit_code !== 0) throw new Error('Swift 계산 실패 · ' + operation);
     return JSON.parse(output);
   }
-  const bankSheet = 1769184386, annualSheet = 766788766;
   const packet = (r, what) => {
     if (r.isError || !r.structuredContent) throw new Error(what + ' 요청 실패');
     return r.structuredContent;
@@ -63,36 +61,71 @@ return async function run({phase, space, checkpoint, classifications, production
     packet(await tools.mcp__codex_apps__google_drive_get_spreadsheet_range({
       link_id:account, spreadsheet_id, sheet_name, range, value_render_option,
     }), sheet_name + ' ' + range).values ?? [];
-  async function readBooks() {
-    const bound = await Promise.all(ids.map(async (spreadsheet_id, i) => {
-      const info = packet(await tools.mcp__codex_apps__google_drive_get_spreadsheet_metadata({
+  async function pivotYears(spreadsheet_id, layout) {
+    const cells = packet(await tools.mcp__codex_apps__google_drive_get_spreadsheet_cells({
+      link_id:account, spreadsheet_id, cell_fields:'pivotTable',
+      ranges:[layout.annualAnchor,layout.memberAnchor].map(cell => "'" + layout.title + "'!" + cell),
+    }), '회비 피벗 필터').sheets?.find(s => s.properties.sheetId === layout.sheetId);
+    const visible = column => {
+      const pivot = cells?.data?.find(d => d.startColumn === column)?.rowData?.[0]?.values?.[0]?.pivotTable;
+      const filter = pivot?.filterSpecs?.find(f => f.columnOffsetIndex === 6)?.filterCriteria ?? pivot?.criteria?.[6];
+      if (pivot?.source?.sheetId !== layout.sheetId || !Array.isArray(filter?.visibleValues)) {
+        throw new Error('회비수입 피벗의 원본 범위와 귀속연도 필터를 확인하세요.');
+      }
+      return filter.visibleValues;
+    };
+    return {annual:visible(layout.annualStart),member:visible(layout.memberStart)};
+  }
+  async function readBooks(to) {
+    const {bankSpreadsheetId,annualSpreadsheetId,bankSheetId,duesLayout,years} = await calculate('schema',{to});
+    const [banks, annual] = await Promise.all([bankSpreadsheetId,annualSpreadsheetId].map(async spreadsheet_id =>
+      packet(await tools.mcp__codex_apps__google_drive_get_spreadsheet_metadata({
         spreadsheet_id,link_id:account,charts_only:true,
-      }), '장부 메타데이터');
-      const sheet = info.sheets.find(s => s.properties.sheetId === [bankSheet,annualSheet][i])?.properties;
-      if (!sheet) throw new Error('기장 대상 탭 ID가 변경되었습니다.');
-      return sheet;
-    }));
-    const [b, a] = bound;
-    const [bank, annual, headers, head, settlement] = await Promise.all([
-      ranges(ids[0], b.title, 'A4:M' + b.gridProperties.rowCount),
-      ranges(ids[1], a.title, 'B4:' + (a.gridProperties.columnCount >= 15 ? 'O' : 'N') + a.gridProperties.rowCount),
-      ranges(ids[0], b.title, 'A2:A2'),
-      ranges(ids[1], a.title, 'H1:H1'),
-      ranges(ids[1], a.title, 'J1:N30'),
-    ]);
-    const total = settlement.find(row => row[0] === '총계');
-    if (settlement[0]?.[3] !== '체크썸' || !total || settlement[2]?.[3] !== '거래금액 합계') {
-      throw new Error('결산표의 체크썸·피벗 헤더 또는 총계 위치를 확인하세요.');
+      }), '장부 메타데이터').sheets.map(s => s.properties)));
+    const b = banks.find(s => s.sheetId === bankSheetId);
+    if (!b) throw new Error('기업은행 장부 탭을 확인하세요.');
+    const tabs = years.map(({year,title,sheetId}) => {
+      const matches = annual.filter(s => s.title === title);
+      if (matches.length !== 1 || sheetId != null && matches[0].sheetId !== sheetId ||
+          matches[0].gridProperties.columnCount < 14) throw new Error(year + ' 연도 장부 탭·UUID 열을 확인하세요.');
+      return {...matches[0],year};
+    });
+    // Check the source before writing either ledger. A new tab alone is
+    // insufficient if the dues projection still stops at the preceding year.
+    if (!annual.some(s => s.title === duesLayout.title && s.sheetId === duesLayout.sheetId)) {
+      throw new Error('회비수입 탭의 이름과 ID를 확인하세요.');
     }
+    const projection = await ranges(annualSpreadsheetId,duesLayout.title,duesLayout.projectionAnchor,'FORMULA');
+    const formula = String(projection[0]?.[0] ?? '').replaceAll('$','');
+    for (const {title} of tabs) {
+      if (!formula.startsWith('=') || !['B','G','N'].every(col => formula.includes("'" + title + "'!" + col))) {
+        throw new Error(title + ' 장부의 거래·회비·UUID가 회비수입 수식에 연결됐는지 확인하세요.');
+      }
+    }
+    const [bank,headers,pivots,annualBooks] = await Promise.all([
+      ranges(bankSpreadsheetId, b.title, 'A4:M' + b.gridProperties.rowCount),
+      ranges(bankSpreadsheetId, b.title, 'A2:A2'),
+      pivotYears(annualSpreadsheetId,duesLayout),
+      Promise.all(tabs.map(async ({sheetId,title,year,gridProperties}) => {
+        const read = (range,mode) => ranges(annualSpreadsheetId,title,range,mode);
+        const [[header,...values],head,settlement,opening] = await Promise.all([
+          read('B3:' + (gridProperties.columnCount >= 15 ? 'O' : 'N') + gridProperties.rowCount),
+          read('H1:H1'), read('J1:N30'), read('D4:D4','FORMULA'),
+        ]);
+        const totals = settlement.filter(row => row[0] === '총계');
+        if (settlement[0]?.[3] !== '체크썸' || totals.length !== 1 ||
+            !['구분','거래구분','건수','거래금액 합계'].every((v,i) => settlement[2]?.[i] === v)) {
+          throw new Error(year + ' 결산표의 체크썸·피벗 헤더 또는 총계 위치를 확인하세요.');
+        }
+        return {year,title,sheetId,header,annual:{firstRow:4,values},
+          annualGridRows:gridProperties.rowCount, annualHeading:head[0]?.[0],openingCell:opening[0]?.[0],
+          settlement:{checksum:settlement[0][4],pivot:totals[0][3]},categoryPivot:settlement.slice(2)};
+      })),
+    ]);
     const footer = bank.findIndex(row => row[1] === '합계') + 4;
     if (footer < 4) throw new Error('기업은행 원장 합계 행을 확인하세요.');
-    const [bankFooterFormulas] = await ranges(ids[0], b.title, 'A' + footer + ':M' + footer, 'FORMULA');
-    return {
-      bank:{firstRow:4, values:bank}, annual:{firstRow:4, values:annual},
-      bankTitle:b.title, bankHeader:headers[0]?.[0], bankFooterFormulas,
-      annualGridRows:a.gridProperties.rowCount, annualHeading:head[0]?.[0],
-      openingBalance:annual[0]?.[2], settlement:{checksum:settlement[0][4],pivot:total[3]}, categoryPivot:settlement.slice(2),
-    };
+    const [bankFooterFormulas] = await ranges(bankSpreadsheetId, b.title, 'A' + footer + ':M' + footer, 'FORMULA');
+    return {bank:{firstRow:4,values:bank},annualBooks,pivots,bankTitle:b.title,bankHeader:headers[0]?.[0],bankFooterFormulas};
   }
   async function command(args, justification, max_output_tokens = 1800) {
     let r = await tools.exec_command({
@@ -130,8 +163,8 @@ return async function run({phase, space, checkpoint, classifications, production
   }
   const cli = skill + 'inquiry.mjs';
   if (phase === 'prepare') {
-    const input = await readBooks();
     const to = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
+    const input = await readBooks(to);
     const point = await calculate('point',{...input, checkpoint:scheduled ? job.checkpoint : checkpoint ?? load('dgkma-ibk-last-verified'),to});
     const freshness = scheduled ? ['--submitted-since',job.startedAt] : [];
     const output = await command([cli,'prepare-verified','--checkpoint',JSON.stringify(point),'--replace-existing',...freshness], '검산 거래일부터 기업은행 빠른조회 화면을 준비합니다.');
@@ -149,7 +182,11 @@ return async function run({phase, space, checkpoint, classifications, production
   else {
     const freshness = scheduled ? ['--submitted-since', job.startedAt] : [];
     const output = await command([cli, phase, '--space', String(space), '--ledger', ...freshness], '기업은행에서 검산 거래까지 입출금을 읽습니다.', 25000);
-    state = {inquiry:JSON.parse(output), duesChanged:false};
+    const inquiry = JSON.parse(output);
+    const previous = phase === 'read' ? load(session) : null;
+    const sameResult = previous?.inquiry?.queriedAt && previous.inquiry.queriedAt === inquiry.queriedAt &&
+      JSON.stringify(previous.inquiry.checkpoint) === JSON.stringify(inquiry.checkpoint);
+    state = sameResult ? {...previous,inquiry} : {inquiry,duesChanged:false};
     store(session, state);
   }
   if (!state?.inquiry?.complete) throw new Error(JSON.stringify(state?.inquiry?.issues ?? ['보관된 조회 결과가 없습니다.']));
@@ -157,14 +194,24 @@ return async function run({phase, space, checkpoint, classifications, production
   if (job?.existingSubmissionAt && inquiry.queriedAt !== job.existingSubmissionAt) {
     throw new Error('기존 조회 제출 시각과 수집한 결과의 시각이 다릅니다.');
   }
-  const input = await readBooks();
   const audit = phase === 'audit';
+  // If the bank append succeeded but the annual write failed, retain the
+  // confirmed dues year and UUID for this same inquiry on resume.
+  if (!scheduled && !audit) {
+    if (classifications !== undefined) {
+      state.classifications = classifications;
+      store(session,state);
+    }
+    classifications = state.classifications;
+  }
+  const input = await readBooks(inquiry.to);
   const base = {...input,inquiry,checkpoint:inquiry.checkpoint};
   const plan = audit ? {added:{bank:0,annual:0},unclassified:[],bank:{requests:[]},annual:{requests:[]}} :
     await calculate('plan',{...base,classifications});
   state.duesChanged ||= plan.duesChanged;
-  const pending = new Map((state.unclassified ?? []).map(item => [item.row,item]));
-  for (const item of plan.unclassified) pending.set(item.row,item);
+  const locationKey = item => (item.year ?? item.at.slice(0,4)) + '!' + item.row;
+  const pending = new Map((state.unclassified ?? []).map(item => [locationKey(item),item]));
+  for (const item of plan.unclassified) pending.set(locationKey(item),item);
   state.unclassified = [...pending.values()];
   store(session, state);
   if (scheduled) {
@@ -178,9 +225,11 @@ return async function run({phase, space, checkpoint, classifications, production
   }
   // The snapshot above was read after the bank inquiry. Refresh both books after any write.
   const wroteBooks = !audit && (plan.bank.requests.length > 0 || plan.annual.requests.length > 0);
-  const updated = wroteBooks ? await readBooks() : input;
-  const closingBooks = {...updated, inquiry, checkpoint:inquiry.checkpoint,
-    settlement:{...updated.settlement,opening:updated.openingBalance,closing:inquiry.last.balance}};
+  const updated = wroteBooks ? await readBooks(inquiry.to) : input;
+  if (updated.annualBooks.some((tab,i) => tab.sheetId !== input.annualBooks[i].sheetId)) {
+    throw new Error('검산 중 거래 장부 탭 ID가 변경되었습니다.');
+  }
+  const closingBooks = {...updated, inquiry, checkpoint:inquiry.checkpoint};
   const {verified,comparison,scope,classification} = await calculate('verify',{...closingBooks, categories:!scheduled});
   const summary = {...verified, added:plan.added, queriedAt:inquiry.queriedAt, unclassified:state.unclassified};
   if (!scheduled) summary.annualClassification = classification;
@@ -194,6 +243,9 @@ return async function run({phase, space, checkpoint, classifications, production
     ledgerResult = JSON.parse(db.trim().split('\n').at(-1)).ledgerResult;
     if (!ledgerResult) throw new Error('검산 결과 파일 경로가 없습니다.');
   } catch (error) {
+    if (error.message.includes('회비 검산: 운영 원장 검산 후 신규 안내 보류')) {
+      return {complete:false, phase:'개발·운영 DB 검산 완료, 신규 안내 보류', retry:'resume'};
+    }
     if (scheduled) return {complete:false,phase:'장부 검산 완료, 개발·운영 DB 검산 미완료'};
     return {...summary, complete:false, phase:'장부 검산 완료, 홈페이지 DB 검산 미완료', dbError:error.message};
   }
@@ -205,13 +257,23 @@ return async function run({phase, space, checkpoint, classifications, production
     '검산 결과와 기존 미처리 명단으로 카카오톡 안내 계획을 준비합니다.'));
   }
   if (scheduled) {
-    const matchedRows = comparison.annual.matches.filter(match => match.transaction > 1).map(match => match.row);
-    const feeRows = scope.entries.flatMap(entry => entry.feeRows);
-    const unresolved = [...new Set([...matchedRows, ...feeRows, ...scope.unclassified.map(item => item.row)])].filter(row => {
-      const cells = updated.annual.values[row - updated.annual.firstRow];
-      return !cells?.[5] || (cells[5] === '회비수입' && !cells[12]) || scope.unclassified.some(item => item.row === row);
-    }).sort((a,b) => a-b);
-    const proof = await dailyStep('finish', {planHash:result.onboardingPlan.approval, unclassifiedRows:unresolved});
+    const matched = comparison.annual.matches.filter(match => match.transaction > 1);
+    const feeRows = scope.entries.flatMap(entry =>
+      entry.feeRows.map(row => ({year:Number(entry.at.slice(0,4)),row})));
+    const held = new Set(scope.unclassified.map(locationKey));
+    const pending = new Map();
+    for (const item of [...matched,...feeRows,...scope.unclassified]) {
+      const {year,row} = item;
+      const {annual} = updated.annualBooks.find(tab => tab.year === year);
+      const cells = annual.values[row - annual.firstRow];
+      if (!cells?.[5] || (cells[5] === '회비수입' && !cells[12]) || held.has(locationKey(item))) {
+        pending.set(locationKey(item),{year,row});
+      }
+    }
+    const locations = [...pending.values()].sort((a,b) => a.year-b.year || a.row-b.row);
+    const unresolved = [...new Set(locations.map(item => item.row))].sort((a,b) => a-b);
+    const proof = await dailyStep('finish', {planHash:result.onboardingPlan.approval, unclassifiedRows:unresolved,
+      ...(inquiry.from.slice(0,4) !== inquiry.to.slice(0,4) && {unclassifiedLocations:locations})});
     return {complete:true,phase:'검산 완료',...proof};
   }
   return result;

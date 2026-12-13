@@ -1,13 +1,6 @@
-export const POST_CATEGORY_NAMES = [
-  "notice",
-  "free",
-  "event",
-  "news",
-  "obituary",
-  "celebration",
-] as const;
-
-const POST_CATEGORY_NAME_SET = new Set<string>(POST_CATEGORY_NAMES);
+export function isPostCategoryName(name: string): boolean {
+  return name.trim() === name && name !== "" && name.toLowerCase() !== "all";
+}
 
 export type SelectablePostCategory = {
   name: string;
@@ -17,7 +10,7 @@ export type SelectablePostCategory = {
 export function isSelectablePostCategory(
   category: SelectablePostCategory | null | undefined,
 ): boolean {
-  return category?.isActive === true && POST_CATEGORY_NAME_SET.has(category.name);
+  return category?.isActive === true && isPostCategoryName(category.name);
 }
 
 export const isNoticeCategory = (name: string) => name === "obituary" || name === "celebration";

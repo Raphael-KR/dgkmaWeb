@@ -10,7 +10,7 @@ import { mcpOnly } from "./rights-kakao.mjs";
 const indexPath = join(home, "daily-plans.json");
 const schema = "dgkma.rights-daily/1";
 const sha = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
-const scopeOf = (plan) => digest(plan.ledger);
+const scopeOf = (plan) => digest(plan.ledgerWindow ?? plan.ledger);
 function canonical(hash) {
   if (!sha(hash)) throw new Error("계획 승인값 형식 오류");
   return join(home, "plans", hash + ".json");

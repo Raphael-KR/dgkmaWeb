@@ -1,8 +1,9 @@
+import { usePublicInfo } from "@/lib/use-public-info";
 import { usePublicPageSeo } from "@/lib/seo";
-import { ASSOCIATION_CONTACT } from "@shared/association";
 import { LegalPage } from "./legal-page";
 
 export default function Privacy() {
+  const { info, loading } = usePublicInfo();
   usePublicPageSeo("/privacy");
 
   return (
@@ -351,7 +352,9 @@ export default function Privacy() {
             <p className="font-medium">개인정보 보호책임자</p>
             <p>성명: 박종웅</p>
             <p>직책: 동국대학교한의과대학동문회 수석부회장</p>
-            <p>이메일: {ASSOCIATION_CONTACT.email}</p>
+            <p>
+              이메일: {info?.profile.contact.email ?? (loading ? "확인 중" : "문의처 확인 불가")}
+            </p>
           </div>
         </div>
       </section>
@@ -381,7 +384,9 @@ export default function Privacy() {
         <div className="bg-gray-50 p-4 rounded-lg">
           <p className="font-medium">동국대학교한의과대학동문회</p>
           <p className="text-gray-600">개인정보보호 담당자</p>
-          <p className="text-gray-600">이메일: {ASSOCIATION_CONTACT.email}</p>
+          <p className="text-gray-600">
+            이메일: {info?.profile.contact.email ?? (loading ? "확인 중" : "문의처 확인 불가")}
+          </p>
         </div>
       </section>
     </LegalPage>

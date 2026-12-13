@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
+import { duesLayout, uuidStartYear } from "./dues-year-config.mjs";
 
 const ledgerHeaders = [
   "거래일시",
@@ -12,7 +13,6 @@ const ledgerHeaders = [
 ];
 const memberHeader = /^회원명 \(20\d{2}년 직함\)$/;
 const sheetsEpoch = Date.UTC(1899, 11, 30);
-const lastClosedAccountingYear = 2025;
 const maxWon = 2_147_483_647;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const empty = (value) => value === undefined || value === null || value === "";
@@ -112,9 +112,11 @@ export function duesSheetSections(grid) {
     throw new Error("회비수입 I:J의 동문 UUID·회원명 열을 확인하세요.");
   }
   return {
-    rows: normalizeDuesRows(grid.map((row) => row.slice(0, 10))),
-    annualPivot: grid.slice(1).map((row) => row.slice(10, 14)),
-    memberPivot: grid.map((row) => row.slice(16, 26)),
+    rows: normalizeDuesRows(grid.map((row) => row.slice(0, duesLayout.annualStart))),
+    annualPivot: grid
+      .slice(1)
+      .map((row) => row.slice(duesLayout.annualStart, duesLayout.annualEnd)),
+    memberPivot: grid.map((row) => row.slice(duesLayout.memberStart, duesLayout.memberEnd)),
   };
 }
 
@@ -191,7 +193,7 @@ export function normalizeDuesRows(grid) {
       sourceKey,
       sheetRow,
     };
-    if (hasUuid && Number(occurredAt.slice(0, 4)) > lastClosedAccountingYear) {
+    if (hasUuid && Number(occurredAt.slice(0, 4)) >= uuidStartYear) {
       const uid = cells[8];
       if (
         !empty(uid) &&
@@ -441,7 +443,7 @@ export function buildDuesReceipts(rows, review) {
     }
     const allocations = [];
     const sourceRows = [];
-    const closed = Number(receivedOn.slice(0, 4)) <= lastClosedAccountingYear;
+    const closed = Number(receivedOn.slice(0, 4)) < uuidStartYear;
     let unallocatedYear = null;
     for (const line of batch) {
       const {

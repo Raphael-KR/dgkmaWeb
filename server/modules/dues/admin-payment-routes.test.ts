@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
 import session from "express-session";
+import type { PaymentSummary } from "@shared/contracts";
 import type { InsertPayment, Payment } from "@shared/schema";
 import { registerRoutes } from "../../routes";
 import { storage } from "../../storage";
 
-const validPayload = {
+const annualPayload = {
   userId: "00000000-0000-4000-8000-000000000041",
   amount: 50000,
   year: 2026,
@@ -17,7 +18,7 @@ const validPayload = {
 
 const storedPayment: Payment = {
   id: 77,
-  ...validPayload,
+  ...annualPayload,
   createdAt: new Date("2026-07-27T00:00:00.000Z"),
 };
 
@@ -63,7 +64,7 @@ async function startAdminPaymentServer() {
   };
 }
 
-test("Given an administrator, When a valid payment is posted, Then it returns the created payment", async (t) => {
+test("Given an administrator, When annual dues are posted manually, Then the ledger cannot be bypassed", async (t) => {
   const createPaymentCalls: InsertPayment[] = [];
   t.mock.method(storage, "createPayment", async (payment: InsertPayment) => {
     createPaymentCalls.push(payment);
@@ -75,21 +76,41 @@ test("Given an administrator, When a valid payment is posted, Then it returns th
     const response = await fetch(`${server.baseUrl}/api/payments`, {
       method: "POST",
       headers: { cookie: server.cookie, "content-type": "application/json" },
-      body: JSON.stringify(validPayload),
+      body: JSON.stringify(annualPayload),
     });
 
-    assert.equal(response.status, 201);
-    assert.deepEqual(await response.json(), {
-      id: 77,
-      userId: "00000000-0000-4000-8000-000000000041",
-      amount: 50000,
-      year: 2026,
-      type: "연회비",
-      status: "completed",
-      receiptUrl: null,
-      createdAt: "2026-07-27T00:00:00.000Z",
+    assert.equal(response.status, 400);
+    const body = await response.json();
+    assert.ok(body.errors.some((error: { path: string[] }) => error.path[0] === "type"));
+    assert.deepEqual(createPaymentCalls, []);
+  } finally {
+    await server.close();
+  }
+});
+
+test("An administrator reads the same ledger history as the member", async (t) => {
+  const { id, year, type, amount, status, createdAt } = storedPayment;
+  const summary: PaymentSummary = {
+    id,
+    year,
+    type,
+    amount,
+    status,
+    receivedOn: null,
+    createdAt: createdAt?.toISOString() ?? null,
+  };
+  const read = t.mock.method(storage, "getMemberPaymentHistory", async () => [summary]);
+  const server = await startAdminPaymentServer();
+  try {
+    const response = await fetch(server.baseUrl + "/api/payments/user/" + annualPayload.userId, {
+      headers: { cookie: server.cookie },
     });
-    assert.deepEqual(createPaymentCalls, [validPayload]);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), [summary]);
+    assert.deepEqual(
+      read.mock.calls.map((call) => call.arguments),
+      [[annualPayload.userId]],
+    );
   } finally {
     await server.close();
   }
@@ -120,7 +141,7 @@ test("Given an administrator, When amount is omitted, Then it returns validation
     const body = await response.json();
     assert.equal(body.message, "Invalid data");
     assert.ok(Array.isArray(body.errors));
-    assert.ok(body.errors.length > 0);
+    assert.ok(body.errors.some((error: { path: string[] }) => error.path[0] === "amount"));
     assert.equal(createPaymentCalls, 0);
   } finally {
     await server.close();

@@ -11,13 +11,12 @@ from .compare import mobile_key
 from .google_api import GoogleApiError
 from .production_compare import managed_changes
 from .reconcile import fingerprint
-from .roster_batch import _custom
-from .writes import READ_ONLY, _contact_source, _memberships, _snapshot
+from .writes import READ_ONLY, _contact_source, _custom, _memberships, _snapshot
 
 
 @contextmanager
 def _operations(state_dir):
-    # Use the same lock and phone key as the earlier sheet-based writer.
+    # Preserve the lock and phone keys used by historical creation records.
     directory = Path(state_dir)
     directory.mkdir(parents=True, mode=0o700, exist_ok=True)
     info = directory.lstat()

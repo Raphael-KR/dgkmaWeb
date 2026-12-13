@@ -37,8 +37,8 @@ export const PUBLIC_PAGES = {
       "동국대학교 한의과대학 졸업생을 위한 동문회 가입 절차와 자격 안내. 카카오 로그인으로 간편하게 시작하세요.",
   },
   "/about/dues": {
-    title: "2026년 회비 안내",
-    description: `2026년 ${SITE_NAME} 회비 금액과 납부 계좌, 권리회원 혜택을 안내합니다.`,
+    title: "회비 안내",
+    description: `${SITE_NAME} 회비 부과 기준과 납부 방법, 권리회원 혜택을 안내합니다.`,
   },
   "/about/condolence": {
     title: "회원 경조사 지원 안내(문자/화환/근조기)",

@@ -704,6 +704,7 @@ func questionAction(_ q: QuestionInput) throws -> String {
 }
 
 struct VerifiedInput: Decodable {
+  struct Location: Decodable, Hashable { let year, row: Int }
   struct Window: Decodable {
     let queriedAt: String
     let newCount: Int
@@ -712,6 +713,7 @@ struct VerifiedInput: Decodable {
   let window, scope: Window
   let bankAdded, annualAdded: Int
   let rows, previouslyOpen: [Int]
+  let locations, previouslyOpenLocations: [Location]?
 }
 struct VerifiedResult: Encodable {
   let status: String
@@ -727,10 +729,24 @@ func verified(_ proof: VerifiedInput) throws -> VerifiedResult {
       && proof.bankAdded <= s.newCount && proof.annualAdded <= s.newCount
   else { throw CoreFailure("invalid_counts") }
   guard proof.rows.allSatisfy({ $0 >= 4 }) else { throw CoreFailure("invalid_unclassified_rows") }
+  // Older receipts contain only row numbers. At a year boundary, the same
+  // row number can refer to two distinct transactions in different tabs.
+  let unresolved: Int
+  if let locations = proof.locations {
+    guard let previous = proof.previouslyOpenLocations,
+      let start = Int(w.from.at.prefix(4)), let end = Int(w.to.at.prefix(4)), start <= end,
+      Set(locations.map(\.row)) == Set(proof.rows),
+      previous.map(\.row) == proof.previouslyOpen,
+      (locations + previous).allSatisfy({ $0.row >= 4 && (start...end).contains($0.year) })
+    else { throw CoreFailure("invalid_unclassified_locations") }
+    unresolved = Set(locations + previous).count
+  } else {
+    unresolved = Set(proof.rows + proof.previouslyOpen).count
+  }
   return VerifiedResult(
     status: "verified", newTransactions: s.newCount, bankAdded: proof.bankAdded,
     annualAdded: proof.annualAdded,
-    unclassified: Set(proof.rows + proof.previouslyOpen).count)
+    unclassified: unresolved)
 }
 struct Coverage: Decodable {
   struct Row: Decodable {

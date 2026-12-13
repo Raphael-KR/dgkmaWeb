@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { developmentClient, sameReceipt } from "./dues-db-preview.mjs";
 import { bankKey, memberIdentity, uniqueRosterId } from "./dues-sync-plan.mjs";
 import { readDuesSheets } from "./dues-sheets.mjs";
+import { duesGridSections } from "./dues-year-config.mjs";
 import {
   hasLedgerReviewTime,
   lastVerifiedDeposit,
@@ -227,7 +228,7 @@ export async function runWorker(mode, input) {
   if (!["snapshot", "preview", "apply", "record-review", "verify"].includes(mode))
     throw new Error("개발 DB 실행 모드를 확인하세요.");
   const { grid, bank, unidentified } = await readDuesSheets(true);
-  const sourceVersion = hash([grid.map((r) => [r.slice(0, 14), r.slice(16, 26)]), bank]);
+  const sourceVersion = hash([grid.map(duesGridSections), bank]);
   if (mode !== "snapshot" && sourceVersion !== input.sourceVersion)
     throw new Error("대조 도중 구글 장부가 바뀌었습니다. 현재 원장으로 다시 실행하세요.");
   const applyReceipts = mode === "apply";
@@ -320,40 +321,6 @@ export async function runWorker(mode, input) {
     if (write && reviewTimeInstalled && checkedThrough)
       await recordVerifiedLedgerReview(client, checkedThrough);
     const recordedThrough = await readLedgerReview(client);
-    let onboarding, currentRights;
-    if (mode === "verify" && input.checkCurrent?.ids?.length) {
-      const memberChecks = await import("./rights-ledger-members.mjs");
-      currentRights = await memberChecks.currentRights(
-        client,
-        input.checkCurrent.ids,
-        input.checkCurrent.on,
-      );
-    }
-    if (mode === "verify" && input.onboarding) {
-      const { assessedBatch } = await import("./rights-ledger-members.mjs");
-      onboarding = await assessedBatch(client, input.onboarding, bank, input.receipts);
-      if (currentRights?.length) onboarding.currentRights = currentRights;
-      const candidates = new Set(
-        [...onboarding.members, ...(currentRights ?? [])].map((m) => m.id),
-      );
-      const priorYear = Number(input.onboarding.queriedAt.slice(0, 4)) - 1;
-      onboarding.priorYearPayers = [
-        ...new Set(
-          input.receipts.flatMap((r) =>
-            r.allocations
-              .filter((a) => a.year === priorYear && a.amount > 0 && candidates.has(a.userId))
-              .map((a) => a.userId),
-          ),
-        ),
-      ].sort();
-    }
-    let pendingResults;
-    if (mode === "verify" && input.pendingWindows) {
-      const { assessedBatch } = await import("./rights-ledger-members.mjs");
-      pendingResults = [];
-      for (const window of input.pendingWindows)
-        pendingResults.push(await assessedBatch(client, window, bank, input.receipts));
-    }
     await client.query("COMMIT");
     return {
       added,
@@ -361,9 +328,6 @@ export async function runWorker(mode, input) {
       checkedThrough,
       recordedThrough,
       reviewTimeInstalled,
-      onboarding,
-      pendingResults,
-      currentRights,
       changedRows: [...changes.added, ...changes.corrected].map((r) => input.proofs[r.receiptKey]),
       receipts: input.receipts.length,
       unidentified,

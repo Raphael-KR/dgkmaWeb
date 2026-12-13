@@ -1,25 +1,22 @@
 import { accountingCore } from '../../../../scripts/lib/accounting-core.mjs';
 import { compareBooks, keyOf, ledgerEntries } from '../../dgkma-bank-ledger/scripts/compare-ibk.mjs';
 import { day, timestamp, won, serial } from '../../dgkma-bank-ledger/scripts/ibk-transactions.mjs';
-
-const bankId = 1769184386;
-const annualId = 766788766;
-const books = {
-  bank: '1d9C3cMd_0MomQtF5cfAk-9doVKRxsy8OKiO1MqvYqA0',
-  annual: '1aStEZeCSHIUqS4W81umlW8B3pMCJpx-u5Oe_IHcD49k',
-};
+import {
+  annualSpreadsheetId, bankSheetId as bankId, bankSpreadsheetId, firstMemberPivotYear, ledgerYearConfig, uuidStartYear,
+} from '../../../../scripts/lib/dues-year-config.mjs';
+import { annualLocation, prepareBooks } from './ledger-years.mjs';
 
 function ledger(input, to) {
   day(to);
-  if (!to.startsWith('2026-')) throw new Error('2026년 장부 설정입니다. 새 회계연도의 장부와 결산 범위를 지정하세요.');
   return Object.fromEntries(['bank', 'annual'].map(type => {
-    const {found, issues} = ledgerEntries(input[type], type, '2026-01-01', to);
+    const {found, issues} = ledgerEntries(input[type], type, uuidStartYear + '-01-01', to);
     if (issues.length || !found.length) throw new Error(type + ' 실거래 확인: ' + issues.join(', '));
     return [type, found];
   }));
 }
 
-export function checkpointInput(input, to) {
+export function checkpointInput(raw, to) {
+  const input = prepareBooks(raw,to);
   const {bank, annual} = ledger(input, to);
   const point = r => ({at:timestamp(r.at), amount:won(r.amount), balance:won(r.balance)});
   const saved = input.checkpoint ? point(input.checkpoint) : null;
@@ -50,17 +47,41 @@ function bankFooter(input, last) {
   return footer;
 }
 
+// A transaction date selects the tab. A different dues year must have
+// independent evidence. The website QUERY expects the canonical H-cell text.
+function evidence(row, explicit) {
+  const year = Number(row.at.slice(0,4));
+  const token = /(?<!\d)(?:(?:20)?\d{2}년도?|전년도?|작년|지난해|내년|다음해|차년도?|금년도?|올해)분?/g;
+  const text = [row.description,row.bankMemo,explicit?.memo].map(label);
+  const hints = new Set();
+  const indicatedYear = v => {
+    if (/^(전년|작년|지난해)/.test(v)) return year - 1;
+    if (/^(내년|다음해|차년)/.test(v)) return year + 1;
+    if (/^(금년|올해)/.test(v)) return year;
+    const n = Number.parseInt(v,10);
+    return n < 100 ? 2000 + n : n;
+  };
+  for (const value of text) {
+    for (const hint of value.match(token) ?? []) hints.add(indicatedYear(hint));
+  }
+  const ambiguous = hints.size > 1 || (!hints.size && text.some(v => /선납|미납|소급|이월|전년|차년|\d{2}분|(?<!\d)20\d{2}(?!\d)/.test(v)))
+    || (explicit?.memo && !hints.size && text[2] !== '회비');
+  const duesYear = hints.size ? [...hints][0] : year;
+  const description = text[0].replace(token,'').replace(/선납/g,'');
+  return {ambiguous,duesYear,description};
+}
+
 export function bookingInput(rows,input) {
   return {
     candidateRows:input.annual.values.flatMap((row,index) => {
       if (row[5] !== '회비수입' || !row[12]) return [];
-      const m = String(row[4]).match(/^(\d+기\s+\S+)\s+/);
+      const m = String(row[4]).match(/^(\d+기\s+\S+)(?:\s|$)/);
       return m ? [{index,id:row[12],label:label(m[1])+'회비'}] : [];
     }),
     explicitKeys:(input.classifications ?? []).map(keyOf),
     incoming:rows.map(r => {
-      const memo = label(r.description);
-      return {key:keyOf({...r,amount:r.credit-r.debit}),label:r.credit && /^\d+기.+회비$/.test(memo) ? memo : null};
+      const {description:memo,ambiguous} = evidence(r);
+      return {key:keyOf({...r,amount:r.credit-r.debit}),label:r.credit && !ambiguous && /^\d+기.+회비$/.test(memo) ? memo : null};
     }),
   };
 }
@@ -69,12 +90,30 @@ export function appendInput(compared) {
   return ['bank','annual'].map(name => ({name,matches:compared[name].matches.length,missing:compared[name].missing}));
 }
 
-export function planLedger(input, compare = compareBooks, getPoint = checkpointFor, getIndices = parts => accountingCore('append', parts), classify = value => accountingCore('bookings', value)) {
-  const {inquiry, checkpoint} = input;
+export function planLedger(raw, compare = compareBooks, getPoint = checkpointFor, getIndices = parts => accountingCore('append', parts), classify = value => accountingCore('bookings', value)) {
+  const {inquiry, checkpoint} = raw;
   if (!inquiry?.throughCheckpoint || !inquiry.complete || !checkpoint ||
-      keyOf(getPoint(input, inquiry.to)) !== keyOf(checkpoint) || inquiry.from !== timestamp(checkpoint.at).slice(0, 10)) {
+      keyOf(getPoint(raw, inquiry.to)) !== keyOf(checkpoint) || inquiry.from !== timestamp(checkpoint.at).slice(0, 10)) {
     throw new Error('기준 거래부터 은행 조회 종료까지의 검산 자료가 필요합니다.');
   }
+  const input = prepareBooks(raw);
+  const keys = new Set();
+  let previous;
+  for (const row of inquiry.transactions) {
+    const amount = row.credit - row.debit;
+    const key = keyOf({...row,amount});
+    if (timestamp(row.at) !== row.at || row.at.slice(0,10) > inquiry.to ||
+        (previous && (previous.at > row.at || previous.balance + amount !== row.balance)) ||
+        keys.has(key)) throw new Error('중복 거래 또는 거래시각·연속 잔액 불일치');
+    keys.add(key);
+    previous = row;
+  }
+  if (!previous || keyOf(inquiry.last) !== keyOf({...previous,amount:previous.credit - previous.debit}) ||
+      keyOf(checkpoint) !== keyOf({...inquiry.transactions[0],amount:inquiry.transactions[0].credit - inquiry.transactions[0].debit})) {
+    throw new Error('은행 조회의 첫 거래와 마지막 거래를 확인하세요.');
+  }
+  const classified = (input.classifications ?? []).map(keyOf);
+  if (new Set(classified).size !== classified.length) throw new Error('같은 거래에 복수의 분류가 있습니다.');
   const compared = compare({...input, settlement:undefined});
   if (compared.issues.length || [compared.bank, compared.annual].some(b => b.extraRows.length || b.conflicts.length)) {
     throw new Error(JSON.stringify(compared));
@@ -84,15 +123,7 @@ export function planLedger(input, compare = compareBooks, getPoint = checkpointF
     indices.map(number => inquiry.transactions[number - 1]));
   const bankLast = bank.at(-1);
   const previousSequence = won(cellsAt(input.bank, bankLast.row)[0]);
-  const lastAnnualOffset = input.annual.values.findLastIndex(r => timestamp(r[0]) && r[1] !== '이월');
-  const firstAnnual = input.annual.firstRow + lastAnnualOffset + 1;
-  const next = input.annual.values.slice(lastAnnualOffset + 1, lastAnnualOffset + 1 + annualRows.length);
-  if (annualRows.length && (firstAnnual + annualRows.length - 1 > input.annualGridRows ||
-      !next.every(r => [...r.slice(0, 8), r[12], r[13]].every(c => c == null || c === '')) ||
-      annualRows[0].at < timestamp(input.annual.values[lastAnnualOffset][0]))) {
-    throw new Error('연도 장부의 시간순 기입 위치, 빈 입력 범위 또는 이월행을 확인하세요.');
-  }
-  const out = {bank:{spreadsheet_id:books.bank, requests:[]}, annual:{spreadsheet_id:books.annual, requests:[]}};
+  const out = {bank:{spreadsheet_id:bankSpreadsheetId, requests:[]}, annual:{spreadsheet_id:annualSpreadsheetId, requests:[]}};
   const footer = bankFooter(input, bankLast);
   if (bankRows.length) {
     const b = out.bank.requests;
@@ -127,26 +158,77 @@ export function planLedger(input, compare = compareBooks, getPoint = checkpointF
       .replace(/조회종료일자:\d{4}-\d{2}-\d{2}/, '조회종료일자:' + to);
     out.bank.requests.push(update(bankId, 2, 1, [[header]]));
   }
-  const bookings = classify(bookingInput(annualRows,input)).map(({explicit,inferred}) => {
-    if (explicit != null) return input.classifications[explicit];
-    if (inferred == null) return null;
+  const bookings = classify(bookingInput(annualRows,input)).map(({explicit,inferred}, i) => {
+    const booking = explicit == null ? null : input.classifications[explicit];
+    if (booking && booking.category !== '회비수입') return booking;
+    if (!booking && inferred == null) return null;
+    const {ambiguous,duesYear} = evidence(annualRows[i],booking);
+    if (ambiguous) {
+      if (booking) throw new Error('거래의 귀속연도와 수동 분류 근거를 확인하세요.');
+      return null;
+    }
+    const memo = duesYear + '년도 회비';
+    if (input.annualBooks && (!input.pivots?.annual.includes(memo) ||
+        (duesYear >= firstMemberPivotYear && !input.pivots?.member.includes(memo)))) {
+      throw new Error(memo + '를 회비수입 피벗 필터에 포함한 뒤 기장하세요.');
+    }
+    if (booking) return {...booking,memo};
     const row = input.annual.values[inferred];
-    return {content:row[4],category:'회비수입',memo:'2026년도 회비',uuid:row[12]};
+    // A confirmed identity can carry over. An officer title cannot.
+    const labels = new Set(input.annual.values.filter(cells =>
+      cells[12] === row[12] && cells[5] === '회비수입' && cells[6] === memo
+    ).map(cells => cells[4]));
+    const content = labels.size === 1 ? [...labels][0] : String(row[4]).match(/^\d+기\s+\S+/)?.[0];
+    if (!content) return null;
+    return {content,category:'회비수입',memo,uuid:row[12]};
   });
-  const unclassified = annualRows.flatMap((r, i) => {
-    const b = bookings[i];
-    if (b?.category && (b.category !== '회비수입' || b.uuid)) return [];
-    return [{row:firstAnnual + i, at:r.at, amount:r.credit - r.debit, description:r.description}];
-  });
-  if (annualRows.length) {
-    out.annual.requests.push(update(annualId, firstAnnual, 2, annualRows.map((r, i) => [
-      serial(r.at), r.credit ? '수입' : '지출', r.credit - r.debit, r.balance,
-      bookings[i]?.content ?? r.description, bookings[i]?.category, bookings[i]?.memo, '기업',
-    ])));
-    out.annual.requests.push(update(annualId, firstAnnual, 14, bookings.map(x => [x?.uuid])));
+  const unclassified = [];
+  const tabs = input.annualBooks ?? [{...input,...ledgerYearConfig(to.slice(0,4))}];
+  let planned = 0;
+  for (const [i,tab] of tabs.entries()) {
+    const {year,annual,sheetId} = tab;
+    const rows = annualRows.flatMap((r,index) => Number(r.at.slice(0,4)) === year ? [{r,b:bookings[index]}] : []);
+    const lastOffset = Math.max(0,annual.values.findLastIndex((r,index) =>
+      index > 0 && timestamp(r[0])?.slice(0,4) === String(year) && !/이월/.test(String(r[1]))));
+    const first = annual.firstRow + lastOffset + 1;
+    if (rows.length) {
+      const next = annual.values.slice(lastOffset + 1,lastOffset + 1 + rows.length);
+      if (first + rows.length - 1 > tab.annualGridRows ||
+          !next.every(r => [...r.slice(0,8),r[12],r[13]].every(c => c == null || c === '')) ||
+          (lastOffset && rows[0].r.at < timestamp(annual.values[lastOffset][0]))) {
+        throw new Error(year + ' 장부 시간순 입력 위치·빈 범위·이월행을 확인하세요.');
+      }
+      const following = input.balances?.[i+1];
+      if (following && rows.at(-1).r.balance !== following.opening) {
+        // Only the already reconciled numeric carry in a still-empty year
+        // can advance with this batch. Preserve formula cells and recheck.
+        const nextTab = tabs[i+1];
+        if (nextTab.annual.values.slice(1).some(row => timestamp(row[0])) || i + 2 < tabs.length) {
+          throw new Error('이후 거래가 있어 전기이월을 변경할 수 없습니다.');
+        }
+        if (!String(nextTab.openingCell).startsWith('=')) {
+          if (nextTab.openingCell !== following.opening) throw new Error('전기이월 원본 값을 확인하세요.');
+          out.annual.requests.push(update(nextTab.sheetId, 4, 4, [[rows.at(-1).r.balance]]));
+        }
+      }
+      out.annual.requests.push(update(sheetId, first, 2, rows.map(({r,b}) => [
+        serial(r.at), r.credit ? '수입' : '지출', r.credit - r.debit, r.balance,
+        b?.content ?? r.description, b?.category, b?.memo, '기업',
+      ])));
+      out.annual.requests.push(update(sheetId, first, 14, rows.map(({b}) => [b?.uuid])));
+      planned += rows.length;
+      for (const [index,{r,b}] of rows.entries()) {
+        if (!b?.category || b.category === '회비수입' && !b.uuid) {
+          unclassified.push({year,row:first + index,at:r.at,amount:r.credit-r.debit,description:r.description});
+        }
+      }
+    }
+    if (year < Number(inquiry.from.slice(0,4))) continue;
+    const through = year === Number(to.slice(0,4)) ? to : year + '-12-31';
+    const heading = through.split('-').map(Number).join('. ') + '. 조회 기준';
+    if (tab.annualHeading !== heading) out.annual.requests.push(update(sheetId, 1, 8, [[heading]]));
   }
-  const heading = to.split('-').map(Number).join('. ') + '. 조회 기준';
-  if (input.annualHeading !== heading) out.annual.requests.push(update(annualId, 1, 8, [[heading]]));
+  if (planned !== annualRows.length) throw new Error('거래연도별 기입 대상 누락');
   return {
     ...out,
     added:{bank:bankRows.length, annual:annualRows.length},
@@ -167,7 +249,8 @@ export function closingInput(input, compared) {
   };
 }
 
-export function verifyLedger(input, compare = compareBooks, close = value => accountingCore('closing',value)) {
+export function verifyLedger(raw, compare = compareBooks, close = value => accountingCore('closing',value)) {
+  const input = prepareBooks(raw);
   const compared = compare(input);
   const {matchesFooter, complete} = close(closingInput(input,compared));
   const last = input.inquiry.last;
@@ -175,7 +258,12 @@ export function verifyLedger(input, compare = compareBooks, close = value => acc
     const part = compared[type];
     part.matchedCount = part.matches.length;
     part.lastMatchedRow = part.matches.at(-1)?.row;
+    if (type === 'annual' && input.offsets && part.lastMatchedRow != null) {
+      const {year,row} = annualLocation(input,part.lastMatchedRow);
+      part.lastMatchedYear = year;
+      part.lastMatchedRow = row;
+    }
     delete part.matches;
   }
-  return {...compared, complete, matchesFooter, last, checkpoint:complete ? last : input.checkpoint};
+  return {...compared, balances:input.balances, complete, matchesFooter, last, checkpoint:complete ? last : input.checkpoint};
 }

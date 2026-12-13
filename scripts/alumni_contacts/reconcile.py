@@ -1,21 +1,18 @@
-"""Reconcile the alumni label using a fixed, reviewed UUID-to-contact plan."""
+"""Compare historical sheet UUIDs and verify saved mappings without changing contacts."""
 import argparse
 from collections import Counter, defaultdict
-import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import sys
-import time
 import unicodedata
 
 from .compare import _name_key, compare, mobile_key
 from .formats import people_card
-from .roster_batch import apply_batches
 from .roster_fields import changes
 from .roster_source import account, read_roster
-from .writes import _contact_source, _memberships
+from .writes import _memberships
 
 
 def digest(value):
@@ -131,56 +128,31 @@ def materialize(data, plan):
     return items, dict(fields)
 
 
-def plan_versions(items):
-    return {p["resourceName"]: fingerprint([_contact_source(p), fields]) for p, fields in items}
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["preview", "apply", "verify"])
+    parser.add_argument("mode", choices=["preview", "verify"])
     parser.add_argument("directory", type=Path)
     parser.add_argument("--proof", type=Path)
     args = parser.parse_args()
     os.umask(0o077)
     directory = args.directory
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     plan_path = directory / "plan.json"
     if args.mode == "preview":
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         data = read(account())
         plan = fixed_plan(data, args.proof)
         items, fields = materialize(data, plan)
-        plan["pending_versions"] = plan_versions(items)
         with plan_path.open("x") as f:
             json.dump(plan, f, ensure_ascii=False)
-        print(json.dumps(dict(eligible=len(items), fields=fields,
+        print(json.dumps(dict(differences=len(items), fields=fields,
               mapping=Counter(m["basis"] for m in plan["bindings"].values())), ensure_ascii=False), flush=True)
         return
     plan = json.loads(plan_path.read_text())
-    if args.mode == "verify":
-        data = read(account())
-        items, fields = materialize(data, plan)
-        print(json.dumps(dict(members=len(plan["bindings"]), remaining=len(items), fields=fields,
-                              outside=len(plan["outside"]), press=sum(plan["press"] in _memberships(p) for p in data[1].values()))), flush=True)
-        require(not items, "주소록에 반영할 변경이 남았습니다.")
-        return
-    api = account(write=True)
-    with (api.token_path.parent / "operations.jsonl").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        data = read(api)
-        items, fields = materialize(data, plan)
-        require(all(plan["pending_versions"].get(rid) == version for rid, version in plan_versions(items).items()),
-                "미반영 카드의 버전이나 변경값이 미리보기와 달라졌습니다.")
-        with (directory / "checkpoint.jsonl").open("a") as log:
-            verified = 0
-            def record(event, resources):
-                nonlocal verified
-                log.write(json.dumps([int(time.time()), event, resources]) + "\n")
-                log.flush()
-                os.fsync(log.fileno())
-                if event == "verified":
-                    verified += len(resources)
-                    print(f"검증 {verified}/{len(items)}", flush=True)
-            apply_batches(api, items, plan["group"], plan["press"], record)
+    data = read(account())
+    items, fields = materialize(data, plan)
+    print(json.dumps(dict(members=len(plan["bindings"]), remaining=len(items), fields=fields,
+                          outside=len(plan["outside"]), press=sum(plan["press"] in _memberships(p) for p in data[1].values()))), flush=True)
+    require(not items, "이전 명부 시트와 주소록에 차이가 있습니다.")
 
 
 if __name__ == "__main__":

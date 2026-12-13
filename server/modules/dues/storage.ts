@@ -1,5 +1,10 @@
-import { payments, type Payment, type InsertPayment, type MembershipStatus } from "@shared/schema";
-import { and, desc, eq, ne } from "drizzle-orm";
+import {
+  insertPaymentSchema,
+  payments,
+  type Payment,
+  type InsertPayment,
+  type MembershipStatus,
+} from "@shared/schema";
 import type { PaymentSummary } from "@shared/contracts";
 import { readAnnualMembership } from "./annual-membership";
 import { db, pool } from "../../db";
@@ -18,6 +23,7 @@ export class DuesStorage implements DuesStorageContract {
          FROM public.payments p
          LEFT JOIN public.dues_receipts r ON r.id = p.dues_receipt_id
         WHERE p.user_id = $1
+          AND (p.type <> '연회비' OR (p.status = 'ledger_staged' AND r.id IS NOT NULL))
         ORDER BY coalesce(r.received_on, (p.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Seoul')::date) DESC NULLS LAST,
                  p.id DESC`,
       [userId],
@@ -28,16 +34,11 @@ export class DuesStorage implements DuesStorageContract {
     }));
   }
 
-  async getPaymentsByUser(userId: string): Promise<Payment[]> {
-    return await db
-      .select()
-      .from(payments)
-      .where(and(eq(payments.userId, userId), ne(payments.status, "ledger_staged")))
-      .orderBy(desc(payments.createdAt));
-  }
-
   async createPayment(insertPayment: InsertPayment): Promise<Payment> {
-    const [payment] = await db.insert(payments).values(insertPayment).returning();
+    const [payment] = await db
+      .insert(payments)
+      .values(insertPaymentSchema.parse(insertPayment))
+      .returning();
     return payment;
   }
 

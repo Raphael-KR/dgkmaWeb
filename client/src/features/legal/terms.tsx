@@ -1,8 +1,9 @@
 import { usePublicPageSeo } from "@/lib/seo";
-import { ASSOCIATION_CONTACT } from "@shared/association";
+import { usePublicInfo } from "@/lib/use-public-info";
 import { LegalPage } from "./legal-page";
 
 export default function Terms() {
+  const { info, loading } = usePublicInfo();
   usePublicPageSeo("/terms");
 
   return (
@@ -197,7 +198,9 @@ export default function Terms() {
         <h3 className="text-lg font-semibold mb-3 tp-text-body">문의 연락처</h3>
         <div className="bg-gray-50 p-4 rounded-lg">
           <p className="font-medium">동국대학교한의과대학동문회</p>
-          <p className="text-gray-600">이메일: {ASSOCIATION_CONTACT.email}</p>
+          <p className="text-gray-600">
+            이메일: {info?.profile.contact.email ?? (loading ? "확인 중" : "문의처 확인 불가")}
+          </p>
         </div>
       </section>
     </LegalPage>

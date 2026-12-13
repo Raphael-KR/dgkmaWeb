@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { auditLedgerCategories } from "./ledger-classification.mjs";
+import { annualSpreadsheetId as annualBook, resolveAnnualSheet } from "./dues-year-config.mjs";
 
 export const accountingPage = "41e2225d9c4d81c09c9accbf9c91f965";
-const annualBook = "1aStEZeCSHIUqS4W81umlW8B3pMCJpx-u5Oe_IHcD49k";
 
 // One signed-in, read-only tool context. No model turn is started.
 async function withAccountingReader(read) {
@@ -123,8 +123,7 @@ export function fetchAccountingSources(year) {
     if (
       result?.spreadsheetId !== annualBook ||
       result.sheets.length !== 1 ||
-      sheet.properties.title !== year ||
-      !Number.isInteger(sheet.properties.sheetId)
+      resolveAnnualSheet(result.sheets, year).sheetId !== sheet.properties.sheetId
     ) {
       throw new Error("ledger_sheet_mismatch");
     }
