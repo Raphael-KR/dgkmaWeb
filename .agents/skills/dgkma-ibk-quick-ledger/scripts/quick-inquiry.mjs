@@ -7,6 +7,15 @@ const inquiryPath = '/uib/jsp/guest/qcs/qcs10/qcs1010/PQCS101000_i.jsp';
 
 export const inquiryUrl = bankOrigin + inquiryPath;
 
+// A background Ego tab may report a viewport smaller than the bank keypad.
+// CDP device metrics apply to the current browser round only.
+export async function ensureInquiryViewport(page) {
+  if (page.openedBy !== 'agent' || await page.url() !== inquiryUrl) return;
+  const small = await page.evaluate(() => innerWidth < 800 || innerHeight < 900);
+  if (small) await page.cdp('Emulation.setDeviceMetricsOverride',
+    {width:1200,height:1100,deviceScaleFactor:1,mobile:false});
+}
+
 export function readAccountDetails() {
   const settings = parseEnv(readFileSync(new URL('../.env.local', import.meta.url), 'utf8'));
   const accountNumber = settings.IBK_ACCOUNT_NUMBER;
@@ -20,6 +29,7 @@ export function readAccountDetails() {
 
 // keyCenters contains all ten visible buttons in numeric order, in viewport CSS pixels.
 export async function enterAccountPassword(page, keyCenters) {
+  await ensureInquiryViewport(page);
   const { accountNumber } = readAccountDetails();
   const keypad = await page.evaluate(({ origin, path, account }) => {
     if (location.origin !== origin || location.pathname !== path) return null;
@@ -52,14 +62,17 @@ export async function enterAccountPassword(page, keyCenters) {
   }
   if (seen.size !== 10) throw new Error('같은 버튼 위치가 두 번 지정되었습니다.');
 
-  let output;
+  let output, failureStatus;
   try {
     output = execFileSync('/usr/bin/security', [
       'find-generic-password', '-s', 'dgkma-ibk-quick-inquiry', '-a', 'general-ledger', '-w',
     ], { stdio: ['ignore', 'pipe', 'ignore'] });
   } catch (error) {
-    throw new Error('일반회계 키체인 항목에 접근하지 못했습니다. OS 상태 ' + (error.status ?? error.code ?? '미확인'));
+    // The raw subprocess error can include stdout. Retain only its OS status.
+    failureStatus = error.status ?? error.code ?? '미확인';
   }
+  if (!output) throw new Error('일반회계 키체인 항목에 접근하지 못했습니다. OS 상태 ' +
+    failureStatus, {cause:{status:failureStatus}});
 
   try {
     let end = output.length;
@@ -86,6 +99,7 @@ export async function enterAccountPassword(page, keyCenters) {
 
 // keyCenters contains the current visible keypad's ten buttons in numeric order.
 export async function enterBusinessNumber(page, keyCenters) {
+  await ensureInquiryViewport(page);
   const { accountNumber, businessNumberLast7 } = readAccountDetails();
   const keypad = await page.evaluate(({ origin, path, account }) => {
     if (location.origin !== origin || location.pathname !== path) return null;

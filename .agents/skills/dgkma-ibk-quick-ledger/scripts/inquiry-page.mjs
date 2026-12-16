@@ -1,4 +1,5 @@
-import { inquiryUrl, readAccountDetails } from './quick-inquiry.mjs';
+import { ensureInquiryViewport, inquiryUrl, readAccountDetails } from './quick-inquiry.mjs';
+export { ensureInquiryViewport };
 import { parseGrid, report, won } from '../../dgkma-bank-ledger/scripts/ibk-transactions.mjs';
 
 export async function formStatus(page) {
@@ -39,6 +40,7 @@ export async function prepare(page, range) {
   if (await page.url() !== inquiryUrl) await page.goto(inquiryUrl);
   if (await page.url() !== inquiryUrl) throw new Error('기업은행 빠른조회 주소를 확인하세요.');
   await page.reload();
+  await ensureInquiryViewport(page);
   await page.waitForSelector('#in_cus_acn', { state: 'visible' });
   if (await page.url() !== inquiryUrl) throw new Error('기업은행 빠른조회 주소를 확인하세요.');
   await page.fill('#in_cus_acn', readAccountDetails().accountNumber);
@@ -163,8 +165,32 @@ async function throughCheckpoint(page, range, queriedAt) {
   };
 }
 
+async function bankNotice(page) {
+  return page.evaluate(() => {
+    const notice = document.getElementById('n_attention2');
+    if (!notice?.getClientRects().length || getComputedStyle(notice).visibility !== 'visible' ||
+        !notice.innerText.includes('오류메시지')) return null;
+    const code = notice.querySelector('#spErrCodePop')?.innerText.trim();
+    if (code === 'ECBKEBK00219' && notice.innerText.includes('TouchEn Key')) return 'bank_keyboard_error';
+    return 'bank_dialog';
+  });
+}
+
+export async function canStartAfterPriorError(page) {
+  const url = await page.url();
+  if (url === 'about:blank' || url === 'chrome://new-tab-page/' || url === 'chrome://newtab/')
+    return page.openedBy === 'agent';
+  if (url !== inquiryUrl) return false;
+  const notice = await bankNotice(page);
+  if (notice && notice !== 'bank_keyboard_error') return false;
+  return page.evaluate(() => !document.querySelector('#grid_area-table .GMDataRow') &&
+    !/조회된.*없습니다|거래내역이 없습니다/.test(document.body.innerText));
+}
+
 export async function checkSubmit(page, range) {
   if (await page.url() !== inquiryUrl) throw new Error('기업은행 빠른조회 입력 화면을 확인하세요.');
+  const notice = await bankNotice(page);
+  if (notice) throw Error(notice);
   const status = await formStatus(page);
   if (!matches(status, range) || !status.ready) throw new Error('조회기간·계좌·두 가상키보드의 입력 완료 여부를 확인하세요.');
   const existing = await snapshotResult(page);
@@ -199,16 +225,24 @@ async function advance(page) {
   return actionable;
 }
 
-export async function collect(page, range, queriedAt) {
+export async function collect(page, range, queriedAt, onResponse) {
   await page.waitForFunction(() => {
+    const notice = document.getElementById('n_attention2');
+    if (notice?.getClientRects().length && getComputedStyle(notice).visibility === 'visible' &&
+        notice.innerText.includes('오류메시지')) return true;
     const el = document.getElementById('grid_area-table');
-    const text = document.body.innerText;
-    return !!el?.getClientRects().length && (!!el.querySelector('.GMDataRow') || /조회된.*없습니다|거래내역이 없습니다/.test(text));
+    if (!el?.getClientRects().length) return false;
+    const hasTransaction = [...el.querySelectorAll('.GMDataRow')].some(row =>
+      row.getClientRects().length && /\d{4}[-./]\d{1,2}[-./]\d{1,2}\s+\d{1,2}:\d{2}:\d{2}/.test(row.innerText));
+    return hasTransaction || /조회된.*없습니다|거래내역이 없습니다/.test(document.body.innerText);
   }, undefined, { timeout: 15000 });
   const url = new URL(await page.url());
   if (url.origin !== new URL(inquiryUrl).origin || !url.pathname.startsWith('/uib/jsp/guest/qcs/')) throw new Error('기업은행 빠른조회 결과 화면을 확인하세요.');
   const state = await formStatus(page);
   if (state.from !== '--' && !matches(state, range)) throw new Error('현재 화면과 요청한 계좌·기간이 일치하지 않습니다.');
+  const notice = await bankNotice(page);
+  if (notice) throw Error(notice);
+  onResponse?.();
   if (range.checkpoint) return throughCheckpoint(page, range, queriedAt);
   const transactions = [], issues = [], seen = new Set();
   let first, pageData = await snapshotResult(page), unprovenScroll = false, count = null;

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { accountingCore } from "./lib/accounting-core.mjs";
 import { randomUUID } from "node:crypto";
-import { link, mkdir, readFile, readdir, unlink } from "node:fs/promises";
+import { constants, link, mkdir, open, readFile, readdir, unlink } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -29,7 +29,7 @@ async function optional(path) {
   try {
     return await readJson(path);
   } catch (error) {
-    if (error.code === "ENOENT") return null;
+    if (error.code === "ENOENT") return undefined;
     throw error;
   }
 }
@@ -232,6 +232,93 @@ export async function verifyDailyProof(job, window, proof, now = new Date()) {
     }),
   });
 }
+// A worker report is not bank evidence. Accept only milestones written for this exact intent.
+const submissionReasons = new Map([
+  ["button_checked", ["none", "button_not_ready"]],
+  ["submission_intent_recorded", ["none", "click_not_sent", "click_unconfirmed", "bank_dialog"]],
+  ["click_confirmed", ["none", "bank_response_unconfirmed"]],
+  ["bank_response_received", ["none", "bank_dialog", "bank_keyboard_error", "result_collection_failed"]],
+  ["bank_result_read", ["none"]],
+]);
+
+async function readSubmissionStatus(file, space, page, submittedAt) {
+  let record;
+  try {
+    record = await readJson(file + ".submitted.status.json");
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+  requireMatch(
+    record?.schema === "dgkma.ibk-submit/1" &&
+      typeof record.space === "string" &&
+      record.space === space &&
+      /^p\d+$/.test(record.page) &&
+      record.page === page &&
+      record.submittedAt === submittedAt &&
+      new Date(submittedAt).toISOString() === submittedAt &&
+      submissionReasons.get(record.stage)?.includes(record.reason) &&
+      [1, 2].includes(record.attempt),
+    "submission_status_mismatch",
+  );
+  const { stage, reason, attempt } = record;
+  // The skill can include its event trail. Never forward it or the workspace identifiers.
+  if (Object.hasOwn(record, "events")) {
+    const last = Array.isArray(record.events) && record.events.at(-1);
+    requireMatch(
+      last?.stage === stage && last.reason === reason && last.attempt === attempt,
+      "submission_event_mismatch",
+    );
+  }
+  return { stage, reason, attempt };
+}
+
+const preparationReasons = new Set([
+  "previous_submission_unresolved",
+  "previous_window_unverified",
+  "browser_user_control",
+  "bank_workspace_unavailable",
+  "bank_prepare_failed",
+  "sheets_unavailable",
+  "books_unverified",
+]);
+
+// A preparation failure explains a stop, never a submission or permission to retry.
+async function readPreparationReason(job, now) {
+  let file;
+  try {
+    file = await open(
+      attachment(job, "prepare"),
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+  } catch (error) {
+    if (error.code === "ENOENT") return "opening_unconfirmed";
+    throw error;
+  }
+  try {
+    const info = await file.stat();
+    requireMatch(
+      info.isFile() && info.uid === process.getuid() && (info.mode & 0o7777) === 0o600,
+      "invalid_preparation_file",
+    );
+    const record = JSON.parse(await file.readFile("utf8"));
+    requireMatch(
+      record?.schema === "dgkma.ibk-prepare/1" &&
+        record.requestId === job.requestId &&
+        record.startedAt === job.startedAt &&
+        record.stage === "request_reserved" &&
+        preparationReasons.has(record.reason) &&
+        typeof record.at === "string" &&
+        new Date(record.at).toISOString() === record.at,
+      "preparation_status_mismatch",
+    );
+    freshQuery(job, record.at, now);
+    return record.reason;
+  } finally {
+    await file.close();
+  }
+}
+
 // A submit marker is written before the bank click and may disappear after collection.
 // Only an exact, current marker can authorize reading the previously submitted result.
 async function inspectPending(job, now) {
@@ -245,7 +332,10 @@ async function inspectPending(job, now) {
   try {
     const opening = await optional(attachment(job, "opening"));
     const window = await optional(attachment(job, "window"));
-    if (!opening) return pending(window ? "evidence_conflict" : "opening_unconfirmed");
+    if (opening === undefined && window === undefined) {
+      return pending(await readPreparationReason(job, now));
+    }
+    if (!opening) return pending("evidence_conflict");
     requireMatch(/^[1-9]\d*$/.test(opening.space), "invalid_space");
     const from = checkpoint(opening.from);
     stage = "opening_bound";
@@ -283,8 +373,18 @@ async function inspectPending(job, now) {
     }
     const binding = submittedResultBinding(job, opening, submittedAt, now);
     stage = "submission_intent_recorded";
+    const progress = await readSubmissionStatus(file, opening.space, state.page, submittedAt);
+    if (!progress) return { ...pending("result_unverified", "read_existing_result"), binding };
+
+    stage = progress.stage;
+    const { reason, attempt } = progress;
+    // Only the skill may retry a proven pre-click failure, during the original invocation.
+    if (stage === "button_checked" || ["click_not_sent", "bank_dialog", "bank_keyboard_error"].includes(reason)) {
+      return { ...pending(reason === "none" ? "submission_unconfirmed" : reason), attempt };
+    }
     return {
-      ...pending("result_unverified", "read_existing_result"),
+      ...pending(reason === "none" ? "result_unverified" : reason, "read_existing_result"),
+      attempt,
       binding,
     };
   } catch (error) {
@@ -295,8 +395,8 @@ async function inspectPending(job, now) {
 async function status(job, now) {
   const proof = await optional(attachment(job, "receipt"));
   if (proof) return verifyDailyProof(job, await readJson(attachment(job, "window")), proof, now);
-  const { lastConfirmedStage, reason, nextAction } = await inspectPending(job, now);
-  return { status: "pending", lastConfirmedStage, reason, nextAction };
+  const { lastConfirmedStage, reason, nextAction, attempt } = await inspectPending(job, now);
+  return { status: "pending", lastConfirmedStage, reason, nextAction, attempt };
 }
 
 // Called under the same process lock as the first worker, immediately before recovery.
