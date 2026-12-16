@@ -2,8 +2,16 @@ import { accountingCore } from "./accounting-core.mjs";
 import { spawnSync } from "node:child_process";
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { digest, home, readJson, serializeRecord, writeJson } from "./rights-onboarding-files.mjs";
-import { loadPlan } from "./rights-onboarding-plan.mjs";
+import {
+  digest,
+  home,
+  readJson,
+  readLedgerResult,
+  serializeRecord,
+  writeJson,
+} from "./rights-onboarding-files.mjs";
+import { loadPlan, makePlan } from "./rights-onboarding-plan.mjs";
+import { recheckClassifications } from "../general-ledger-review.mjs";
 import { executePlan } from "./rights-onboarding-run.mjs";
 import { mcpOnly } from "./rights-kakao.mjs";
 
@@ -73,7 +81,7 @@ export async function rememberWelcome(planHash, welcomeHash) {
   await writeJson(indexPath, index);
 }
 
-async function activePlans(index) {
+export async function activePlans(index) {
   const active = new Map(Object.entries(index.current));
   // Old completed batches predate registration. Their posting proof selects the reviewed
   // plan for readback without granting permission to send anything.
@@ -156,7 +164,7 @@ data = subprocess.check_output(['/usr/sbin/ioreg', '-a', '-n', 'Root', '-d', '1'
 sys.exit(0 if console_unlocked(plistlib.loads(data)) else 1)
 `;
 
-function consoleUnlocked() {
+export function consoleUnlocked() {
   if (process.platform !== "darwin") return false;
   const check = spawnSync("/usr/bin/python3", ["-c", macConsoleProbe], {
     stdio: "ignore",
@@ -198,9 +206,74 @@ function memberDecisions(result, approval) {
         : [],
   });
 }
-export async function runDaily({ lockFd, blockWrites }) {
-  const report = dailyReport(),
-    index = await registry(),
+// The caller already holds apply.lock. A plain status check must never enter this path.
+async function refreshHeldPlans(index, report) {
+  const candidates = [];
+  for (const [key, hash] of Object.entries(index.current)) {
+    if (index.approvals[hash]) continue;
+    try {
+      const { plan, hash: verified } = await loadPlan(canonical(hash));
+      if (hash !== verified || scopeOf(plan) !== key) throw new Error("plan_scope_mismatch");
+      if (
+        plan.people.length ||
+        !plan.held.length ||
+        !plan.held.every((item) => item.reason === "거래구분 미확인")
+      )
+        continue;
+      const { scope } = await readLedgerResult(plan.ledger);
+      if (digest(plan.held) === digest(scope.unclassified)) candidates.push({ hash, scope });
+    } catch {
+      // The normal plan loop below reports the invalid archive once.
+      continue;
+    }
+  }
+  const updates = await recheckClassifications(candidates);
+  for (const update of updates) {
+    try {
+      if (update.status === "rejected") throw update.reason;
+      if (!update.value) continue;
+      const { hash, scope } = update.value;
+      const project = join(home, "..", "..");
+      const checked = spawnSync(
+        process.execPath,
+        [
+          join(project, "scripts", "sync-dues-development.mjs"),
+          "--production",
+          "--verify",
+          "--onboarding-scope",
+          JSON.stringify(scope),
+        ],
+        { cwd: project, encoding: "utf8", timeout: 300_000, stdio: ["ignore", "pipe", "ignore"] },
+      );
+      if (checked.status !== 0) throw new Error("reassessment_unavailable");
+      const { ledgerResult } = JSON.parse(checked.stdout.trim().split("\n").at(-1));
+      const verified = await readLedgerResult(ledgerResult);
+      if (digest(verified.scope) !== digest(scope)) throw new Error("reassessment_window_changed");
+      if (verified.held.length) continue;
+      const next = await makePlan(ledgerResult);
+      const key = scopeOf(next.plan);
+      if (index.current[key] !== hash || index.approvals[next.hash] || next.plan.held.length)
+        continue;
+      await selectForDaily(next.plan, next.hash);
+    } catch {
+      // Do not lose another verified window when this source is unavailable.
+      report.failedPlans++;
+    }
+  }
+}
+
+export async function runDaily({ lockFd, blockWrites, refreshClassifications = false }) {
+  const report = dailyReport();
+  if (refreshClassifications) {
+    if (!blockWrites || !mcpOnly()) throw new Error("read_only_reassessment_required");
+    try {
+      await refreshHeldPlans(await registry(), report);
+    } catch {
+      // Keep the original holds visible even on a source outage.
+      report.failedPlans++;
+    }
+  }
+  const index = await registry(),
     active = await activePlans(index);
   const people = new Map(),
     welcomed = new Set();

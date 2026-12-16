@@ -1,7 +1,12 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { auditLedgerCategories } from "./ledger-classification.mjs";
-import { annualSpreadsheetId as annualBook, resolveAnnualSheet } from "./dues-year-config.mjs";
+import {
+  annualSpreadsheetId as annualBook,
+  bankSheetId,
+  bankSpreadsheetId,
+  resolveAnnualSheet,
+} from "./dues-year-config.mjs";
 
 export const accountingPage = "41e2225d9c4d81c09c9accbf9c91f965";
 
@@ -84,8 +89,10 @@ export function fetchAccountingChecklist() {
   return withAccountingReader((_request, tool) => fetchPage(tool));
 }
 
-function gridValues(grid, column) {
-  const blocks = grid.filter((block) => block.startRow === 2 && block.startColumn === column);
+function gridValues(grid, column, start = 2) {
+  const blocks = grid.filter(
+    (block) => block.startRow === start && (block.startColumn ?? 0) === column,
+  );
   if (blocks.length !== 1 || !Array.isArray(blocks[0].rowData))
     throw new Error("ledger_grid_missing");
   return blocks[0].rowData.map((row) =>
@@ -96,8 +103,7 @@ function gridValues(grid, column) {
   );
 }
 
-export function fetchAccountingSources(year) {
-  if (!/^20\d\d$/.test(year)) throw new Error("invalid_review_year");
+function withLedgerReader(read) {
   return withAccountingReader(async (request, tool) => {
     const name = "google_drive.get_spreadsheet_cells";
     let cursor, definition;
@@ -113,9 +119,59 @@ export function fetchAccountingSources(year) {
       : [];
     if (accounts.length !== 1 || !accounts[0].link_id)
       throw new Error("ledger_account_unconfirmed");
+    return read(tool, accounts[0].link_id, name);
+  });
+}
+
+// Read only the two workbooks. The IBK tab title changes with the last transaction.
+export function fetchReviewBooks(years) {
+  return withLedgerReader(async (tool, linkId, name) => {
+    const meta = await tool("google_drive.get_spreadsheet_metadata", {
+      spreadsheet_id: bankSpreadsheetId,
+      link_id: linkId,
+      charts_only: true,
+    });
+    const tabs = meta.sheets.filter((s) => s.properties.sheetId === bankSheetId);
+    if (tabs.length !== 1) throw new Error("bank_tab_unconfirmed");
+    async function cells(id, title, range, sheetId) {
+      const result = await tool(name, {
+        spreadsheet_id: id,
+        link_id: linkId,
+        ranges: ["'" + title.replaceAll("'", "''") + "'!" + range],
+        cell_fields: "effectiveValue",
+      });
+      if (
+        result.spreadsheetId !== id ||
+        result.sheets.length !== 1 ||
+        result.sheets[0].properties.title !== title ||
+        result.sheets[0].properties.sheetId !==
+          (sheetId ?? resolveAnnualSheet(result.sheets, title).sheetId)
+      )
+        throw new Error("ledger_sheet_mismatch");
+      return result.sheets[0].data;
+    }
+    const raw = await cells(bankSpreadsheetId, tabs[0].properties.title, "A4:J", bankSheetId);
+    const books = new Map();
+    for (const year of years) {
+      const data = await cells(annualBook, String(year), "B3:N");
+      const grid = gridValues(data, 1);
+      const values = grid.slice(1);
+      auditLedgerCategories(
+        values.map((r) => [r[0], r[1], r[2], r[5]]),
+        grid.map((r) => r.slice(8, 12)),
+      );
+      books.set(year, { firstRow: 4, values, year });
+    }
+    return { bank: { firstRow: 4, values: gridValues(raw, 0, 3) }, books };
+  });
+}
+
+export function fetchAccountingSources(year) {
+  if (!/^20\d\d$/.test(year)) throw new Error("invalid_review_year");
+  return withLedgerReader(async (tool, linkId, name) => {
     const result = await tool(name, {
       spreadsheet_id: annualBook,
-      link_id: accounts[0].link_id,
+      link_id: linkId,
       ranges: ["B3:D", "G3:G", "J3:M"].map((r) => "'" + year + "'!" + r),
       cell_fields: "effectiveValue",
     });

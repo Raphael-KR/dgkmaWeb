@@ -4,10 +4,10 @@ import { developmentClient } from "../lib/dues-db-preview.mjs";
 import { normalizeDuesRows } from "../lib/dues-source.mjs";
 import { annualSpreadsheetId as spreadsheetId, duesLayout } from "../lib/dues-year-config.mjs";
 
-// This is a one-time comparison of the reviewed 2026 sheet. Never roll forward by date.
+// Read the live 2026 sheet. Only the initial import is tied to the reviewed counts.
 const year = 2026;
 const notice = { title: "2026 권리회원 납부현황", sheetId: 291120261 };
-const expected = { members: 221, monthly: 49, fixed: 2, basis: 8 };
+const reviewedImport = { members: 221, monthly: 49, fixed: 2, basis: 8 };
 const headers = [
   "기수",
   "성명",
@@ -87,13 +87,13 @@ function parseNotices(grid) {
   stage = "notice-headers";
   requireMatch(headers.every((header, i) => normalized(grid[4]?.[i]) === normalized(header)));
   const result = new Map();
-  for (const [i, row] of grid.entries()) {
-    if (i < 5 || row.every(blank)) continue;
-    // The summary below the last individual line has no member UUID.
+  const rows = grid.slice(5).filter((row) => !row.every(blank));
+  for (const row of rows) {
+    // The footer moves when the office changes the notice list.
     if (
-      i === 226 &&
-      blank(row[14]) &&
-      /합계|총계|계$/.test(normalized(row[0]) + normalized(row[1]))
+      row === rows.at(-1) &&
+      [2, 3, 10, 11, 12, 13, 14].every((i) => blank(row[i])) &&
+      /^(?:합계|총계|계)$/.test(normalized(row[0]) + normalized(row[1]))
     )
       continue;
     stage = "notice-identity";
@@ -122,16 +122,18 @@ function parseNotices(grid) {
     result.set(member_id, { term, calculated: row.slice(4, 10) });
   }
   stage = "notice-coverage";
-  const count = (key) => [...result.values()].filter(({ term }) => term[key] != null).length;
-  requireMatch(
-    isDeepStrictEqual(expected, {
-      members: result.size,
-      monthly: count("monthly_amount"),
-      fixed: count("annual_fixed_amount"),
-      basis: count("basis"),
-    }),
-  );
+  requireMatch(result.size > 0);
   return result;
+}
+
+function coverage(notices) {
+  const count = (key) => [...notices.values()].filter(({ term }) => term[key] != null).length;
+  return {
+    members: notices.size,
+    monthly: count("monthly_amount"),
+    fixed: count("annual_fixed_amount"),
+    basis: count("basis"),
+  };
 }
 
 function totals() {
@@ -226,7 +228,7 @@ async function compare(client, { notices, source }) {
     unexpectedTerms: 0,
   };
   const summary = {
-    ...expected,
+    ...coverage(notices),
     stored: stored.size,
     zeroPaid: 0,
     outsideMembers: 0,
@@ -284,6 +286,14 @@ async function run(mode) {
     } = await client.query("SELECT current_database() AS db");
     requireMatch(target.db === "heliumdb");
     const snapshot = await readSheets();
+    if (write) {
+      stage = "notice-import-coverage";
+      const actual = coverage(snapshot.notices);
+      if (!isDeepStrictEqual(actual, reviewedImport)) {
+        console.error(JSON.stringify({ stage, expected: reviewedImport, actual }));
+        throw new Error("notice-check");
+      }
+    }
     stage = "transaction";
     await client.query(write ? "BEGIN" : "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     if (write) {

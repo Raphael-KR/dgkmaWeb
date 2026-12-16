@@ -1,14 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { day, timestamp, won } from '../../dgkma-bank-ledger/scripts/ibk-transactions.mjs';
 import { compareBooks, readWindows } from '../../dgkma-bank-ledger/scripts/compare-ibk.mjs';
 import { checkpointFor, planLedger, verifyLedger } from './ledger-plan.mjs';
+import { checkPriorWindow, separatePriorError } from './inquiry-state.mjs';
 
 const usage = 'inquiry.mjs prepare-ledger < books.json | prepare --from YYYY-MM-DD | submit/read --space N [--ledger] | plan-ledger/verify-ledger/ranges/compare < input.json';
 const browserModule = new URL('./inquiry-page.mjs', import.meta.url).href;
+const submitModule = new URL('./submission.mjs', import.meta.url).href;
 const stateDir = fileURLToPath(new URL('../../../../local-backups/.ibk-quick-inquiry/', import.meta.url));
 const marker = 'IBK_RESULT ';
 
@@ -35,13 +37,27 @@ function ego(body, args) {
   return packet.result;
 }
 
-const attach = 'const task=await taskSpace(opts.space); const page=task.page(opts.page);';
+const attach = [
+  'const task=await useTaskSpace("동문회 기업은행 빠른조회");',
+  'if(String(task.spaceId)!==String(opts.space))throw Error("bank_workspace_unavailable");',
+  'const page=(await task.pages()).find(p=>p.label===opts.page);',
+  'if(!page)throw Error("bank_workspace_unavailable");',
+].join('');
 const kstToday = () => new Intl.DateTimeFormat('sv-SE', { timeZone:'Asia/Seoul' }).format(new Date());
 const print = data => process.stdout.write(JSON.stringify(data) + '\n');
+
+function archiveIntent(intent) {
+  if (!existsSync(intent)) return;
+  const when = Date.parse(readFileSync(intent,'utf8').trim());
+  const statusFile = intent + '.status.json';
+  if (existsSync(statusFile)) renameSync(statusFile,intent + '.' + when + '.status.json');
+  unlinkSync(intent);
+}
 
 function main() {
   const {values,positionals} = parseArgs({ allowPositionals:true, options:{
     from:{type:'string'}, to:{type:'string'}, space:{type:'string'}, ledger:{type:'boolean'}, checkpoint:{type:'string'},
+    'queried-at':{type:'string'},
     'replace-existing':{type:'boolean'}, 'submitted-since':{type:'string'}, help:{type:'boolean',short:'h'},
   }});
   const [action] = positionals;
@@ -80,7 +96,14 @@ function main() {
     }
     const range = checkpoint ? {from:checkpoint.at.slice(0, 10), to, checkpoint} : {from:day(values.from), to};
     if (range.from > range.to) throw new Error('조회 시작일이 종료일보다 늦습니다.');
-    const ids = ego('const task=await taskSpace("동문회 기업은행 빠른조회");const page=(await task.pages())[0];if(!page)throw Error("작업 공간의 기존 탭을 확인하세요.");return {space:task.spaceId,page:page.label};',{});
+    const ids = ego([
+      'const name="동문회 기업은행 빠른조회";',
+      'const entry=(await listTaskSpaces()).find(x=>x.name===name);',
+      'if(entry&&entry.ownership!=="agent")throw Error("browser_user_control");',
+      'const task=entry?await useTaskSpace(name):await createTaskSpace(name);',
+      'const pages=await task.pages();if(pages.length!==1)throw Error("bank_workspace_unavailable");',
+      'return {space:task.spaceId,page:pages[0].label};',
+    ].join(''),{});
     mkdirSync(stateDir,{recursive:true, mode:0o700});
     const stateFile = join(stateDir,String(ids.space) + '.json');
     const state = {...ids,range};
@@ -94,27 +117,48 @@ function main() {
       if (recorded !== null && !Number.isFinite(recorded)) throw new Error('기존 조회 제출 시각을 확인할 수 없습니다.');
       const stale = recorded !== null && recorded < Date.parse(since);
       if (sameRange && !stale) {
+        if (existsSync(submitted)) throw new Error('previous_submission_unresolved');
         print({...saved,stage:'existing-session'}); return;
       }
-      if (!values['replace-existing'] || saved.space !== ids.space || saved.page !== ids.page) {
-        throw new Error('공간 ' + ids.space + '에 진행 중인 다른 조회가 있습니다. 기존 공간과 기간을 확인하세요.');
+      if (!values['replace-existing'] || String(saved.space) !== String(ids.space) || !existsSync(submitted)) {
+        throw new Error('previous_submission_unresolved');
       }
-      if (!existsSync(submitted)) throw new Error('이전 조회 제출 상태가 불명확해 같은 공간을 재사용할 수 없습니다.');
-      const completed = ego(attach + 'return await ui.completedResultPage(page,opts.range);', saved);
-      if (!completed) throw new Error('이전 조회 결과가 같은 공간에 정상 완료된 것을 확인하지 못했습니다. 기존 조회를 먼저 확인하세요.');
-      unlinkSync(submitted);
-      unlinkSync(stateFile);
+      checkPriorWindow(saved);
+      const archived = checkpoint && separatePriorError(stateFile,saved,to,() =>
+        ego(attach + 'return await ui.canStartAfterPriorError(page);',state));
+      if (!archived) {
+        if (saved.page !== ids.page || !ego(attach + 'return await ui.completedResultPage(page,opts.range);',saved))
+          throw new Error('previous_submission_unresolved');
+        archiveIntent(submitted);
+        unlinkSync(stateFile);
+      }
     }
     writeFileSync(stateFile,JSON.stringify(state),{flag:'wx',mode:0o600});
     try { ego(attach + 'await ui.prepare(page,opts.range);return true;',state); }
     catch(error) { unlinkSync(stateFile); throw error; }
     print({...state,stage:'keypad'}); return;
   }
-  if (!['submit','read'].includes(action) || !/^[1-9]\d*$/.test(values.space ?? '')) throw new Error(usage);
+  if (!['submit','read','finish-ledger'].includes(action) || !/^[1-9]\d*$/.test(values.space ?? '')) throw new Error(usage);
   const stateFile = join(stateDir,values.space + '.json');
   const state = JSON.parse(readFileSync(stateFile,'utf8'));
   if (String(state.space) !== values.space || !/^p\d+$/.test(state.page)) throw new Error('은행 작업 공간 식별자를 확인하세요.');
   const intent = stateFile + '.submitted';
+  if (action === 'finish-ledger') {
+    const when = values['queried-at'];
+    if (!state.range.checkpoint || !Number.isFinite(Date.parse(when)) ||
+        readFileSync(intent,'utf8').trim() !== when) throw Error('검산한 조회 시각을 확인하세요.');
+    const statusFile = intent + '.status.json';
+    if (existsSync(statusFile)) {
+      const progress = JSON.parse(readFileSync(statusFile,'utf8'));
+      if (progress.submittedAt !== when || progress.stage !== 'bank_result_read' ||
+          progress.page !== state.page || progress.space !== values.space) throw Error('조회 상태가 변경됐습니다.');
+    }
+    ego(attach + 'if(!await ui.completedResultPage(page,opts.range))throw Error("조회 결과창을 확인하세요.");await task.finish({keep:[]});return true;',state);
+    archiveIntent(intent);
+    unlinkSync(stateFile);
+    print({finished:true});
+    return;
+  }
   const submit = action === 'submit';
   if (values.ledger && !state.range.checkpoint) throw new Error('기장용 조회는 prepare-ledger에서 시작하세요.');
   if (submit && existsSync(intent)) throw new Error('조회 제출 기록이 있습니다. 같은 공간에서 read를 사용하세요.');
@@ -133,20 +177,16 @@ function main() {
   }
   const args = {...state,intent,submit,ledger:!!values.ledger};
   const result = ego(attach + [
-    'const fs=await import("node:fs");',
-    'if(opts.submit){await ui.checkSubmit(page,opts.range);',
-    'fs.writeFileSync(opts.intent,new Date().toISOString(),{flag:"wx",mode:0o600});',
-    'const receipt=await page.click(\'text="조회"\',{label:"일반회계 입출금 조회"});',
-    'if(receipt?.dialog)throw Error("은행의 조회 안내창을 확인하세요. 다시 제출하지 마세요.");}',
-    'const submittedAt=fs.existsSync(opts.intent)?fs.readFileSync(opts.intent,"utf8"):null;',
-    'const result=await ui.collect(page,opts.range,submittedAt??new Date().toISOString());',
+    'await ui.ensureInquiryViewport(page);',
+    'const {runInquiry}=await import(' + JSON.stringify(submitModule) + ');',
+    'const result=await runInquiry(page,opts);',
     'if(opts.range.checkpoint)result.checkpoint=opts.range.checkpoint;',
     'if(!opts.ledger)delete result.transactions;return result;',
   ].join(''),args);
-  if (result.complete) {
+  if (result.complete && !values.ledger) {
     try {
-      ego('const task=await taskSpace(opts.space);await task.finish({keep:[]});return true;',state);
-      if (existsSync(intent)) unlinkSync(intent);
+      ego(attach+'await task.finish({keep:[]});return true;',state);
+      archiveIntent(intent);
       unlinkSync(stateFile);
     } catch { result.browserStatus='결과 확인 완료. 작업 창 마무리 상태 확인 필요'; }
   }

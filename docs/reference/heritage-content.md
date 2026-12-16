@@ -2,6 +2,8 @@
 
 공개 역사 자료와 회원 전용 사진첩의 저장·참조·접근 계약이다. 제품 범위는 [계획서](../product/planning-proposal.md#역사관-콘텐츠-구성), 실행 환경은 [replit.md](../../replit.md#환경-구분)를 따른다.
 
+[세션별 업무 분담](../product/planning-proposal.md#세션별-업무-분담)에 따라 **dgkmaWeb 개발**이 역사관 자료와 사진첩을 입력·정정하고 출처·내용·공개 범위·연결을 검증한다. 역대 회장·임원의 재임 기록은 **회원 명부 관리**가 임원 재임표에서 정정한다. 표시 오류와 자료 연결 문제는 **dgkmaWeb 개발**이 처리한다.
+
 ## 공개 자료
 
 역대 회장과 임원은 PostgreSQL의 `officer_appointments`를 공동으로 사용한다. 대수별 명단과 회장 뷰에는 공개 자료에 있는 성명·학적·사진·문서만 제공한다. 내부 동문별 재임 뷰는 확인된 UUID로 연결한다. 최초 이관은 [역대회장 명단](https://app.notion.com/p/rapl/7f284ed2f9b74ea59fb77fb16378f64e)을 반영한 두 JSON 자료를 사용한다. [연혁](https://app.notion.com/p/rapl/c619eafe4d514df0a22063d90789b70d) 등 다른 공개 자료는 `shared/heritage/`에서 읽는다.

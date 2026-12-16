@@ -33,7 +33,7 @@ return async function run({phase, space, checkpoint, classifications, production
   }
   const root = '/Users/raphael/Playground/dgkmaWeb';
   const skill = '.agents/skills/dgkma-ibk-quick-ledger/scripts/';
-  const account = resolveLedgerSheetsLinkId();
+  let account;
   const quote = s => "'" + String(s).replaceAll("'", "'\\''") + "'";
   async function calculate(operation, input) {
     const cmd = 'stty -echo -icanon && exec node ' + quote(skill + 'ledger-compute.mjs') + ' ' + quote(operation);
@@ -57,15 +57,26 @@ return async function run({phase, space, checkpoint, classifications, production
     if (r.isError || !r.structuredContent) throw new Error(what + ' 요청 실패');
     return r.structuredContent;
   };
+  // Back off only for the connector's explicit shared Sheets read quota.
+  // Never repeat a bank submission, a spreadsheet write or a DB operation here.
+  async function readSheet(fetch, label) {
+    for (const delay of [0, 5000, 15000, 45000]) {
+      if (delay) await new Promise(resolve => setTimeout(resolve,delay));
+      const r = await fetch();
+      if (!r.isError || !r.content?.some(part => part.text?.includes("shared read quota")))
+        return packet(r,label);
+    }
+    throw new Error(label + ' 읽기 한도 초과');
+  }
   const ranges = async (spreadsheet_id, sheet_name, range, value_render_option = 'UNFORMATTED_VALUE') =>
-    packet(await tools.mcp__codex_apps__google_drive_get_spreadsheet_range({
+    (await readSheet(() => tools.mcp__codex_apps__google_drive_get_spreadsheet_range({
       link_id:account, spreadsheet_id, sheet_name, range, value_render_option,
-    }), sheet_name + ' ' + range).values ?? [];
+    }), sheet_name + ' ' + range)).values ?? [];
   async function pivotYears(spreadsheet_id, layout) {
-    const cells = packet(await tools.mcp__codex_apps__google_drive_get_spreadsheet_cells({
+    const cells = (await readSheet(() => tools.mcp__codex_apps__google_drive_get_spreadsheet_cells({
       link_id:account, spreadsheet_id, cell_fields:'pivotTable',
       ranges:[layout.annualAnchor,layout.memberAnchor].map(cell => "'" + layout.title + "'!" + cell),
-    }), '회비 피벗 필터').sheets?.find(s => s.properties.sheetId === layout.sheetId);
+    }), '회비 피벗 필터')).sheets?.find(s => s.properties.sheetId === layout.sheetId);
     const visible = column => {
       const pivot = cells?.data?.find(d => d.startColumn === column)?.rowData?.[0]?.values?.[0]?.pivotTable;
       const filter = pivot?.filterSpecs?.find(f => f.columnOffsetIndex === 6)?.filterCriteria ?? pivot?.criteria?.[6];
@@ -79,9 +90,9 @@ return async function run({phase, space, checkpoint, classifications, production
   async function readBooks(to) {
     const {bankSpreadsheetId,annualSpreadsheetId,bankSheetId,duesLayout,years} = await calculate('schema',{to});
     const [banks, annual] = await Promise.all([bankSpreadsheetId,annualSpreadsheetId].map(async spreadsheet_id =>
-      packet(await tools.mcp__codex_apps__google_drive_get_spreadsheet_metadata({
+      (await readSheet(() => tools.mcp__codex_apps__google_drive_get_spreadsheet_metadata({
         spreadsheet_id,link_id:account,charts_only:true,
-      }), '장부 메타데이터').sheets.map(s => s.properties)));
+      }), '장부 메타데이터')).sheets.map(s => s.properties)));
     const b = banks.find(s => s.sheetId === bankSheetId);
     if (!b) throw new Error('기업은행 장부 탭을 확인하세요.');
     const tabs = years.map(({year,title,sheetId}) => {
@@ -163,16 +174,32 @@ return async function run({phase, space, checkpoint, classifications, production
   }
   const cli = skill + 'inquiry.mjs';
   if (phase === 'prepare') {
-    const to = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
-    const input = await readBooks(to);
-    const point = await calculate('point',{...input, checkpoint:scheduled ? job.checkpoint : checkpoint ?? load('dgkma-ibk-last-verified'),to});
-    const freshness = scheduled ? ['--submitted-since',job.startedAt] : [];
-    const output = await command([cli,'prepare-verified','--checkpoint',JSON.stringify(point),'--replace-existing',...freshness], '검산 거래일부터 기업은행 빠른조회 화면을 준비합니다.');
-    const prepared = JSON.parse(output);
-    if (!scheduled) return prepared;
-    await dailyStep('bind',{space:String(prepared.space),from:point});
-    return {space:prepared.space,page:prepared.page,stage:prepared.stage};
+    let reason = 'sheets_unavailable';
+    try {
+      account = resolveLedgerSheetsLinkId();
+      const to = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
+      const input = await readBooks(to);
+      reason = 'books_unverified';
+      const point = await calculate('point',{...input, checkpoint:scheduled ? job.checkpoint : checkpoint ?? load('dgkma-ibk-last-verified'),to});
+      const freshness = scheduled ? ['--submitted-since',job.startedAt] : [];
+      reason = 'bank_prepare_failed';
+      const output = await command([cli,'prepare-verified','--checkpoint',JSON.stringify(point),'--replace-existing',...freshness], '검산 거래일부터 기업은행 빠른조회 화면을 준비합니다.');
+      const prepared = JSON.parse(output);
+      if (!scheduled) return prepared;
+      await dailyStep('bind',{space:String(prepared.space),from:point});
+      return {space:prepared.space,page:prepared.page,stage:prepared.stage};
+    } catch (error) {
+      if (scheduled) {
+        const specific = /^(previous_submission_unresolved|previous_window_unverified|browser_user_control|bank_workspace_unavailable)\b/.exec(error.message);
+        if (specific) reason = specific[1];
+        const args = ['node',skill+'inquiry-state.mjs',dailyRequestId,reason];
+        const saved = await tools.exec_command({workdir:root,cmd:args.map(quote).join(' '),max_output_tokens:100});
+        if (saved.exit_code !== 0) throw new Error(reason+' · 준비 기록 저장 실패',{cause:error});
+      }
+      throw error;
+    }
   }
+  account = resolveLedgerSheetsLinkId();
   if (!['submit','read','resume','audit'].includes(phase)) throw new Error('prepare, submit, read, resume, audit 중 하나를 사용하세요.');
   if (!/^[1-9]\d*$/.test(String(space))) throw new Error('은행 작업 공간 번호를 확인하세요.');
   if (scheduled && job.space !== String(space)) throw new Error('이번 예약에서 준비한 은행 작업 공간을 확인하세요.');
@@ -243,14 +270,27 @@ return async function run({phase, space, checkpoint, classifications, production
     ledgerResult = JSON.parse(db.trim().split('\n').at(-1)).ledgerResult;
     if (!ledgerResult) throw new Error('검산 결과 파일 경로가 없습니다.');
   } catch (error) {
-    if (error.message.includes('회비 검산: 운영 원장 검산 후 신규 안내 보류')) {
+    const message = typeof error?.message === 'string' ? error.message : '회비 검산 실행 결과 미확인';
+    if (message.includes('회비 검산: 운영 원장 검산 후 신규 안내 보류')) {
       return {complete:false, phase:'개발·운영 DB 검산 완료, 신규 안내 보류', retry:'resume'};
     }
     if (scheduled) return {complete:false,phase:'장부 검산 완료, 개발·운영 DB 검산 미완료'};
-    return {...summary, complete:false, phase:'장부 검산 완료, 홈페이지 DB 검산 미완료', dbError:error.message};
+    return {...summary, complete:false, phase:'장부 검산 완료, 홈페이지 DB 검산 미완료', dbError:message};
   }
   if (!audit) store('dgkma-ibk-last-verified', verified.checkpoint);
   const result = {...summary, phase:'검산 완료', newTransactions:inquiry.transactions.length - 1, db, ledgerResult};
+  async function finishBrowser() {
+    if (audit || state.finished) return {};
+    try {
+      const done = JSON.parse(await command([cli,'finish-ledger','--space',String(space),'--queried-at',inquiry.queriedAt],
+        '검산이 끝난 기업은행 조회 창을 확인하고 정리합니다.'));
+      if (done.finished) {
+        store(session,{...state,finished:true});
+        return {};
+      }
+    } catch { /* A cleanup error must not cause a new bank request. */ }
+    return {browserStatus:'검산 완료. 조회 창 정리 확인 필요'};
+  }
   if (onboarding) {
     result.onboardingPlan = JSON.parse(await command(['scripts/rights-member-onboarding.mjs','plan',
       '--ledger-result',ledgerResult,'--summary',...(scheduled ? ['--kakao-mcp-only'] : [])],
@@ -274,7 +314,7 @@ return async function run({phase, space, checkpoint, classifications, production
     const unresolved = [...new Set(locations.map(item => item.row))].sort((a,b) => a-b);
     const proof = await dailyStep('finish', {planHash:result.onboardingPlan.approval, unclassifiedRows:unresolved,
       ...(inquiry.from.slice(0,4) !== inquiry.to.slice(0,4) && {unclassifiedLocations:locations})});
-    return {complete:true,phase:'검산 완료',...proof};
+    return {complete:true,phase:'검산 완료',...proof,...await finishBrowser()};
   }
-  return result;
+  return {...result,...await finishBrowser()};
 };
