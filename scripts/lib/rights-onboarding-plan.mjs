@@ -3,7 +3,10 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   digest,
+  contactDecisions,
+  filterContacts,
   home,
+  readFollowups,
   readJson,
   readLedgerResult,
   receiptPath,
@@ -102,8 +105,15 @@ export async function makePlan(path, bindPath, out) {
     members.push({ ...member, assessmentOn: member.assessmentOn ?? record.paymentAt.slice(0, 10) });
   }
   const priorYearPayers = new Set(ledger.priorYearPayers ?? []);
+  const contacts = await readFollowups();
+  const { rows: decisions } = contactDecisions(contacts, "plan", members);
   const eligible = [];
-  for (const m of members) {
+  for (const [i, m] of members.entries()) {
+    const decision = decisions[i];
+    if (decision.reason) {
+      if (!priorYearPayers.has(m.id)) excluded.push({ id: m.id, name: m.name, reason: decision.reason });
+      continue;
+    }
     if (!Array.isArray(ledger.priorYearPayers)) {
       held.push({
         id: m.id,
@@ -112,8 +122,9 @@ export async function makePlan(path, bindPath, out) {
         reason: "전년도 회비 귀속 대조 필요",
       });
     } else if (!priorYearPayers.has(m.id)) {
-      if (verifiedRight(m, ledger.currentRights, ledger.checkedOn)) eligible.push(m);
-      else
+      if (verifiedRight(m, ledger.currentRights, ledger.checkedOn)) {
+        eligible.push(decision.revision ? { ...m, intentRevision: decision.revision } : m);
+      } else
         held.push({
           id: m.id,
           name: m.name,
@@ -170,6 +181,7 @@ export async function makePlan(path, bindPath, out) {
       id: m.id,
       name: m.name,
       generation: validGen ? gen : null,
+      ...(m.intentRevision ? { intentRevision: m.intentRevision } : {}),
       admissionDate: m.admissionDate,
       assessmentOn: m.assessmentOn,
       year: m.year,
@@ -208,12 +220,18 @@ export async function makePlan(path, bindPath, out) {
     people.push(p);
   }
   const seen = new Map();
+  const resolved = contactDecisions(contacts, "plan", people).rows;
+  for (let i = people.length - 1; i >= 0; i--) {
+    if (!resolved[i].reason) continue;
+    const [p] = people.splice(i, 1);
+    held.push({ id: p.id, name: p.name, reason: resolved[i].reason });
+  }
   for (const p of people.filter((p) => p.target)) {
     if (seen.has(p.target.id))
       seen.get(p.target.id).issue = p.issue = "한 친구 ID가 서로 다른 동문 UUID에 연결됨";
     seen.set(p.target.id, p);
   }
-  const plan = {
+  const plan = filterContacts({
     schema: "dgkma.rights-plan/1",
     ledger: receiptPath(ledger.scope, ledger),
     ledgerWindow: receiptPath(ledger.scope),
@@ -224,7 +242,7 @@ export async function makePlan(path, bindPath, out) {
     held,
     excluded,
     connectionIssue,
-  };
+  }, contacts);
   const hash = digest(plan);
   const canonical = join(home, "plans", hash + ".json");
   const planPath = out || canonical;

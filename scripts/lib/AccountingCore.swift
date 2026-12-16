@@ -842,6 +842,220 @@ func combinedState(_ s: CombinedState) -> String {
     ? "partial" : s.member
 }
 
+// A contact preference changes whom the office contacts, never the dues ledger or tier.
+private struct ContactEvent: Codable, Equatable {
+  let id: String
+  let year: Int
+  let day, source: String
+  let kind: String
+  let paid, due, ledgerRow: Int?
+  let until, friendId, incomingLog: String?
+  var replyReceipt: String?
+  var key: String { id + "/" + source }
+  var period: String { id + "/" + String(year) }
+
+  func validate(_ today: String) throws {
+    guard UUID(uuidString: id)?.uuidString.lowercased() == id,
+      (2000...9999).contains(year), validDay(day), day <= today,
+      source.range(of: #"^[a-zA-Z0-9._/-]{1,100}$"#, options: .regularExpression) != nil,
+      ["decline", "resume", "payment", "claimed", "defer", "review"].contains(kind),
+      [friendId, incomingLog, replyReceipt].compactMap({ $0 }).allSatisfy({ value in
+        guard let number = Int64(value) else { return false }
+        return number > 0 && String(number) == value
+      })
+    else { throw CoreFailure("회신 UUID·귀속연도·날짜·근거 참조·유형을 확인하세요.") }
+    if let incomingLog, let replyReceipt, Int64(incomingLog)! >= Int64(replyReceipt)! {
+      throw CoreFailure("상대 회신 뒤의 본인 발신 영수증이 필요합니다.")
+    }
+    if kind == "payment" {
+      guard let paid, let due, paid > 0, due > 0, (ledgerRow ?? 0) > 0 else {
+        throw CoreFailure("검산된 납부액·기준액·장부 행이 필요합니다.")
+      }
+    } else if paid != nil || due != nil || ledgerRow != nil {
+      throw CoreFailure("검산한 납부 내역은 payment로 구분하세요.")
+    }
+    if kind == "defer" {
+      guard let until, validDay(until), until >= day else { throw CoreFailure("유예 기한 확인 필요") }
+    } else if until != nil { throw CoreFailure("유예 건에만 기한을 지정하세요.") }
+    if (kind == "decline" || kind == "resume") && friendId == nil {
+      throw CoreFailure("유지 의사를 확인한 본인의 친구 ID가 필요합니다.")
+    }
+  }
+}
+
+private func validDay(_ value: String) -> Bool {
+  let d = value.split(separator: "-").compactMap { Int($0) }
+  return d.count == 3 && (try? calendarDay(d[0], d[1], d[2])) == value
+}
+
+private struct ContactCandidate: Decodable {
+  let id: String
+  let year, paid, due: Int?
+  let friendId, revision: String?
+}
+private struct ContactRequest: Decodable {
+  let today, mode: String
+  let history: [ContactEvent]
+  let changes: [ContactEvent]
+  let candidates: [ContactCandidate]
+}
+private struct ContactResult: Encodable {
+  struct Row: Encodable {
+    let reason: String?
+    var revision: String? = nil
+    var remaining: Int? = nil
+    var steps: [String] = []
+  }
+  var rows: [Row] = []
+  var additions: [ContactEvent] = []
+  var replies: [Int: String] = [:]
+}
+
+private func contacts(_ input: ContactRequest) throws -> ContactResult {
+  guard validDay(input.today), ["review", "plan", "existing", "reminders"].contains(input.mode)
+  else { throw CoreFailure("회신 처리 기준일 또는 모드 오류") }
+  var result = ContactResult()
+  var seen = [String: ContactEvent](), latest = [String: String]()
+  var preference = [String: ContactEvent](), payments = [String: ContactEvent]()
+  var pending = [String: ContactEvent](), peers = [String: String]()
+  var deferrals = [String: String]()
+  var memberPeers = [String: String]()
+  var seenReplies = Set<String>()
+  for (i, e) in (input.history + input.changes).enumerated() {
+    let change = i >= input.history.count
+    try e.validate(input.today)
+    if var old = seen[e.key] {
+      guard change else { throw CoreFailure("회신 이력에 같은 근거가 중복됩니다.") }
+      if old.replyReceipt == nil, let receipt = e.replyReceipt {
+        old.replyReceipt = receipt
+        guard old == e, let index = input.history.firstIndex(where: { $0.key == e.key }),
+          seenReplies.insert(receipt).inserted else { throw CoreFailure("기존 회신 또는 답톡 영수증 연결 충돌") }
+        result.replies[index] = receipt
+        seen[e.key] = old
+        result.rows.append(.init(reason: "기존 회신에 답톡 영수증 연결"))
+        continue
+      }
+      guard old == e else { throw CoreFailure("같은 회신 근거에 다른 처리 내용이 있습니다.") }
+      result.rows.append(.init(reason: "이미 기록한 회신"))
+      continue
+    }
+    guard e.day >= latest[e.id, default: ""] else { throw CoreFailure("나중에 확인된 회신이 있습니다. 순서를 확인하세요.") }
+    if let reply = e.replyReceipt, !seenReplies.insert(reply).inserted {
+      throw CoreFailure("다른 회신에 연결된 답톡 영수증입니다.")
+    }
+    if let peer = e.friendId {
+      guard (peers[peer] == nil || peers[peer] == e.id),
+        (memberPeers[e.id] == nil || memberPeers[e.id] == peer)
+      else { throw CoreFailure("친구 ID와 동문 UUID 연결 충돌") }
+      peers[peer] = e.id
+      memberPeers[e.id] = peer
+    }
+    seen[e.key] = e
+    latest[e.id] = e.day
+    var steps = [String]()
+    switch e.kind {
+    case "decline":
+      preference[e.id] = e
+      steps = ["일반회원 판정과 안내 명단 제외 확인", "회신", "대화명 변경", "퇴장과 재초대 제외 확인"]
+    case "resume":
+      guard let prior = preference[e.id], prior.kind == "decline", prior.friendId == e.friendId else {
+        throw CoreFailure("기존 유지 거부와 같은 동문·친구 연결이 필요합니다.")
+      }
+      preference[e.id] = e
+      steps = ["현재 회비·등급·참여 확인 후 새 안내 계획 검토"]
+    case "payment":
+      pending[e.period] = nil
+      payments[e.period] = e
+      steps = (e.paid! >= e.due!) ? ["완납 감사 회신"] : ["잔액 확인", "회신"]
+    case "defer":
+      deferrals[e.period] = e.until
+      steps = ["기한까지 안내 보류", "회신"]
+    case "claimed", "review":
+      pending[e.period] = e
+      steps = ["은행·회신 근거 대조", "회신"]
+    default: throw CoreFailure("확인되지 않은 회신 유형")
+    }
+    if change {
+      if e.replyReceipt != nil { steps.removeAll { $0 == "회신" || $0 == "완납 감사 회신" } }
+      if preference[e.id]?.kind == "decline" && e.kind != "decline" {
+        steps = ["연락 제외 유지 · 회계 확인만 진행"]
+      }
+      result.additions.append(e)
+      result.rows.append(.init(reason: nil, remaining: e.kind == "payment" ? max(0, e.due! - e.paid!) : nil, steps: steps))
+    }
+  }
+  var roster = Set<String>()
+  for c in input.candidates {
+    let id = c.id.lowercased()
+    var row = ContactResult.Row(reason: nil)
+    if UUID(uuidString: id) == nil {
+      row = .init(reason: "동문 UUID 확인 필요")
+    } else if let peer = c.friendId, let matched = peers[peer], matched != id {
+      row = .init(reason: "친구 ID와 동문 UUID 연결 충돌")
+    } else if let pref = preference[id], pref.kind == "decline" {
+      row = .init(reason: "권리회원 유지 거부")
+    } else if let peer = c.friendId, let matched = memberPeers[id], matched != peer {
+      row = .init(reason: "동문 UUID와 친구 ID 연결 충돌")
+    } else if input.mode == "existing", let pref = preference[id], pref.source != c.revision {
+      row = .init(reason: "의사 변경 후 새 계획 필요")
+    } else if input.mode == "reminders" {
+      guard let year = c.year, (2000...9999).contains(year), let due = c.due, let paid = c.paid,
+        due > 0, paid >= 0 else {
+        result.rows.append(.init(reason: "귀속연도·기준액·납부액 확인 필요")); continue
+      }
+      let period = id + "/" + String(year)
+      if !roster.insert(period).inserted { throw CoreFailure("안내 명단에 같은 연도·동문 UUID가 중복됩니다.") }
+      if paid >= due || (payments[period].map { $0.paid! >= $0.due! } ?? false) {
+        row = .init(reason: "완납")
+      } else if pending[period] != nil {
+        row = .init(reason: "입금·회신 확인 중")
+      } else if let until = deferrals[period], until >= input.today {
+        row = .init(reason: "유예 중")
+      } else if let verified = payments[period], verified.paid != paid || verified.due != due {
+        row = .init(reason: "기존 회신과 금액 재대조 필요")
+      } else { row.remaining = due - paid }
+    } else {
+      row.revision = preference[id]?.source
+    }
+    result.rows.append(row)
+  }
+  return result
+}
+private struct Departure: Decodable {
+  let name: String
+  let generation: Int
+  let saved: String
+  let renamed, removing, verified: Bool
+  let matches, before, after: Int?
+}
+private struct DepartureStep: Encodable {
+  let alias, action: String
+}
+private func departure(_ item: Departure) throws -> DepartureStep {
+  guard (1...999).contains(item.generation), !item.name.isEmpty, item.name.count <= 50,
+    item.name.trimmingCharacters(in: .whitespacesAndNewlines) == item.name,
+    item.name.rangeOfCharacter(from: .controlCharacters) == nil
+  else { throw CoreFailure("확인한 기수와 성명을 입력하세요.") }
+  let alias = "동국한의\(item.generation)기 \(item.name)"
+  guard item.saved == alias || item.saved == alias + " 정회원" else {
+    throw CoreFailure("이전 대화명과 기수·성명 불일치")
+  }
+  func step(_ action: String) -> DepartureStep { DepartureStep(alias: alias, action: action) }
+  if item.verified { return step("complete") }
+  if item.saved != alias {
+    return step(item.renamed || item.removing ? "verify-rename" : "rename")
+  }
+  guard let matches = item.matches else { return step("lookup") }
+  if item.removing {
+    guard let before = item.before, before > 1, item.after == before - 1, matches == 0 else {
+      return step("verify-removal")
+    }
+    return step("complete")
+  }
+  if matches == 0 { return step("absent") }
+  guard matches == 1 else { throw CoreFailure("멤버 검색 결과가 한 명이 아닙니다.") }
+  return step("remove")
+}
 // Keep the same open file description across exec so subprocesses share the reservation.
 func processLock(_ argv: [String]) -> Never {
   guard argv.count >= 3 else { exit(64) }
@@ -958,6 +1172,10 @@ do {
     output = try encoder.encode(decoder.decode([TierChange].self, from: data).map(eligibility))
   case "members":
     output = try encoder.encode(decisions(decoder.decode(DailyInput.self, from: data)))
+  case "contacts":
+    output = try encoder.encode(contacts(decoder.decode(ContactRequest.self, from: data)))
+  case "departure":
+    output = try encoder.encode(departure(decoder.decode(Departure.self, from: data)))
   default: exit(64)
   }
   FileHandle.standardOutput.write(output)

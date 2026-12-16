@@ -1,0 +1,4 @@
+interface:
+  display_name: "동문회 권리회원 회신 처리"
+  short_description: "회비 안내 회신을 분류하고 회원별 조치와 일반회원 전환을 검증"
+  default_prompt: "$dgkma-rights-followup 회비 안내에 답하신 분들의 확인 내역과 남은 조치를 정리해줘."

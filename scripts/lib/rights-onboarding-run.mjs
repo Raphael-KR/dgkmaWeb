@@ -2,6 +2,7 @@ import { accountingCore } from "./accounting-core.mjs";
 import { join } from "node:path";
 import {
   candidateProof,
+  contactView,
   home,
   readJson,
   serializeRecord,
@@ -209,10 +210,11 @@ async function one(plan, p, s, unlocked, save, beforeWrite) {
 }
 
 export async function executePlan(
-  plan,
+  archivedPlan,
   { apply, unlocked, welcomeHash, lockFd, blockWrites = false, onWelcomeApproved },
 ) {
   if (apply && k.mcpOnly()) hold("카카오톡 쓰기는 수동 처리 대기");
+  const plan = await contactView(archivedPlan);
   let journal = await readJournal();
   let saved = serializeRecord(journal);
   const issues = new Map(),

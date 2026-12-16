@@ -302,6 +302,7 @@ func go() throws {
                   "twoMembers":nodes.contains{labels($0).contains("대화상대 2명")},"sendButtons":send.count,
                   "sendEnabled":send.first.flatMap{(attr($0,"AXEnabled") as? NSNumber)?.boolValue} ?? false]);return
     }
+    let groupWasOpen = !groupWindows().isEmpty
     let group:AXUIElement
     if command=="direct-send" && req["useOpenRoom"] as? Bool==true {
         let chat=try identifiedDirectWindow()
@@ -334,6 +335,129 @@ func go() throws {
     func groupMenuItems() -> [AXUIElement] {
         let roots=firstElements(ax,"AXChildren",45).filter{role($0)=="AXMenu"}
         return (tree(roots)+controls()).filter{role($0)=="AXMenuItem"}
+    }
+    // Only the manual command opens the owner-only team settings. The incomplete
+    // displayMemberIds cache cannot prove absence. Never use the room's exit menu.
+    if command=="departure-lookup" || command=="departure-remove" {
+        let remove=command=="departure-remove"
+        guard let name=req["friendName"] as? String, let search=req["searchName"] as? String,
+              !search.isEmpty, name.hasSuffix("기 "+search),
+              let expectedID=req["groupId"] as? String, Int64(expectedID) != nil,
+              groupWindows().count==1, groupMenuItems().isEmpty,
+              !controls().contains(where:{["AXSheet","AXPopover"].contains(role($0))})
+        else {throw Stop("room_unconfirmed departure")}
+        for key in ["AXChatID","AXChatId","AXChatRoomID","AXChatRoomId"] {
+            let raw=attr(group,key)
+            if let id=(raw as? String) ?? (raw as? NSNumber)?.stringValue,
+               Int64(id) != nil, id != expectedID {throw Stop("room_unconfirmed group_id")}
+        }
+        func closeWindow(_ w:AXUIElement) -> Bool {
+            if !windows().contains(where:{CFEqual($0,w)}) {return true}
+            let win=tree([w])
+            if win.contains(where:{role($0)=="AXSheet" || (role($0)=="AXTextArea" && !value($0).isEmpty)}) {return false}
+            let buttons=win.filter{role($0)=="AXButton" && attr($0,"AXSubrole") as? String=="AXCloseButton"}
+            guard buttons.count==1,descendant(buttons[0],of:w) else {return false}
+            try? press(buttons[0]);settleUI()
+            return !windows().contains(where:{CFEqual($0,w)})
+        }
+        var openedSettings:AXUIElement?
+        func cleanUp() -> Bool {
+            if let sw=openedSettings,!closeWindow(sw) {return false}
+            return groupWasOpen || closeWindow(group)
+        }
+        var cleaned=false
+        defer {if !cleaned {_=cleanUp()}}
+        func memberCount() throws -> Int {
+            let counts=controls().flatMap(labels).compactMap { text -> Int? in
+                guard text.hasPrefix("대화상대 "),text.hasSuffix("명") else {return nil}
+                return Int(text.dropFirst("대화상대 ".count).dropLast().replacingOccurrences(of:",",with:""))
+            }
+            guard Set(counts).count==1,let n=counts.first,n>0 else {throw Stop("room_unconfirmed count")}
+            return n
+        }
+        let before=try memberCount()
+        if remove {
+            guard req["expectedCount"] as? Int==before,req["acceptHistoryLoss"] as? Bool==true,
+                  (req["approval"] as? String)?.range(of:"^[0-9a-f]{64}$",options:.regularExpression) != nil,
+                  ProcessInfo.processInfo.environment["DGKMA_AUTOMATION_APP"] != "1",
+                  ProcessInfo.processInfo.environment["DGKMA_KAKAO_MCP_ONLY"] != "1"
+            else {throw Stop("target_changed approval_or_count")}
+        }
+        func settingsText(_ win:AXUIElement,_ text:String) -> Bool {
+            tree([win],maxNodes:550).contains{role($0)=="AXStaticText" && value($0)==text}
+        }
+        let previous=windows()
+        guard !previous.contains(where:{labels($0).contains("Window") && settingsText($0,"채팅방 설정")})
+        else {throw Stop("window_missing close_existing_settings_first")}
+        let menu=try requireOne(named(controls(),["메뉴"],["AXButton"]),"room_menu")
+        try clickExact(menu,group,false);settleUI(0.42)
+        guard groupMenuItems().contains(where:{labels($0).contains("팀데이터 바로가기")}) else {throw Stop("room_unconfirmed team")}
+        try press(try requireOne(named(groupMenuItems(),["채팅방 설정"],["AXMenuItem"]),"room_settings"))
+        let sw=try waitFor({
+            windows().filter{w in !previous.contains(where:{CFEqual(w,$0)}) && settingsText(w,"채팅방 설정") &&
+                settingsText(w,"팀채팅방 정보") && settingsText(w,title)}
+        },"team_settings")
+        openedSettings=sw
+        func focused(_ other:AXUIElement?=nil)->Bool {
+            guard let front=attr(ax,"AXFocusedWindow"),app.isActive,groupWindows().count==1 else {return false}
+            return CFEqual(front,sw) || (other.map{CFEqual(front,$0)} ?? false)
+        }
+        guard focused(),settingsText(sw,"내가 만든 채팅방이에요.") else {throw Stop("room_unconfirmed owner")}
+        let tabs=tree([sw]).filter{role($0)=="AXButton" && attr($0,"AXIdentifier") as? String=="_NS:120"}
+        try press(try requireOne(tabs,"member_tab"));settleUI(0.55)
+        guard focused(),settingsText(sw,"멤버 관리"),settingsText(sw,"멤버 "+String(before))
+        else {throw Stop("target_changed members")}
+        let field=try requireOne(named(tree([sw]),["이름으로 검색"],["AXTextField"]),"member_search")
+        let table=try requireOne(tree([sw]).filter{role($0)=="AXTable"},"member_table")
+        guard value(field).isEmpty,elements(table,"AXRows").count==before else {throw Stop("selection_unverified initial")}
+        _=AXUIElementSetAttributeValue(field,"AXFocused" as CFString,kCFBooleanTrue);settleUI()
+        try typeToField(search,sw,field);settleUI(0.68)
+        func exactMatches() throws -> Int {
+            guard focused(),value(field)==search else {throw Stop("target_changed search")}
+            let total=elements(table,"AXRows").count
+            let visible=firstElements(table,"AXVisibleRows",2).count
+            guard total<=1,total==visible,settingsText(sw,"검색 결과 "+String(total)),targetRows(sw,name).count==total
+            else {throw Stop("selection_unverified member count="+String(total))}
+            return total
+        }
+        let found=try exactMatches()
+        if remove {
+            guard found==1,try memberCount()==before else {throw Stop("target_changed roster")}
+            let row=try requireOne(targetRows(sw,name),"one_member")
+            let btn=try requireOne(named(tree([row]),["내보내기"],["AXButton"]),"remove_member")
+            guard descendant(row,of:table),descendant(btn,of:row),attr(btn,"AXEnabled") as? Bool==true,focused()
+            else {throw Stop("selection_unverified row")}
+            try press(btn);settleUI(0.6)
+            let sheet=try requireOne(tree([sw]).filter{role($0)=="AXSheet"},"kick_dialog")
+            let dialog=tree([sheet])
+            let body=dialog.filter{role($0)=="AXStaticText"}.map(value)
+            let prompt=name+"님을 내보내겠습니까? 멤버를 내보내면 팀채팅방의 모든 정보를 멤버에게서 완전히 삭제합니다."
+            var submitted=false
+            defer {
+                if !submitted && focused(sheet) {
+                    let cancel=named(dialog,["취소"],["AXButton"])
+                    if cancel.count==1 {try? press(cancel[0]);settleUI()}
+                }
+            }
+            let ok=try requireOne(named(dialog,["확인"],["AXButton"]),"confirm")
+            guard body.count==2,body.contains("멤버 내보내기"),body.contains(prompt),
+                  dialog.filter({role($0)=="AXButton"}).count==2,named(dialog,["취소"],["AXButton"]).count==1,
+                  !dialog.contains(where:{["AXCheckBox","AXRadioButton","AXTextField"].contains(role($0))}),
+                  focused(sheet),descendant(sheet,of:sw),descendant(ok,of:sheet),attr(ok,"AXEnabled") as? Bool==true,
+                  try memberCount()==before,
+                  let session=CGSessionCopyCurrentDictionary() as? [String:Any],
+                  session["CGSSessionScreenIsLocked"] as? Bool != true
+            else {throw Stop("target_changed removal_dialog")}
+            FileHandle.standardError.write(Data("write_submitting\n".utf8))
+            submitted=true
+            try press(ok);settleUI(1.5)
+            guard !tree([sw]).contains(where:{role($0)=="AXSheet"}) else {throw Stop("selection_unverified result")}
+        }
+        let after=try memberCount()
+        let matches=try exactMatches()
+        cleaned=cleanUp()
+        try json(["status":remove ? "submitted":"lookup","before":before,"after":after,
+                  "matches":matches,"cleaned":cleaned]);return
     }
     if command=="probe" {
         try json(["status":"room_open","controls":controls().filter{["AXButton","AXMenuButton","AXPopUpButton","AXTextArea"].contains(role($0))}.flatMap(labels),

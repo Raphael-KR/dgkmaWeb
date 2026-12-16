@@ -230,6 +230,16 @@ export function membership(group, id, accountId) {
   if (members.has(numberId(id))) return "present";
   return members.size === Number(rows[0][1]) ? "absent" : "unknown";
 }
+export function confirmIncoming(room, peer, receipt, before) {
+  requireManual();
+  if (!Number.isSafeInteger(before)) return false;
+  const rows = query(
+    "SELECT CAST(logId AS TEXT) FROM NTChatMessage WHERE chatId=" + numberId(room) +
+      " AND authorId=" + numberId(peer) + " AND logId=" + numberId(receipt) +
+      " AND type=1 AND sentAt<=" + before + " LIMIT 2",
+  );
+  return rows.length === 1 && rows[0][0] === receipt;
+}
 export function lastLog(roomId) {
   requireManual();
   const rows = query(

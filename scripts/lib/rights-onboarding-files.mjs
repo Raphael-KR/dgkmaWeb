@@ -40,6 +40,57 @@ export async function writeJson(path, value) {
   await writeFile(tmp, serializeRecord(value), { flag: "wx", mode: 0o600 });
   await rename(tmp, path);
 }
+
+export const followupPath = join(home, "rights-followup.json");
+export async function readFollowups(initialize = false) {
+  let file;
+  try {
+    file = await readJson(followupPath);
+  } catch (error) {
+    if (initialize && error.code === "ENOENT") return { schema: "dgkma.rights-followup/1", events: [] };
+    throw new Error("권리회원 회신 기록 조회 불가 · " + (error.code || "JSON"), { cause: error });
+  }
+  if (initialize) throw new Error("기존 회신 기록이 있습니다. 초기화할 수 없습니다.");
+  if (file?.schema !== "dgkma.rights-followup/1" || !Array.isArray(file.events) ||
+      file.checksum !== digest(file.events)) throw new Error("권리회원 회신 기록 검증 실패");
+  return file;
+}
+
+export function contactDecisions(file, mode, candidates = [], changes = []) {
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
+  return accountingCore("contacts", {
+    today, mode, history: file.events, changes,
+    candidates: candidates.map((p) => ({
+      id: typeof p.id === "string" ? p.id : "",
+      ...(mode === "reminders" ? { year: p.year, paid: p.paid, due: p.due } : {}),
+      friendId: p.target?.id ?? p.friendId, revision: p.intentRevision,
+    })),
+  });
+}
+
+// An in-memory view only. Never edit the signed archive or its hash.
+export function filterContacts(plan, file) {
+  const { rows } = contactDecisions(file, "existing", [...plan.people, ...plan.held]);
+  const excluded = [...plan.excluded];
+  const people = plan.people.filter((p, i) => {
+    const reason = rows[i].reason;
+    if (!reason) return true;
+    excluded.push({ id: p.id, name: p.name, reason });
+    return false;
+  });
+  const held = plan.held.filter((p, i) => {
+    const reason = rows[plan.people.length + i].reason;
+    // Never hide an unresolved bank transaction or missing allocation.
+    if (reason !== "권리회원 유지 거부" || p.reason === "거래구분 미확인") return true;
+    excluded.push({ id: p.id, name: p.name, reason });
+    return false;
+  });
+  return { ...plan, people, held, excluded };
+}
+export async function contactView(plan) {
+  return filterContacts(plan, await readFollowups());
+}
+
 export function receiptPath(scope, result) {
   // Preserve every verification and the immutable receipt referenced by each
   // older approval. A retry on a later day can produce a different decision.

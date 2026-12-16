@@ -81,7 +81,7 @@ export async function rememberWelcome(planHash, welcomeHash) {
   await writeJson(indexPath, index);
 }
 
-async function activePlans(index) {
+export async function activePlans(index) {
   const active = new Map(Object.entries(index.current));
   // Old completed batches predate registration. Their posting proof selects the reviewed
   // plan for readback without granting permission to send anything.
@@ -164,7 +164,7 @@ data = subprocess.check_output(['/usr/sbin/ioreg', '-a', '-n', 'Root', '-d', '1'
 sys.exit(0 if console_unlocked(plistlib.loads(data)) else 1)
 `;
 
-function consoleUnlocked() {
+export function consoleUnlocked() {
   if (process.platform !== "darwin") return false;
   const check = spawnSync("/usr/bin/python3", ["-c", macConsoleProbe], {
     stdio: "ignore",

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { home } from "./lib/rights-onboarding-files.mjs";
+import { contactView, home } from "./lib/rights-onboarding-files.mjs";
 import { makePlan, loadPlan } from "./lib/rights-onboarding-plan.mjs";
 import { executePlan } from "./lib/rights-onboarding-run.mjs";
 import { mcpOnly } from "./lib/rights-kakao.mjs";
@@ -179,6 +179,8 @@ async function main() {
   }
   if (cmd === "locked-apply") await verifyLock(v["lock-fd"]);
   const manual = cmd === "locked-apply" && apply && !v["block-kakao-writes"];
+  if (manual && (await contactView(plan)).people.length !== plan.people.length)
+    throw new Error("승인 대상의 유지 의사 변경 · 제외 결과를 확인하고 새 계획을 만드세요.");
   if (manual)
     await selectForDaily(plan, hash, { confirm: v.confirm, unlocked: Boolean(v["unlocked-app"]) });
   const result = await executePlan(plan, {
@@ -193,7 +195,9 @@ async function main() {
     mode: apply ? "apply" : cmd === "status" ? "status" : "preview",
     approval: hash,
     group: plan.group,
-    ...(cmd === "apply" && !apply ? { recipients: plan.people } : {}),
+    ...(cmd === "apply" && !apply
+      ? { recipients: plan.people.filter((p) => result.members.some((m) => m.id === p.id)) }
+      : {}),
     ...result,
   });
 }
