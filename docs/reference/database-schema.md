@@ -27,6 +27,8 @@ DDL과 기존 자료 반영을 분리한다. 다음 객체는 각 환경의 카�
 
 각 표의 열·제약·자료 범위와 검산은 [공개 안내](ssot-public-info.md), [개인 약정](ssot-notice.md), [일반회계](ssot-accounting.md), [역사관·사진첩](ssot-heritage.md)을 따른다. 이 아홉 표는 개발 전용 SQL로 관리한다. 개발 스키마와 운영의 차이를 자동 마이그레이션으로 적용하거나 제거하지 않는다.
 
+[개발 권한 확인](../history/entity-ssot-transition-2026-12-13.md#실제-전환-전-남은-일) 기준으로 이 아홉 표에 `PUBLIC` 열람 권한은 없다. `dgkma_read`, `dgkma_dues`, `dgkma_backup`은 아홉 표와 `accounting_entry_history.id`의 시퀀스에 접근할 수 없다. 운영에 추가하는 표와 시퀀스는 [DB 변경 절차](../runbooks/database-operations.md#신규-테이블의-drive-백업-권한)에 따라 `dgkma_backup`의 읽기 권한을 확인한다.
+
 ## 기준 소스와 마지막 DB 관찰
 
 [스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 `public` 스키마를 확인한 날짜는 개발과 운영 모두 **2026-12-13 KST**다. 두 환경 모두 전체 변경 이력을 기록한다.
