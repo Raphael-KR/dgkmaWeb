@@ -19,7 +19,7 @@ const usage = [
   "plan --ledger-result FILE [--bindings FILE] [--out FILE]",
   "status --plan FILE [--block-kakao-writes]",
   "apply --plan FILE [--confirm PLAN_SHA256] [--unlocked-app] [--confirm-welcome WELCOME_SHA256] [--block-kakao-writes]",
-  "daily [--block-kakao-writes]",
+  "daily [--block-kakao-writes [--refresh-classifications]]",
   "검산된 빠른조회에서 전환자를 판정합니다. plan과 status는 카카오톡을 읽기만 합니다.",
   "apply는 승인값이 없으면 미리보기입니다. 실제 멘션 게시에는 입장 확인 후 나온 환영문 승인값도 필요합니다.",
 ].join("\n");
@@ -88,6 +88,7 @@ async function main() {
       "unlocked-app": { type: "boolean" },
       "lock-fd": { type: "string" },
       "block-kakao-writes": { type: "boolean" },
+      "refresh-classifications": { type: "boolean" },
       "kakao-mcp-only": { type: "boolean" },
       summary: { type: "boolean" },
     },
@@ -98,8 +99,11 @@ async function main() {
     process.env.DGKMA_KAKAO_MCP_ONLY = "1";
   }
   if (cmd === "daily" || cmd === "locked-daily") {
-    const allowed = cmd === "daily" ? ["block-kakao-writes"] : ["block-kakao-writes", "lock-fd"];
+    const allowed = ["block-kakao-writes", "refresh-classifications"];
+    if (cmd === "locked-daily") allowed.push("lock-fd");
     if (Object.keys(v).some((key) => !allowed.includes(key))) throw new Error("예약 인수 오류");
+    if (v["refresh-classifications"] && (!v["block-kakao-writes"] || !mcpOnly()))
+      throw new Error("카카오 읽기 전용 환경에서만 보류를 재판정합니다.");
     if (cmd === "daily") {
       await mkdir(home, { recursive: true, mode: 0o700 });
       const child = locked("locked-daily");
@@ -117,6 +121,7 @@ async function main() {
       await runDaily({
         lockFd: Number(v["lock-fd"]),
         blockWrites: Boolean(v["block-kakao-writes"]),
+        refreshClassifications: Boolean(v["refresh-classifications"]),
       }),
     );
     return;

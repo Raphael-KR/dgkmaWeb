@@ -504,7 +504,7 @@ async function scheduledDay() {
   }
   ledger.production = production;
   ledger.lastConfirmedStage = "production_verified";
-  const next = runCLI(onboardingCLI, "daily", "--block-kakao-writes");
+  const next = runCLI(onboardingCLI, "daily", "--block-kakao-writes", "--refresh-classifications");
   const summary = next.output;
   // Only the known aggregate fields may enter the launchd log.
   const totals = Object.keys(report).filter(

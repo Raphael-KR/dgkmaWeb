@@ -15,6 +15,7 @@ import {
   accountingPage as pageId,
   fetchAccountingChecklist,
   fetchAccountingSources,
+  fetchReviewBooks,
 } from "./lib/ledger-review-notion.mjs";
 import { reconcileOpenCategories } from "./lib/ledger-classification.mjs";
 import { assessEvidence, evidenceCases } from "./lib/ledger-evidence.mjs";
@@ -388,6 +389,96 @@ function completeChecklist(page) {
 
 export async function liveChecklist() {
   return completeChecklist(await fetchAccountingChecklist());
+}
+
+// Rebuild only the classification for this exact receipt. Older, delayed
+// reviews have a hash-bound directory but no separate result file for that day.
+async function recheckWindow({ hash, scope }, { bank, books }, cases, markers) {
+  const date = dates.format(new Date(scope.queriedAt));
+  if (!markers.has(date + ".json")) return null;
+  const window = await verifiedWindow(date, new Date());
+  if (!window || !markers.has(date + "." + window.hash + ".reviewed")) return null;
+  const proof = await readJson(join(bankDir, window.requestId + ".receipt.json"));
+  if (proof.planHash !== hash) return null;
+  if (markers.has(date + ".result.v2.json")) {
+    const saved = await readJson(resultPath(date));
+    requireValue(
+      saved.hash === window.hash &&
+        saved.requestId === window.requestId &&
+        saved.pageId === pageId &&
+        validRows(saved.rows),
+      "review_result_mismatch",
+    );
+  }
+  const tabs = transactionYears(scope).map((year) => books.get(year));
+  const movements = reviewRows(window, bank, tabs);
+  let balance = window.from.balance;
+  const entries = [],
+    resolved = new Set();
+  for (const tx of movements) {
+    balance += tx.amount;
+    requireValue(balance === tx.balance && !tx.splitSumMismatch, "ledger_balance_mismatch");
+    if (tx.amount <= 0) continue;
+    const book = books.get(tx.year);
+    const held = scope.unclassified.filter(
+      (h) =>
+        (h.year === tx.year || (h.year == null && tabs.length === 1)) &&
+        tx.entries.some((item) => item.row === h.row),
+    );
+    if (held.length && tx.entries.some((item) => cases.has(tx.year + "!" + item.row))) return null;
+    for (const item of held) {
+      const line = tx.entries.find((e) => e.row === item.row);
+      requireValue(item.amount === won(line.amount), "held_amount_mismatch");
+      resolved.add(item);
+    }
+    const prior = scope.entries.find((e) => e.row === tx.row && e.at === tx.at);
+    const details = tx.entries.length > 1 ? tx.entries.slice(1) : tx.entries;
+    const feeRows = [];
+    for (const item of details) {
+      const category = String(item.category).trim();
+      const cells = book.values[item.row - book.firstRow];
+      if (!category || !["", "기업", "기업은행"].includes(String(cells[7] ?? "").trim()))
+        return null;
+      if (category === "회비수입") {
+        if (!cells[12] || !/^20\d\d년도 회비$/.test(item.memo)) return null;
+        if (
+          !prior?.feeRows.includes(item.row) &&
+          !held.some((h) => h.row === tx.row || h.row === item.row)
+        )
+          return null;
+        feeRows.push(item.row);
+      } else if (cells[12] || /년도\s*회비/.test(item.memo)) return null;
+    }
+    if (feeRows.length) {
+      const { row, bankRow, at, amount, balance } = tx;
+      entries.push({ row, bankRow, at, amount, balance, feeRows });
+    }
+  }
+  if (resolved.size !== scope.unclassified.length) return null;
+  // Previously verified payment coordinates must survive a classification correction.
+  for (const prior of scope.entries)
+    requireValue(
+      entries.some(
+        (e) =>
+          e.row === prior.row &&
+          e.bankRow === prior.bankRow &&
+          e.at === prior.at &&
+          e.amount === prior.amount &&
+          e.balance === prior.balance &&
+          prior.feeRows.every((r) => e.feeRows.includes(r)),
+      ),
+      "prior_allocation_changed",
+    );
+  return { hash, scope: { ...scope, entries, unclassified: [] } };
+}
+
+export async function recheckClassifications(candidates) {
+  if (!candidates.length) return [];
+  const years = new Set(candidates.flatMap(({ scope }) => transactionYears(scope)));
+  const sources = await fetchReviewBooks(years);
+  const { cases } = await liveChecklist();
+  const markers = new Set([...(await list(bankDir)), ...(await list(reviewDir))]);
+  return Promise.allSettled(candidates.map((c) => recheckWindow(c, sources, cases, markers)));
 }
 
 export async function liveCoverage(date, window) {
