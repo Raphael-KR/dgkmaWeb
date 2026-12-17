@@ -1,6 +1,6 @@
 {
   "name": "rest-express",
-  "version": "6.16.0",
+  "version": "6.16.1",
   "type": "module",
   "license": "MIT",
   "scripts": {
@@ -37,6 +37,7 @@
     "@tesseract.js-data/kor": "1.0.0",
     "@tiptap/core": "3.33.0",
     "@tiptap/extension-bubble-menu": "3.33.0",
+    "@tiptap/extension-code-block": "3.33.0",
     "@tiptap/extension-drag-handle": "3.33.0",
     "@tiptap/extension-drag-handle-react": "3.33.0",
     "@tiptap/extension-file-handler": "3.33.0",
