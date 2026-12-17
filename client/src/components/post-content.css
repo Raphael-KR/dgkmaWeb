@@ -140,7 +140,8 @@
   margin: 1em 0;
   padding: 1rem;
   border-radius: 0.5rem;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .post-body pre code {
   background: transparent;

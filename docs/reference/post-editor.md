@@ -6,6 +6,10 @@
 
 새 글과 수정 화면은 서식 편집기, 입력란의 접근성 이름과 Placeholder, 선택 도구, 글자 수, 업로드 진행·오류를 제공한다. 모바일에서는 사진·파일을 공용 첨부 아이콘으로 선택한다. 수정 화면에서는 기존 별도 첨부를 확인하고 해제할 수 있다.
 
+일반 본문에서 한 줄에 물결표만 세 개 이상 입력하거나 붙여넣으면 구분선 문자를 그대로 표시한다. 구분선을 반복해도 그 사이의 글은 일반 본문으로 처리한다. 백틱으로 시작한 코드 블록 내부의 물결표와 언어를 지정해 시작한 코드 블록의 닫는 물결표는 기존 코드 문법을 따른다.
+
+편집기와 상세·미리보기에서 코드 블록의 긴 줄은 본문 폭에 맞춰 자동으로 줄바꿈한다. 공백과 원래 줄바꿈을 보존하며 화면 폭에 따른 줄바꿈을 저장하지 않는다. 기존 게시글의 저장 내용은 변경하지 않는다.
+
 목록은 StarterKit의 번호 목록과 글머리 목록을 지원한다. 체크리스트는 편집·저장 스키마에 포함하지 않는다.
 
 선택 도구는 굵게·기울임·취소선·밑줄·링크·표 여섯 가지다. 링크는 편집하거나 해제할 수 있고, 표 안에서는 행·열·셀을 편집할 수 있다. Markdown 입력과 공식 기본 단축키는 선택 도구에 표시된 버튼과 별개로 동작한다.
@@ -38,7 +42,8 @@
 - Tiptap core/react/pm/starter-kit/markdown/bubble-menu/static-renderer와 무료 공식 `@tiptap/extension-image`·`@tiptap/extension-file-handler`·`@tiptap/extension-table`·`@tiptap/extensions`·`@tiptap/extension-youtube`·`@tiptap/extension-drag-handle`·`@tiptap/extension-drag-handle-react`·`@tiptap/extension-italic`·`@tiptap/extension-underline`를 `3.33.0`으로 맞춘다. [StarterKit](https://tiptap.dev/docs/editor/extensions/functionality/starterkit), [MarkdownManager](https://tiptap.dev/docs/editor/markdown/api/markdown-manager), [Static Renderer](https://tiptap.dev/docs/editor/api/utilities/static-renderer), [Image](https://tiptap.dev/docs/editor/extensions/nodes/image), [FileHandler](https://tiptap.dev/docs/editor/extensions/functionality/filehandler), [TableKit](https://tiptap.dev/docs/editor/extensions/functionality/table-kit)의 공개 API를 재사용한다. 공식 패키지와 단축키는 수정하지 않는다.
 - 서비스 정의는 H1~H4 범위·기존 안전 링크 설정·JSON 입력 제한·일반 텍스트 추출, HTML 소스/Markdown 붙여넣기 연결, 선택 도구 UI와 모바일 파일 선택 연결이다. 본문 이미지는 공식 Image 노드로 표시하고 FileHandler가 붙여넣기·드롭 이벤트를 전달한다. 편집기는 주입된 업로드 콜백으로 받은 경로를 삽입하며 업로드 API와 회원 판정을 직접 호출하지 않는다. StarterKit 기본 기능·단축키를 유지하고 별도 키 조합·사용자 정의 노드/마크는 추가하지 않는다.
 - 서식 단축키는 공식 확장의 기본 키맵만 사용한다. 앱의 `addKeyboardShortcuts`·사용자 정의 키맵·수정키 조합 처리를 추가하지 않는다. 링크 주소 입력의 Enter 적용/Escape 닫기와 비활성 편집기의 입력 차단은 UI 입력 처리이며 유지한다. 링크·표처럼 기본 삽입 단축키가 없는 기능은 선택 도구로 제공한다.
-- 입력 문법 예외는 `_내용_` 밑줄·`*내용*` 기울임이다. 설치된 공식 Italic·Underline `3.33.0`을 직접 의존성으로 선언하고 `extend()`로 입력/붙여넣기 규칙과 `em` Markdown 토큰 해석만 보완한다. 공식 별표 규칙은 Italic에, 밑줄 기호 규칙은 Underline에 연결하며 정규식과 `markInputRule`·`markPasteRule`를 재사용한다. StarterKit의 원래 두 확장은 비활성화하고 같은 이름의 확장을 한 번씩 등록한다. 키맵·명령·HTML 처리·JSON 마크 이름은 상속한다.
+- [공통 변환기](../../shared/editor/post-document.ts)에서 공식 `@tiptap/extension-code-block` 3.33.0을 확장해 직접 입력과 Markdown 해석에 같은 구분선 규칙을 적용한다. StarterKit의 중복 코드 블록 등록을 끄고 기존 노드 이름·명령·단축키·HTML 및 JSON 처리를 유지한다. 물결표 구분선은 일반 문단과 텍스트로 표현하며 기존 게시글을 다시 파싱하지 않는다.
+- `_내용_`은 밑줄, `*내용*`은 기울임이다. 설치된 공식 Italic·Underline `3.33.0`을 직접 의존성으로 선언하고 `extend()`로 입력/붙여넣기 규칙과 `em` Markdown 토큰 해석만 보완한다. 공식 별표 규칙은 Italic에, 밑줄 기호 규칙은 Underline에 연결하며 정규식과 `markInputRule`·`markPasteRule`를 재사용한다. StarterKit의 원래 두 확장은 비활성화하고 같은 이름의 확장을 한 번씩 등록한다. 키맵·명령·HTML 처리·JSON 마크 이름은 상속한다.
 - Markdown 원문을 일괄 치환하지 않는다. 공식 lexer가 만든 `em` 토큰 중 원문이 `_`로 시작하는 토큰만 표준 `underline` 마크로 해석한다. 코드·이스케이프·링크 목적지와 `strong` 토큰의 굵게는 기존 파서가 구분한다. 공통 변환기를 쓰는 편집기·경조사 생성에도 같은 입력 계약을 적용하며 저장된 JSON은 재해석하지 않는다. HTML `<em>`·`<i>`는 기울임, `<u>`는 밑줄을 유지하고 Markdown 출력도 공식 구현의 `*내용*`·`<u>내용</u>`를 유지한다.
 - 업데이트 시 공식 입력/붙여넣기 정규식의 export, `em` 토큰의 `raw`·중첩 토큰, 두 확장의 기본 단축키·HTML 처리·Markdown 출력과 중복 등록 여부를 확인한다. 이 입력 문법 예외를 공식 패키지 소스 수정이나 새 저장 마크·키 조합으로 확대하지 않는다.
 - `StarterKit.configure({ trailingNode: false })`로 자동 끝 문단 삽입만 끈다. 공식 기본 플러그인은 본문을 바꾸지 않는 포커스 전환 트랜잭션에서도 끝 문단을 추가할 수 있어, JSON을 열거나 포커스를 옮기는 동작의 원본 보존 계약과 맞지 않는다. 공식 설정을 사용하며 기본 명령·단축키는 유지한다. 업데이트 시에도 비편집 동작의 문서 변경 여부를 확인한다.

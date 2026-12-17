@@ -1,5 +1,6 @@
-import { getSchema, type JSONContent } from "@tiptap/core";
+import { getSchema, textblockTypeInputRule, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
+import CodeBlock, { backtickInputRegex } from "@tiptap/extension-code-block";
 import Image from "@tiptap/extension-image";
 import { TableKit } from "@tiptap/extension-table";
 import { Markdown, MarkdownManager } from "@tiptap/markdown";
@@ -14,10 +15,39 @@ import { isTableCell, validTableCellAttributes, validPostTables } from "./post-t
 import { PostYoutube, postYoutubeAttributes } from "./post-youtube";
 import { PostItalic, PostUnderline } from "./post-inline-marks";
 
+const PostCodeBlock = CodeBlock.extend({
+  addInputRules() {
+    // Require a language after tildes. Backticks retain the standard input rule.
+    return [backtickInputRegex, /^~~~([a-z]+)\s$/].map((find) =>
+      textblockTypeInputRule({
+        find,
+        type: this.type,
+        getAttributes: (match) => ({ language: match[1] }),
+      }),
+    );
+  },
+  markdownTokenizer: {
+    name: "tildeDivider",
+    level: "block",
+    // Interrupt the preceding paragraph even when the last divider has no newline.
+    start(src) {
+      const line = /\n[ \t]*~{3,}[ \t]*(?=\n|$)/.exec(src);
+      return line ? line.index + 1 : -1;
+    },
+    tokenize(src) {
+      const line = /^([ \t]*~{3,}[ \t]*)(?:\n|$)/.exec(src);
+      if (!line) return;
+      const [raw, text] = line;
+      return { type: "paragraph", raw, text, tokens: [{ type: "text", raw: text, text }] };
+    },
+  },
+});
+
 export const postExtensions = [
   StarterKit.configure({
     // Opening a stored document or moving focus must not append content.
     trailingNode: false,
+    codeBlock: false,
     italic: false,
     underline: false,
     heading: { levels: [1, 2, 3, 4] },
@@ -28,6 +58,7 @@ export const postExtensions = [
       HTMLAttributes: { target: "_blank", rel: "noopener noreferrer" },
     },
   }),
+  PostCodeBlock,
   PostItalic,
   PostUnderline,
   Image.configure({ allowBase64: false }),
