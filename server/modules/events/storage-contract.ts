@@ -1,7 +1,15 @@
 import type { PostDocument } from "@shared/contracts/post-document";
 import type { Post } from "../../db/schema";
-import type { NoticeData, NoticeType } from "@shared/contracts/notices";
+import type { DirectNoticeInput, NoticeData, NoticeType } from "@shared/contracts/notices";
+export type DirectNoticeWrite = Pick<DirectNoticeInput, "title" | "eventType" | "target"> & {
+  content: PostDocument;
+  requestId: string;
+};
 export interface EventsStorageContract {
+  commitDirectNotice(
+    authorId: string,
+    input: DirectNoticeWrite,
+  ): Promise<{ id: number } | "forbidden" | "conflict" | "missing">;
   getNoticeDraft(authorId: string, type: NoticeType): Promise<Post>;
   getOwnNotice(id: number, authorId: string): Promise<Post | undefined>;
   saveNotice(

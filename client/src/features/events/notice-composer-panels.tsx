@@ -115,7 +115,11 @@ export function NoticeDraftPanel({ draft, controller }: Props) {
   );
 }
 
-export function NoticePreviewPanel({ draft, controller }: Props) {
+export function NoticePreviewPanel({
+  draft,
+  controller,
+  onDirect,
+}: Props & { onDirect?: () => void }) {
   const { previewCurrent, confirmed, busy, answer, setConfirmed, publish } = controller;
   return (
     <section className="min-w-0 space-y-5 member-panel" aria-labelledby="notice-preview-title">
@@ -126,25 +130,31 @@ export function NoticePreviewPanel({ draft, controller }: Props) {
         <>
           <h3 className="break-words text-lg font-bold md:text-xl">{draft.title}</h3>
           <PostBody content={draft.content} className="md:text-base" />
-          <div className="space-y-4 border-t pt-5">
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="mt-1"
-                checked={confirmed}
-                disabled={busy}
-                onChange={(event) => setConfirmed(event.target.checked)}
-              />
-              내용과 연락처·계좌를 확인했습니다.
-            </label>
-            <Button
-              className="w-full md:w-auto"
-              disabled={busy || !confirmed || !!answer.trim()}
-              onClick={() => void publish()}
-            >
-              확인한 내용 게시
+          {onDirect ? (
+            <Button disabled={busy || !!answer.trim()} onClick={onDirect}>
+              제목·본문 편집 후 게시
             </Button>
-          </div>
+          ) : (
+            <div className="space-y-4 border-t pt-5">
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={confirmed}
+                  disabled={busy}
+                  onChange={(event) => setConfirmed(event.target.checked)}
+                />
+                내용과 연락처·계좌를 확인했습니다.
+              </label>
+              <Button
+                className="w-full md:w-auto"
+                disabled={busy || !confirmed || !!answer.trim()}
+                onClick={() => void publish()}
+              >
+                확인한 내용 게시
+              </Button>
+            </div>
+          )}
         </>
       ) : (
         <p className="py-8 text-center text-sm leading-relaxed text-muted-foreground md:py-16">

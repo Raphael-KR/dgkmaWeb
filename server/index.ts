@@ -20,6 +20,7 @@ app.set("trust proxy", 1);
 registerPublicMetadataRoutes(app);
 
 // Signed notice previews include bounded fact data and the author's correction.
+app.use("/api/posts/notices/direct/commit", express.json({ limit: "300kb" }));
 app.use("/api/posts/notices/:id/edit", express.json({ limit: "300kb" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));

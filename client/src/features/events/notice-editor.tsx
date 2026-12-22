@@ -1,3 +1,5 @@
+import { useAuth } from "@/features/auth";
+import { DirectNoticeForm, type DirectSeed } from "./direct-notice-form";
 import { NOTICE_SOURCE_TEXT_MAX_LENGTH } from "@shared/contracts/content-limits";
 import { useState } from "react";
 import { useLocation } from "wouter";
@@ -13,7 +15,44 @@ type NoticeEditorProps = {
   onSaved: () => Promise<void>;
 };
 
-export default function NoticeEditor({ post, onSaved }: NoticeEditorProps) {
+export default function NoticeEditor(props: NoticeEditorProps) {
+  const { user } = useAuth();
+  const { post } = props;
+  const [assisted, setAssisted] = useState(false);
+  const [edited, setEdited] = useState<Pick<DirectSeed, "title" | "content">>();
+  if (user?.isAdmin && post.eventType && !assisted) {
+    return (
+      <DirectNoticeForm
+        type={post.eventType}
+        seed={{
+          title: edited?.title ?? post.title,
+          content: edited?.content ?? post.content,
+          target: { kind: "published", id: post.id, revision: post.revision },
+        }}
+        onAssist={() => setAssisted(true)}
+      />
+    );
+  }
+  return (
+    <AssistedEditor
+      {...props}
+      onDirect={
+        user?.isAdmin
+          ? (value) => {
+              setEdited(value);
+              setAssisted(false);
+            }
+          : undefined
+      }
+    />
+  );
+}
+
+function AssistedEditor({
+  post,
+  onSaved,
+  onDirect,
+}: NoticeEditorProps & { onDirect?: (value?: NoticeEditPreview) => void }) {
   const [, navigate] = useLocation();
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<NoticeEditPreview>();
@@ -98,6 +137,18 @@ export default function NoticeEditor({ post, onSaved }: NoticeEditorProps) {
           <Button disabled={busy || !text.trim()} onClick={() => void requestPreview()}>
             {busy ? "처리 중…" : "수정 미리보기"}
           </Button>
+          {onDirect && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                if (!text || window.confirm("AI 정정 입력을 닫고 기존 글을 직접 수정할까요?"))
+                  onDirect();
+              }}
+            >
+              직접 수정
+            </Button>
+          )}
           <Button variant="outline" disabled={busy} onClick={cancel}>
             취소
           </Button>
@@ -126,18 +177,26 @@ export default function NoticeEditor({ post, onSaved }: NoticeEditorProps) {
           <>
             <h3 className="font-bold">{preview.title}</h3>
             <PostBody content={preview.content} />
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={confirmed}
-                disabled={busy}
-                onChange={(event) => setConfirmed(event.target.checked)}
-              />
-              수정 내용과 연락처·계좌를 확인했습니다.
-            </label>
-            <Button disabled={busy || !confirmed} onClick={() => void savePreview(preview)}>
-              확인한 내용으로 수정
-            </Button>
+            {onDirect ? (
+              <Button disabled={busy} onClick={() => onDirect(preview)}>
+                제목·본문 편집 후 수정
+              </Button>
+            ) : (
+              <>
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={confirmed}
+                    disabled={busy}
+                    onChange={(event) => setConfirmed(event.target.checked)}
+                  />
+                  수정 내용과 연락처·계좌를 확인했습니다.
+                </label>
+                <Button disabled={busy || !confirmed} onClick={() => void savePreview(preview)}>
+                  확인한 내용으로 수정
+                </Button>
+              </>
+            )}
           </>
         ) : (
           <p className="text-sm text-muted-foreground">

@@ -11,9 +11,11 @@ import {
   postDocumentText,
   type NoticeData,
   type NoticeEditPreview,
+  type DirectNoticePreview,
   type NoticeSource,
   type PostDocument,
 } from "@shared/contracts";
+import type { DirectNoticeWrite } from "./storage-contract";
 import { postDocumentFromMarkdown } from "@shared/editor/post-document";
 
 // Execute the real preview/save handlers and renderers without importing a DB
@@ -55,7 +57,18 @@ test("notice corrections render and save the selected URL for every notice type"
     phoneNumber: "010-0000-0000",
     isAdmin: false,
   };
+  const directWrites: DirectNoticeWrite[] = [];
+  let rosterReads = 0;
   const storage = {
+    async commitDirectNotice(authorId: string, input: DirectNoticeWrite) {
+      assert.equal(authorId, user.id);
+      assert.equal(user.isAdmin, true);
+      assert.ok(post);
+      if (input.target && input.target.revision !== post.revision) return "conflict";
+      // Match the JSONB representation, including the editor’s null-prototype link attributes.
+      directWrites.push(structuredClone(input));
+      return { id: post.id };
+    },
     async getOwnNotice(id: number, userId: string) {
       assert.equal(id, 1);
       assert.equal(userId, user.id);
@@ -66,6 +79,7 @@ test("notice corrections render and save the selected URL for every notice type"
       return user;
     },
     async getAlumniRecordByUserId(id: string) {
+      rosterReads++;
       assert.equal(id, user.id);
       return {
         id: user.id,
@@ -76,6 +90,7 @@ test("notice corrections render and save the selected URL for every notice type"
       };
     },
     async getMembershipStatus(id: string) {
+      rosterReads++;
       assert.equal(id, user.id);
       return { tier: "일반회원", eligible: false };
     },
@@ -156,7 +171,12 @@ test("notice corrections render and save the selected URL for every notice type"
       };
     },
   });
-  async function dispatch<T>(method: "POST" | "PATCH", body: unknown): Promise<T> {
+  async function dispatch<T>(
+    method: "POST" | "PATCH",
+    body: unknown,
+    direct?: "preview" | "commit",
+    expected = 200,
+  ): Promise<T> {
     let status = 200;
     let response: unknown;
     const res = {
@@ -171,13 +191,17 @@ test("notice corrections render and save the selected URL for every notice type"
       },
     } as unknown as Response;
     const route = method === "POST" ? "edit-preview" : "edit";
-    const handler = handlers.get(`${method} /api/posts/notices/:id/${route}`)!;
+    const handler = handlers.get(
+      direct
+        ? `POST /api/posts/notices/direct/${direct}`
+        : `${method} /api/posts/notices/:id/${route}`,
+    )!;
     await handler(
       { params: { id: "1" }, session: { userId: user.id }, body } as unknown as Request,
       res,
       () => {},
     );
-    assert.equal(status, 200, JSON.stringify(response));
+    assert.equal(status, expected);
     return response as T;
   }
 
@@ -301,5 +325,67 @@ test("notice corrections render and save the selected URL for every notice type"
         assert.equal(post.isHidden, true);
       });
     }
+    await t.test(eventType + ": direct preview, commit and revision guards", async () => {
+      assert.ok(post);
+      const original = structuredClone(post);
+      const input = { eventType, title: post.title, body: postDocumentText(post.content) };
+      const start = directWrites.length;
+      const reads = rosterReads;
+      await dispatch("POST", input, "preview", 403);
+      user.isAdmin = true;
+      try {
+        const preview = await dispatch<DirectNoticePreview>("POST", input, "preview");
+        assert.equal(preview.title, input.title);
+        assert.equal(postDocumentText(preview.content), input.body);
+        const commit = { previewToken: preview.previewToken };
+        assert.equal(directWrites.length, start);
+        await dispatch("POST", { ...commit, title: input.title }, "commit", 400);
+        await dispatch("POST", { previewToken: preview.previewToken.slice(0, -1) }, "commit", 409);
+        await dispatch("PATCH", commit, undefined, 409);
+        user.isAdmin = false;
+        await dispatch("POST", commit, "commit", 403);
+        user.isAdmin = true;
+        assert.equal(directWrites.length, start);
+        await dispatch("POST", commit, "commit");
+        assert.equal(directWrites.length, start + 1);
+        assert.equal(directWrites[start].target, undefined);
+        assert.deepEqual(directWrites[start].content, preview.content);
+        const target = { kind: "published", id: post.id, revision: post.revision };
+        await dispatch("POST", { ...input, target: { ...target, kind: "draft" } }, "preview", 409);
+        await dispatch(
+          "POST",
+          { ...input, target: { ...target, revision: post.revision - 1 } },
+          "preview",
+          409,
+        );
+        const correction = await dispatch<DirectNoticePreview>(
+          "POST",
+          { ...input, target },
+          "preview",
+        );
+        await dispatch("POST", { previewToken: correction.previewToken }, "commit");
+        assert.deepEqual(directWrites[start + 1].target, target);
+        post.revision++;
+        await dispatch("POST", { previewToken: correction.previewToken }, "commit", 409);
+        post.revision--;
+        const author = post.authorId;
+        post.authorId = "";
+        await dispatch("POST", { ...input, target }, "preview", 404);
+        post.authorId = author;
+        post.isPublished = false;
+        const fromDraft = await dispatch<DirectNoticePreview>(
+          "POST",
+          { ...input, target: { ...target, kind: "draft" } },
+          "preview",
+        );
+        await dispatch("POST", { previewToken: fromDraft.previewToken }, "commit");
+        assert.equal(directWrites[start + 2].target?.kind, "draft");
+        post.isPublished = true;
+        assert.equal(rosterReads, reads);
+        assert.deepEqual(post, original);
+      } finally {
+        user.isAdmin = false;
+      }
+    });
   }
 });
