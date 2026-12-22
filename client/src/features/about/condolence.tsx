@@ -12,7 +12,7 @@ export default function AboutCondolence() {
   usePublicPageSeo("/about/condolence");
 
   useScrollToTop();
-  const { info, loading } = usePublicInfo();
+  const { info, familyScope, loading } = usePublicInfo();
   const support = info?.support;
   const account = info?.profile.account;
   if (!info || !support || !account) {
@@ -39,7 +39,8 @@ export default function AboutCondolence() {
 
         <Card className="mb-6 border-l-4 tp-border-accent">
           <CardContent className="p-6">
-            <h2 className="public-card-title mb-3">신청 대상</h2>
+            <h2 className="public-card-title mb-3">경조사 지원 대상</h2>
+            <p className="font-medium leading-relaxed mb-2">{familyScope}</p>
             <p className="text-sm text-gray-700 leading-relaxed">{support.eligibility}</p>
             {support.effectiveFrom && (
               <p className="text-xs text-gray-500 mt-3">

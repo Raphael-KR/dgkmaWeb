@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { publicInfoPath, publicInfoSchema } from "@shared/contracts/public-info";
 import { koreaCalendarDay } from "@shared/domain/korea-date";
-import { originalPublicInfo } from "@shared/public-info-source";
+import { baseFamilyScope, originalPublicInfo } from "@shared/public-info-source";
 
 // The deployed bundle keeps the published edition. Only the development server
 // has access to the separately verified development tables.
@@ -38,5 +38,6 @@ export function usePublicInfo() {
     refetchOnWindowFocus: true,
   });
   const info = preview ? (query.isError ? undefined : query.data) : originalPublicInfo(day);
-  return { info, year: day.slice(0, 4), loading: preview && query.isPending };
+  const familyScope = info?.support ? baseFamilyScope : null;
+  return { info, familyScope, year: day.slice(0, 4), loading: preview && query.isPending };
 }
