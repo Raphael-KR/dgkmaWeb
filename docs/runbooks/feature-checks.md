@@ -68,7 +68,7 @@
 | [회비 API](../../server/modules/dues/admin-payment-routes.test.ts), [회원 등급](../../server/modules/dues/membership-status.test.ts) | 관리자 수기 연회비 차단·일반 결제·본인과 동일한 납부 조회, 직책별 월납·연납·10일까지의 유예와 운영·개발 공통 판정, 회원별 응답 범위 변경 | HTTP/저장소 대역. 현재 회비 판정을 검사하며 정책 변경 승인은 아님 |
 | [전화번호](../../server/lib/phone-normalization.test.ts), [한국 날짜](../../server/lib/korea-date.test.ts), [생일](../../server/tests/birthday.test.ts) | 신원 연결 정규화·KST 연도 경계·양력/음력 생일 계산 변경 | 로컬 함수·달력 라이브러리 |
 | [출처 정책](../../server/modules/events/event-source-policy.test.ts), [출처 읽기](../../server/modules/events/event-source-reader.test.ts), [부고 해석](../../server/modules/events/obituary-parser.test.ts) | URL 허용·본문 확보/실패·사용자 텍스트 보존·관계/이름 추출 변경 | 수집 대역·텍스트 파서. 실제 공개 링크·브라우저·OCR 확인 없음 |
-| [URL 정정·저장](../../server/modules/events/notice-edit.test.ts) | 부고·결혼·개원 URL 교체와 미리보기/저장 문안 변경 | 임시 esbuild 번들·파일 생성/정리, 프로세스 환경 대역, 실제 정적 작성기 실행. DB·수집·LLM은 대역 |
+| [직접 작성·URL 정정·저장](../../server/modules/events/notice-edit.test.ts) | 부고·결혼·개원 관리자 직접 작성·정정, 서명·권한·버전 확인과 URL 교체, 미리보기·저장 문안 변경 | 임시 esbuild 번들·파일 생성/정리, 프로세스 환경 대역, 실제 정적 작성기 실행. DB·수집·LLM은 대역 |
 | [분석 요청 제한](../../server/modules/events/event-parse-limiter.test.ts) | quota 인수·429·동시 작업/해제·원자적 횟수 제한 변경 | HTTP와 DB 사례 병행 |
 | [공개 요청](../../server/integrations/public-sources/public-page-fetcher.test.ts) | 공개 주소/DNS 고정·redirect·시간/크기/응답 제한 변경 | 제어된 loopback HTTP·DNS/전송 대역. 실제 외부 사이트 없음 |
 | [공개 본문](../../server/integrations/public-sources/public-page-text.test.ts), [Gipoom 공개 응답](../../server/integrations/public-sources/gipoom-public-api.test.ts) | HTML/구조화 본문·provider 응답 추출 변경 | 제공된 응답 대역. 다른 사이트·API 발견·규칙 저장/재사용·OCR의 실제 성공을 증명하지 않음 |

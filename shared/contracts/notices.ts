@@ -1,5 +1,6 @@
 import { NOTICE_SOURCE_TEXT_MAX_LENGTH } from "./content-limits";
 import { z } from "zod";
+import { postTitleSchema } from "./post-input";
 import type { PostDocument } from "./post-document";
 
 export const NOTICE_TYPES = ["obituary", "wedding", "opening"] as const;
@@ -88,6 +89,7 @@ export type NoticeData = {
   schemaVersion: 1;
   eventType: NoticeType;
   facts: NoticeFacts | null;
+  directKey?: string;
   questions: string[];
   sources: NoticeSource[];
   fieldSources?: Partial<Record<keyof NoticeFacts, NoticeFieldSource[]>>;
@@ -105,3 +107,37 @@ export const noticeRevisionSchema = z.object({ revision: z.number().int().nonneg
 export const noticeTextSchema = noticeRevisionSchema
   .extend({ sourceText: z.string().max(NOTICE_SOURCE_TEXT_MAX_LENGTH) })
   .strict();
+
+function safeCharacters(text: string) {
+  return Array.from(text).every((c) => {
+    const code = c.charCodeAt(0);
+    return code >= 32 && (code < 127 || code > 159);
+  });
+}
+const directText = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine((value) => value.trim().length > 0 && safeCharacters(value.replace(/[\r\n\t]/g, "")));
+export const directNoticeSchema = z
+  .object({
+    eventType: z.enum(NOTICE_TYPES),
+    title: postTitleSchema.refine(safeCharacters),
+    body: directText(NOTICE_SOURCE_TEXT_MAX_LENGTH),
+    format: z.enum(["text", "markdown"]).default("text"),
+    target: z
+      .object({
+        kind: z.enum(["draft", "published"]),
+        id: z.number().int().positive().max(2147483647),
+        revision: z.number().int().nonnegative().max(2147483647),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+export type DirectNoticeInput = z.infer<typeof directNoticeSchema>;
+export type DirectNoticePreview = {
+  title: string;
+  content: PostDocument;
+  previewToken: string;
+};

@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
 import {
@@ -17,50 +17,15 @@ import { extractNoticeFacts, NoticeGenerationError } from "./notice-extraction";
 import { normalizeCelebrationFacts } from "./celebration-normalization";
 import { noticeFieldSources } from "./notice-field-sources";
 import { renderNotice } from "./notice-rendering";
+import { checkNoticeSigning, signToken, verifyToken } from "./notice-token";
+import { registerDirectNotices } from "./direct-notice";
 import { EventSourcePolicyError } from "./event-source-policy";
-
-type EditToken = {
-  version: 1;
-  postId: number;
-  revision: number;
-  expiresAt: number;
-  sourceText: string;
-  eventData: NoticeData;
-  renderedHash: string;
-};
 
 const idSchema = z.coerce.number().int().positive();
 const digest = (title: string, content: string) =>
   createHash("sha256")
     .update(JSON.stringify([title, content]))
     .digest("hex");
-
-function signature(encoded: string, userId: string) {
-  const secret = process.env.SESSION_SECRET;
-  if (!secret) throw new NoticeGenerationError("경조사 수정 설정을 확인해 주세요.", 503);
-  return createHmac("sha256", secret).update(`dgkma:notice-edit:v1:${userId}:${encoded}`).digest();
-}
-
-function signToken(userId: string, payload: EditToken) {
-  const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const token = `${encoded}.${signature(encoded, userId).toString("base64url")}`;
-  if (token.length > 250_000)
-    throw new NoticeGenerationError("정정 내용을 줄여 다시 작성해 주세요.");
-  return token;
-}
-
-function verifyToken(token: string, userId: string): EditToken {
-  const [encoded, mac, extra] = token.split(".");
-  const invalid = () =>
-    new NoticeGenerationError("미리보기가 만료되었거나 변경되었습니다. 다시 작성해 주세요.", 409);
-  if (!encoded || !mac || extra !== undefined) throw invalid();
-  const expected = signature(encoded, userId);
-  const received = Buffer.from(mac, "base64url");
-  if (received.length !== expected.length || !timingSafeEqual(received, expected)) throw invalid();
-  const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as EditToken;
-  if (payload.version !== 1 || payload.expiresAt <= Date.now()) throw invalid();
-  return payload;
-}
 
 async function ownPublishedNotice(req: Request) {
   const post = await storage.getOwnNotice(idSchema.parse(req.params.id), req.session.userId!);
@@ -96,10 +61,11 @@ export function registerNoticeEditRoutes(
     readSources,
   }: Pick<RouteContext, "eventParseLimiter" | "eventParseTimeoutMs" | "readSources">,
 ) {
+  registerDirectNotices(app, storage);
   // 상위 /api/posts/notices 미들웨어가 인증과 no-store를 적용한다.
   app.post("/api/posts/notices/:id/edit-preview", eventParseLimiter, async (req, res) => {
     try {
-      signature("", req.session.userId!); // 유료 추출 요청 전에 서명 설정을 확인한다.
+      checkNoticeSigning(req.session.userId!); // 유료 추출 요청 전에 서명 설정을 확인한다.
       const input = noticeCorrectionSchema.parse(req.body);
       const post = await ownPublishedNotice(req);
       if (post.revision !== input.revision) {
@@ -172,7 +138,7 @@ export function registerNoticeEditRoutes(
   app.patch("/api/posts/notices/:id/edit", async (req, res) => {
     try {
       const { previewToken } = saveNoticeCorrectionSchema.parse(req.body);
-      const token = verifyToken(previewToken, req.session.userId!);
+      const token = verifyToken(previewToken, req.session.userId!, 1);
       const post = await ownPublishedNotice(req);
       if (
         token.postId !== post.id ||
