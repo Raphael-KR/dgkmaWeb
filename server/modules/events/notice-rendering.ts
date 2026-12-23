@@ -148,6 +148,12 @@ export async function renderNotice(
       "게시할 계좌의 은행·번호·예금주를 확인해 주세요.",
     );
     ask(account.role === "member", "계좌는 대상 동문의 것만 게시할 수 있습니다.");
+    if (data.fieldSources?.accounts?.some((s) => s.locator === "daqda:sendBankInfo")) {
+      ask(
+        normalizeMemberName(account.holder) === normalizeMemberName(member.memberDisplayName),
+        "대상 동문과 계좌 예금주를 다시 확인해 주세요.",
+      );
+    }
     // LLM cannot import all accounts from a linked family notice by itself.
     ask(
       data.sources.some((source) => source.status === "fetched") ||

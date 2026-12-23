@@ -6,15 +6,25 @@ import { collectDiscoveredApi } from "./collection-discovery";
 import { collectRenderedContent } from "./collection-rendered";
 import { evidenceText, hasEventIdentity } from "./collection-fields";
 import type { CollectionResult, RuleStore } from "./collection-contract";
+import { collectDaqdaObituary, isDaqdaPage } from "./daqda-obituary";
+import type { PublicPageResult } from "./public-page-fetcher";
 
 /** 모든 단계는 같은 공개 주소·DNS·리다이렉트·응답 크기 검사를 통과한다. LLM은 호출하지 않는다. */
 export async function collectPublicNotice(
   page: string,
-  store: RuleStore,
+  store: RuleStore | undefined,
   signal?: AbortSignal,
   noticeType: NoticeType = "obituary",
+  options?: {
+    targetMourner?: string;
+    fetchPage?: (url: string, signal?: AbortSignal) => Promise<PublicPageResult>;
+  },
 ): Promise<CollectionResult> {
   const run = new CollectionContext(page, store, signal, noticeType);
+  // A stored rule or a complete funeral header cannot establish whose account was selected.
+  if (noticeType === "obituary" && isDaqdaPage(new URL(run.url))) {
+    return collectDaqdaObituary(run, options?.targetMourner, options?.fetchPage);
+  }
   const saved = await collectStoredRule(run);
   if (saved) return saved;
 

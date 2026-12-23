@@ -24,7 +24,7 @@ export async function collectDiscoveredApi(
       );
       if (!found) continue;
       stages.push("anonymous-api-replay");
-      const persisted = await store.save(rule).catch(() => {
+      const persisted = await store?.save(rule).catch(() => {
         warnings.push("rule_save_failed");
         return undefined;
       });

@@ -74,9 +74,13 @@ export function emptyNoticeFacts(): NoticeFacts {
     questions: [],
   });
 }
+export type ObituaryAccountStatus =
+  "matched" | "needs_confirmation" | "unregistered" | "unsupported" | "failed";
+
 export type NoticeSource = {
   url: string;
   status: "fetched" | "unavailable" | "blocked";
+  accountStatus?: ObituaryAccountStatus;
   message?: string;
 };
 export type NoticeFieldSource = {

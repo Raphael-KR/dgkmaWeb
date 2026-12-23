@@ -5,6 +5,7 @@ import type { CollectionContext } from "./collection-context";
 
 export async function collectStoredRule(run: CollectionContext) {
   const { url, budget, store, noticeType, warnings, stages } = run;
+  if (!store) return;
   stages.push("stored-rules");
   const saved = await store.find(new URL(url).hostname).catch(() => {
     warnings.push("rule_read_failed");

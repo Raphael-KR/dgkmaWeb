@@ -16,8 +16,7 @@ import {
   staticObituaryFacts,
   NoticeGenerationError,
 } from "./notice-extraction";
-import { noticeFieldSources } from "./notice-field-sources";
-import { normalizeCelebrationFacts } from "./celebration-normalization";
+import { sourcedNoticeFacts } from "./notice-field-sources";
 import { renderNotice } from "./notice-rendering";
 import { EventSourcePolicyError } from "./event-source-policy";
 import type { RouteContext } from "../../lib/route-context";
@@ -160,12 +159,10 @@ export function registerEventRoutes(
           sources.combinedText,
           signal,
         ));
-      const facts = normalizeCelebrationFacts(draft.eventData.eventType, extracted);
       const data = {
         ...draft.eventData,
-        facts,
+        ...sourcedNoticeFacts(draft.eventData.eventType, extracted, draft.sourceText, sources),
         sources: sources.sources,
-        fieldSources: noticeFieldSources(facts, draft.sourceText, sources.evidence),
       };
       const rendered = await renderNotice(data, draft.sourceText, req.session.userId!, storage);
       const saved = await storage.saveNotice(draft.id, req.session.userId!, revision, {

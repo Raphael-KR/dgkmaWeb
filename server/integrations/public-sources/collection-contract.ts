@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { NOTICE_TYPES } from "@shared/contracts/notices";
+import {
+  NOTICE_TYPES,
+  type NoticeFacts,
+  type ObituaryAccountStatus,
+} from "@shared/contracts/notices";
 
 export type FieldEvidence = {
   field: string;
@@ -87,6 +91,8 @@ export type RuleStore = {
 export type CollectionResult = {
   text: string;
   evidence: FieldEvidence[];
+  accountStatus?: ObituaryAccountStatus;
+  obituaryAccount?: NoticeFacts["accounts"][number];
   method: "stored-rule" | "static-html" | "discovered-api" | "browser" | "ocr";
   diagnostics: {
     stages: string[];
