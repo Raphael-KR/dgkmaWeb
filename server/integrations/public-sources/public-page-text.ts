@@ -127,11 +127,17 @@ function visibleHtmlText($: cheerio.CheerioAPI): string {
   return root.text();
 }
 
-export function extractPublicPageText(page: PublicPageTextInput): string {
-  if (page.contentType === "text/plain") return normalizeLines(page.body);
+export function loadPublicHtml(body: string) {
+  assertBoundedHtmlComplexity(body);
+  return cheerio.load(body);
+}
 
-  assertBoundedHtmlComplexity(page.body);
-  const $ = cheerio.load(page.body);
+export function extractPublicHtmlText($: cheerio.CheerioAPI): string {
   const metadata = extractJsonLd($);
   return normalizeLines([...metadata, visibleHtmlText($)].join("\n"));
+}
+
+export function extractPublicPageText(page: PublicPageTextInput): string {
+  if (page.contentType === "text/plain") return normalizeLines(page.body);
+  return extractPublicHtmlText(loadPublicHtml(page.body));
 }

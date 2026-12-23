@@ -462,6 +462,7 @@ PK `source_collection_rules_pkey(id)`; UNIQUE `source_collection_rules_domain_pa
 - 모든 posts·categories·댓글·검색·첨부 API는 회원 전용이다. 본문 공개 여부를 JSON·클라이언트가 정하지 않는다. 작성자 본인 수정·삭제와 관리자 가리기/다시 표시하기를 서버가 분리한다.
 - is_published는 초안/게시, is_hidden은 가림 상태다. 정상 목록·검색은 게시됨+가리지 않음으로 제한한다. 가린 글은 작성자/관리자만 관리하고 댓글 추가는 막는다. 작성자 수정은 가림·최초 게시 시각을 바꾸지 않는다.
 - 경조사 사실은 content와 별개인 event_data다. [NoticeData](../../shared/contracts/notices.ts)는 schemaVersion=1, eventType=obituary/wedding/opening, facts, questions, sources 및 선택 fieldSources를 가진다. 일반 글은 event_data/source_text가 NULL이다.
+- 선택 필드 `sources[].accountStatus`는 [상주 선택형 계좌](obituary-writing-guide.md#상주-선택형-계좌)의 대조 상태만 담는다. 기존 출처에 값이 없으면 미판정이다. 선택자의 원문과 가족별 계좌 목록은 저장하지 않는다. 게시용 계좌는 기존 `facts.accounts`를 사용한다. 테이블 구조 변경은 없다.
 - posts_notice_type_check는 JSON schemaVersion·eventType을 IS TRUE로 검사하고 posts_revision_check는 revision >= 0이다. 세부 사실·신원·회원 등급은 서버가 판정한다. partial UNIQUE와 작성자/유형 advisory lock으로 유형별 미발행 초안 하나를 관리한다.
 - source_text는 초안의 작성자 입력만 저장하고 게시할 때 지운다. 게시 응답에 입력 원문과 내부 사실 JSON을 노출하지 않는다. 원문 변경·생성·게시와 편집은 revision으로 충돌을 확인한다.
 - [관리자 직접 작성](admin-direct-notices.md)은 같은 schemaVersion 1과 유형을 사용한다. 최종 게시문은 title과 content에 둔다. 직접 확정한 문안에서 학적이나 별도 사실을 추정하지 않고 facts는 null, questions는 빈 배열로 둔다. 기존 출처와 필드별 출처는 보존한다. 선택 키 directKey는 최초 직접 게시 요청의 재시도 식별값이다. 관리자와 유형별 잠금 안에서 같은 요청과 동일 문안의 중복을 방지한다. 기존 자료와 DB 구조는 그대로 둔다.

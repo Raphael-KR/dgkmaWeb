@@ -14,8 +14,7 @@ import type { RouteContext } from "../../lib/route-context";
 import { getErrorType } from "../../lib/safe-logging";
 import { storage } from "../../storage";
 import { extractNoticeFacts, NoticeGenerationError } from "./notice-extraction";
-import { normalizeCelebrationFacts } from "./celebration-normalization";
-import { noticeFieldSources } from "./notice-field-sources";
+import { sourcedNoticeFacts } from "./notice-field-sources";
 import { renderNotice } from "./notice-rendering";
 import { checkNoticeSigning, signToken, verifyToken } from "./notice-token";
 import { registerDirectNotices } from "./direct-notice";
@@ -88,9 +87,14 @@ export function registerNoticeEditRoutes(
         sources.combinedText,
         AbortSignal.timeout(60_000),
       );
-      const facts = normalizeCelebrationFacts(original.eventType, extracted);
-      const fieldSources = noticeFieldSources(facts, input.sourceText, sources.evidence) ?? {};
+      const { facts, fieldSources } = sourcedNoticeFacts(
+        original.eventType,
+        extracted,
+        input.sourceText,
+        sources,
+      );
       for (const key of Object.keys(facts) as (keyof NoticeFacts)[]) {
+        if (key === "accounts" && sources.sources.some((s) => s.accountStatus)) continue;
         if (
           JSON.stringify(facts[key]) === JSON.stringify(original.facts?.[key]) &&
           original.fieldSources?.[key]

@@ -25,7 +25,7 @@ export class CollectionContext {
 
   constructor(
     page: string,
-    readonly store: RuleStore,
+    readonly store: RuleStore | undefined,
     signal: AbortSignal | undefined,
     readonly noticeType: NoticeType,
   ) {

@@ -61,7 +61,7 @@ export function NoticeDraftPanel({ draft, controller }: Props) {
       </Button>
       {previewCurrent &&
         draft.eventData.sources
-          .filter((source) => source.status !== "fetched")
+          .filter((source) => source.status !== "fetched" || source.accountStatus)
           .map((source) => (
             <p className="text-sm [overflow-wrap:anywhere]" key={source.url}>
               {source.message || "링크를 읽지 못했습니다. 필요한 내용을 직접 적어 주세요."}
