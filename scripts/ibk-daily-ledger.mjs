@@ -108,6 +108,94 @@ async function bindBankSpace(job, input) {
   return { status: "bound" };
 }
 
+// Only the operator creates this short-lived, request-specific authorization.
+// Never use a prepare failure alone as evidence of a completed bank query.
+async function rerunBasis(job, evidence, now) {
+  requireMatch(sha.test(evidence), "bad_receipt");
+  const path = join(home, "verified", evidence + ".json");
+  const ledger = await readLedgerResult(path);
+  const { queriedAt } = ledger.scope;
+  freshQuery(job, queriedAt, now);
+  requireMatch(
+    ledger.schema === "dgkma.rights-ledger/2" &&
+      digest(ledger) === evidence &&
+      ledger.scope.source === "dgkma-ibk-quick-ledger/v1",
+    "wrong_ledger",
+  );
+  const checked = await status(job, now);
+  if (checked.status === "verified") {
+    const proof = await readJson(attachment(job, "receipt"));
+    const { plan } = await readJson(join(home, "plans", proof.planHash + ".json"));
+    requireMatch(plan.ledgerHash === evidence, "wrong_receipt");
+  } else {
+    const stop = await interruptionRecord(job, "prepare", now);
+    requireMatch(
+      checked.lastConfirmedStage === "request_reserved" &&
+        checked.reason === "browser_user_control" &&
+        stop?.at < queriedAt &&
+        !(await lastUnfinishedCheckpoint(job)),
+      "unresolved_request",
+    );
+    for (const kind of ["opening", "read-resume", "handoff", "window", "receipt"])
+      requireMatch((await optional(attachment(job, kind))) === undefined, "unresolved_request");
+  }
+  const dir = join(home, "..", ".ibk-quick-inquiry");
+  const suffix = ".json.submitted." + Date.parse(queriedAt) + ".status.json";
+  const files = await readdir(dir);
+  for (const name of files) {
+    const archived = /^\d+\.json\.submitted\.(\d+)\.status\.json$/.exec(name);
+    if (archived) requireMatch(Number(archived[1]) <= Date.parse(queriedAt), "newer_bank_record");
+  }
+  const matches = files.filter((f) => f.endsWith(suffix));
+  requireMatch(matches.length === 1, "bank_read_unconfirmed");
+  const record = await readJson(join(dir, matches[0]));
+  requireMatch(
+    record.schema === "dgkma.ibk-submit/1" &&
+      record.submittedAt === queriedAt &&
+      matches[0] === record.space + suffix &&
+      record.stage === "bank_result_read" &&
+      record.reason === "none" &&
+      record.events.at(-1)?.stage === "bank_result_read" &&
+      record.events.at(-1).attempt === record.attempt &&
+      Date.parse(record.events.at(-1).at) >= Date.parse(queriedAt) &&
+      Date.parse(record.events.at(-1).at) <= now.getTime() &&
+      record.events.some((e) => e.attempt === record.attempt && e.stage === "click_confirmed") &&
+      record.events.some(
+        (e) => e.attempt === record.attempt && e.stage === "bank_response_received",
+      ),
+    "bank_read_unconfirmed",
+  );
+  for (const file of files.filter((f) =>
+    /^[0-9]+\.json(?:\.submitted(?:\.status\.json)?)?$/.test(f),
+  )) {
+    const filePath = join(dir, file);
+    const t = file.endsWith(".submitted")
+      ? (await readFile(filePath, "utf8")).trim()
+      : file.endsWith(".status.json")
+        ? (await readJson(filePath)).submittedAt
+        : undefined;
+    if (t !== undefined)
+      requireMatch(Date.parse(t) < Date.parse(queriedAt), "outstanding_submission");
+    else requireMatch((await readJson(filePath)).range?.to < job.date, "outstanding_workspace");
+  }
+  return { requestId: job.requestId, evidence, queriedAt, previous: checked.status };
+}
+
+async function consumeRerun(existing, job, now) {
+  const grant = await interruptionRecord(existing, "rerun", now);
+  if (!grant || now.getTime() - Date.parse(grant.at) > 300000) return false;
+  const basis = await rerunBasis(existing, grant.evidence, now);
+  requireMatch(digest(basis) === grant.binding, "rerun_basis_changed");
+  if (!(await publish(attachment(existing, "rerun-claimed"), job))) return false;
+  requireMatch(await publish(attachment(existing, "original"), existing), "archive_conflict");
+  requireMatch(
+    digest(existing) === digest(await readJson(requestPath(job.date))),
+    "request_changed",
+  );
+  await writeJson(requestPath(job.date), { ...job, previousRequestId: existing.requestId });
+  return true;
+}
+
 async function begin(now) {
   const date = seoul.format(now);
   const job = {
@@ -120,6 +208,8 @@ async function begin(now) {
   if (await publish(requestPath(date), job)) return { status: "new", requestId: job.requestId };
   const existing = await readJson(requestPath(date));
   validJob(existing, date, existing?.requestId);
+  if (process.env.DGKMA_AUTOMATION_APP === "1" && (await consumeRerun(existing, job, now)))
+    return { status: "new", requestId: job.requestId };
   const checked = await status(existing, now);
   return { status: checked.status, requestId: existing.requestId, nextAction: checked.nextAction };
 }
@@ -237,7 +327,10 @@ const submissionReasons = new Map([
   ["button_checked", ["none", "button_not_ready"]],
   ["submission_intent_recorded", ["none", "click_not_sent", "click_unconfirmed", "bank_dialog"]],
   ["click_confirmed", ["none", "bank_response_unconfirmed"]],
-  ["bank_response_received", ["none", "bank_dialog", "bank_keyboard_error", "result_collection_failed"]],
+  [
+    "bank_response_received",
+    ["none", "bank_dialog", "bank_keyboard_error", "result_collection_failed"],
+  ],
   ["bank_result_read", ["none"]],
 ]);
 
@@ -402,7 +495,10 @@ async function inspectPending(job, now) {
     stage = progress.stage;
     const { reason, attempt } = progress;
     // Only the skill may retry a proven pre-click failure, during the original invocation.
-    if (stage === "button_checked" || ["click_not_sent", "bank_dialog", "bank_keyboard_error"].includes(reason)) {
+    if (
+      stage === "button_checked" ||
+      ["click_not_sent", "bank_dialog", "bank_keyboard_error"].includes(reason)
+    ) {
       return { ...pending(reason === "none" ? "submission_unconfirmed" : reason), attempt };
     }
     return {
@@ -418,7 +514,10 @@ async function inspectPending(job, now) {
 async function status(job, now) {
   const proof = await optional(attachment(job, "receipt"));
   if (proof) return verifyDailyProof(job, await readJson(attachment(job, "window")), proof, now);
-  const { lastConfirmedStage, reason, nextAction, attempt, controlSource } = await inspectPending(job, now);
+  const { lastConfirmedStage, reason, nextAction, attempt, controlSource } = await inspectPending(
+    job,
+    now,
+  );
   return { status: "pending", lastConfirmedStage, reason, nextAction, attempt, controlSource };
 }
 
@@ -443,12 +542,34 @@ async function run(command, args) {
   });
   if (command === "begin" && !args.length) return begin(now);
   requireMatch(
-    ["verify", "context", "claim-read", "bind", "stage", "finish"].includes(command) &&
-      uuid.test(values.request),
+    [
+      "preview-rerun",
+      "authorize-rerun",
+      "verify",
+      "context",
+      "claim-read",
+      "bind",
+      "stage",
+      "finish",
+    ].includes(command) && uuid.test(values.request),
     "invalid_arguments",
   );
   const date = seoul.format(now);
   const job = validJob(await readJson(requestPath(date)), date, values.request);
+  if (command === "preview-rerun" || command === "authorize-rerun") {
+    const basis = await rerunBasis(job, values.evidence, now);
+    if (command === "preview-rerun") return { status: "eligible", queriedAt: basis.queriedAt };
+    const grant = {
+      schema: "dgkma.ibk-rerun/1",
+      requestId: job.requestId,
+      startedAt: job.startedAt,
+      at: now.toISOString(),
+      evidence: values.evidence,
+      binding: digest(basis),
+    };
+    requireMatch(await publish(attachment(job, "rerun"), grant), "already_requested");
+    return { status: "authorized", validSeconds: 300 };
+  }
   if (command === "verify") return status(job, now);
   if (command === "claim-read") return claimExistingRead(job, now);
   if (command === "context") {
