@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -6,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { day, timestamp, won } from '../../dgkma-bank-ledger/scripts/ibk-transactions.mjs';
 import { compareBooks, readWindows } from '../../dgkma-bank-ledger/scripts/compare-ibk.mjs';
 import { checkpointFor, planLedger, verifyLedger } from './ledger-plan.mjs';
-import { checkPriorWindow, separatePriorError } from './inquiry-state.mjs';
+import { checkPriorWindow, controlSource, separatePriorError } from './inquiry-state.mjs';
 
 const usage = 'inquiry.mjs prepare-ledger < books.json | prepare --from YYYY-MM-DD | submit/read --space N [--ledger] | plan-ledger/verify-ledger/ranges/compare < input.json';
 const browserModule = new URL('./inquiry-page.mjs', import.meta.url).href;
@@ -99,14 +100,15 @@ function main() {
     const ids = ego([
       'const name="동문회 기업은행 빠른조회";',
       'const entry=(await listTaskSpaces()).find(x=>x.name===name);',
-      'if(entry&&entry.ownership!=="agent")throw Error("browser_user_control");',
+      'if(entry&&entry.ownership!=="agent")return {ownership:entry.ownership,space:entry.id};',
       'const task=entry?await useTaskSpace(name):await createTaskSpace(name);',
       'const pages=await task.pages();if(pages.length!==1)throw Error("bank_workspace_unavailable");',
       'return {space:task.spaceId,page:pages[0].label};',
     ].join(''),{});
+    if (Object.hasOwn(ids,"ownership")) throw Error("browser_user_control "+controlSource(ids.ownership,ids.space));
     mkdirSync(stateDir,{recursive:true, mode:0o700});
     const stateFile = join(stateDir,String(ids.space) + '.json');
-    const state = {...ids,range};
+    const state = {...ids,range,guard:randomUUID()};
     if (existsSync(stateFile)) {
       const saved = JSON.parse(readFileSync(stateFile,'utf8'));
       const submitted = stateFile + '.submitted';
@@ -120,11 +122,25 @@ function main() {
         if (existsSync(submitted)) throw new Error('previous_submission_unresolved');
         print({...saved,stage:'existing-session'}); return;
       }
-      if (!values['replace-existing'] || String(saved.space) !== String(ids.space) || !existsSync(submitted)) {
+      if (!values['replace-existing'] || String(saved.space) !== String(ids.space)) {
         throw new Error('previous_submission_unresolved');
       }
       checkPriorWindow(saved);
-      const archived = checkpoint && separatePriorError(stateFile,saved,to,() =>
+      let separated = false;
+      if (!existsSync(submitted)) {
+        const clear = () => !existsSync(submitted) && !existsSync(submitted+'.status.json');
+        if (!checkpoint || !saved.range.checkpoint || saved.range.to >= to || to !== kstToday() ||
+            saved.page !== ids.page || !/^[a-f0-9-]{36}$/.test(saved.guard ?? '') || !clear() ||
+            !ego(attach+'return await ui.untouchedPreparation(page,opts);',saved))
+          throw Error('previous_submission_unresolved');
+        checkPriorWindow(saved);
+        const archive = stateFile+'.'+saved.guard+'.prepared';
+        if (!clear() || existsSync(archive) || JSON.stringify(JSON.parse(readFileSync(stateFile,'utf8'))) !== JSON.stringify(saved))
+          throw Error('previous_submission_unresolved');
+        renameSync(stateFile,archive);
+        separated = true;
+      }
+      const archived = separated || checkpoint && separatePriorError(stateFile,saved,to,() =>
         ego(attach + 'return await ui.canStartAfterPriorError(page);',state));
       if (!archived) {
         if (saved.page !== ids.page || !ego(attach + 'return await ui.completedResultPage(page,opts.range);',saved))
@@ -134,9 +150,9 @@ function main() {
       }
     }
     writeFileSync(stateFile,JSON.stringify(state),{flag:'wx',mode:0o600});
-    try { ego(attach + 'await ui.prepare(page,opts.range);return true;',state); }
+    try { ego(attach + 'await ui.prepare(page,opts.range);return await ui.watchPreparation(page,opts.guard);',state); }
     catch(error) { unlinkSync(stateFile); throw error; }
-    print({...state,stage:'keypad'}); return;
+    print({...ids,range,stage:'keypad'}); return;
   }
   if (!['submit','read','finish-ledger'].includes(action) || !/^[1-9]\d*$/.test(values.space ?? '')) throw new Error(usage);
   const stateFile = join(stateDir,values.space + '.json');

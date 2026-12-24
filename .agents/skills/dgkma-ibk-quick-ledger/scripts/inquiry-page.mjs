@@ -283,3 +283,31 @@ export async function collect(page, range, queriedAt, onResponse) {
   return { ...report(range, transactions, { observedAt: new Date().toISOString(), issues, explicitEmpty: first?.explicitEmpty, totalCount: count,
     currentBalance: cash(first?.current), availableBalance: cash(first?.available), bankTotals: first?.totals ? { debit: cash(first.totals[0]), credit: cash(first.totals[1]) } : null }), queriedAt };
 }
+
+// A document-local witness is lost on reload. It observes submission gestures only.
+export async function watchPreparation(page, token) {
+  return page.evaluate(id => {
+    const flag = 'dgkmaInquiryGuard';
+    const root = document.documentElement;
+    const invalidate = () => { delete root.dataset[flag]; };
+    window.addEventListener('submit', invalidate, true);
+    window.addEventListener('pagehide', invalidate, true);
+    window.addEventListener('keydown', e => { if (e.key === 'Enter') invalidate(); }, true);
+    window.addEventListener('click', e => {
+      const button = e.target.closest?.('a,button,input[type=submit]');
+      if (button && (button.matches('a.btn_lay_etc,input[type=submit]') ||
+        button.textContent.includes('조회'))) invalidate();
+    }, true);
+    root.dataset[flag] = id;
+    return true;
+  }, token);
+}
+
+export async function untouchedPreparation(page, saved) {
+  if (!saved.guard || await page.url() !== inquiryUrl ||
+      !matches(await formStatus(page), saved.range) || await bankNotice(page)) return false;
+  return page.evaluate(id => document.documentElement.dataset.dgkmaInquiryGuard === id &&
+    ['rnno','acnt_pwd'].every(key => document.getElementById(key)?.value === '') &&
+    !document.querySelector('#grid_area-table .GMDataRow') &&
+    !/조회된.*없습니다|거래내역이 없습니다/.test(document.body.innerText), saved.guard);
+}

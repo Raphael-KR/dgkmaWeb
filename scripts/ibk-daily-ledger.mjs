@@ -283,16 +283,16 @@ const preparationReasons = new Set([
   "books_unverified",
 ]);
 
-// A preparation failure explains a stop, never a submission or permission to retry.
-async function readPreparationReason(job, now) {
+// These records explain why a job stopped. Neither grants control or a retry.
+async function interruptionRecord(job, kind, now) {
   let file;
   try {
     file = await open(
-      attachment(job, "prepare"),
+      attachment(job, kind),
       constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
     );
   } catch (error) {
-    if (error.code === "ENOENT") return "opening_unconfirmed";
+    if (error.code === "ENOENT") return;
     throw error;
   }
   try {
@@ -303,17 +303,15 @@ async function readPreparationReason(job, now) {
     );
     const record = JSON.parse(await file.readFile("utf8"));
     requireMatch(
-      record?.schema === "dgkma.ibk-prepare/1" &&
+      record?.schema === `dgkma.ibk-${kind}/1` &&
         record.requestId === job.requestId &&
         record.startedAt === job.startedAt &&
-        record.stage === "request_reserved" &&
-        preparationReasons.has(record.reason) &&
         typeof record.at === "string" &&
         new Date(record.at).toISOString() === record.at,
       "preparation_status_mismatch",
     );
     freshQuery(job, record.at, now);
-    return record.reason;
+    return record;
   } finally {
     await file.close();
   }
@@ -329,11 +327,23 @@ async function inspectPending(job, now) {
     reason,
     nextAction,
   });
+  const paused = (source) => ({
+    ...pending("browser_user_control", "await_user"),
+    controlSource: ["automation", "user"].includes(source) ? source : "unknown",
+  });
   try {
     const opening = await optional(attachment(job, "opening"));
     const window = await optional(attachment(job, "window"));
     if (opening === undefined && window === undefined) {
-      return pending(await readPreparationReason(job, now));
+      const record = await interruptionRecord(job, "prepare", now);
+      if (!record) return pending("opening_unconfirmed");
+      requireMatch(
+        record.stage === "request_reserved" && preparationReasons.has(record.reason),
+        "preparation_status_mismatch",
+      );
+      return record.reason === "browser_user_control"
+        ? paused(record.controlSource)
+        : pending(record.reason);
     }
     if (!opening) return pending("evidence_conflict");
     requireMatch(/^[1-9]\d*$/.test(opening.space), "invalid_space");
@@ -368,8 +378,21 @@ async function inspectPending(job, now) {
     try {
       submittedAt = (await readFile(file + ".submitted", "utf8")).trim();
     } catch (error) {
-      if (error.code === "ENOENT") return pending("submission_unconfirmed");
-      throw error;
+      if (error.code !== "ENOENT") throw error;
+      const record = await interruptionRecord(job, "handoff", now);
+      if (!record) return pending("submission_unconfirmed");
+      // A stale handoff must never override later submission evidence.
+      requireMatch(
+        record.source === "automation" &&
+          record.reason === "browser_user_control" &&
+          record.space === opening.space &&
+          record.page === state.page &&
+          uuid.test(state.guard) &&
+          record.guard === state.guard &&
+          (await optional(file + ".submitted.status.json")) === undefined,
+        "handoff_mismatch",
+      );
+      return paused("automation");
     }
     const binding = submittedResultBinding(job, opening, submittedAt, now);
     stage = "submission_intent_recorded";
@@ -395,8 +418,8 @@ async function inspectPending(job, now) {
 async function status(job, now) {
   const proof = await optional(attachment(job, "receipt"));
   if (proof) return verifyDailyProof(job, await readJson(attachment(job, "window")), proof, now);
-  const { lastConfirmedStage, reason, nextAction, attempt } = await inspectPending(job, now);
-  return { status: "pending", lastConfirmedStage, reason, nextAction, attempt };
+  const { lastConfirmedStage, reason, nextAction, attempt, controlSource } = await inspectPending(job, now);
+  return { status: "pending", lastConfirmedStage, reason, nextAction, attempt, controlSource };
 }
 
 // Called under the same process lock as the first worker, immediately before recovery.
