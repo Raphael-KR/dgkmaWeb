@@ -2,11 +2,6 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { publicInfoPath, publicInfoSchema } from "@shared/contracts/public-info";
 import { koreaCalendarDay } from "@shared/domain/korea-date";
-import { baseFamilyScope, originalPublicInfo } from "@shared/public-info-source";
-
-// The deployed bundle keeps the published edition. Only the development server
-// has access to the separately verified development tables.
-const preview = import.meta.env.DEV;
 
 export function usePublicInfo() {
   const [day, setDay] = useState(() => koreaCalendarDay());
@@ -22,7 +17,6 @@ export function usePublicInfo() {
   }, [day]);
   const query = useQuery({
     queryKey: [publicInfoPath, day],
-    enabled: preview,
     queryFn: async ({ signal }) => {
       const response = await fetch(publicInfoPath, {
         signal,
@@ -37,7 +31,6 @@ export function usePublicInfo() {
     staleTime: 60_000,
     refetchOnWindowFocus: true,
   });
-  const info = preview ? (query.isError ? undefined : query.data) : originalPublicInfo(day);
-  const familyScope = info?.support ? baseFamilyScope : null;
-  return { info, familyScope, year: day.slice(0, 4), loading: preview && query.isPending };
+  const info = query.isError ? undefined : query.data;
+  return { info, year: day.slice(0, 4), loading: query.isPending };
 }

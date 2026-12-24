@@ -15,7 +15,7 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 
 ## 정본 전환 대상과 단계
 
-DDL과 기존 자료 반영을 분리한다. 다음 객체는 각 환경의 카탈로그 검증을 마친 뒤에만 적용된 것으로 본다. 4~7단계는 개발 전용으로 승인되었다. 기존 소스의 정정·운영 전환은 별도다.
+DDL과 기존 자료 반영을 분리한다. 다음 객체는 각 환경의 카탈로그 검증을 마친 뒤에만 적용된 것으로 본다. 4단계 운영 전환 대상은 공개 안내 표 두 개다. 5~7단계는 개발 전용이다. 운영 적용 전후 상태는 아래 관찰 기록으로 구분한다.
 
 | 단계 | 객체 및 무결성 | 확인 기준 |
 |---|---|---|
@@ -25,27 +25,29 @@ DDL과 기존 자료 반영을 분리한다. 다음 객체는 각 환경의 카�
 | 6 | `accounting_transactions`는 계좌별 불변 거래, `accounting_entries`는 거래별 분개, `accounting_entry_history`는 정정 이력이다. `accounting_receipt_links`로 거래와 회비 원입금을 일대일 연결한다. | 은행 거래번호가 없으면 계좌·일시·금액·잔액의 중복을 막는다. 분개와 연결을 저장할 때 귀속연도별 배분·미배분 합계까지 대조한다. 과거 정정 이력을 추정하지 않는다. |
 | 7 | `heritage_records`는 공개 역사 자료, `heritage_albums`는 회원 전용 목록·순서·사진 참조다. 종류별 불변 ID와 원본 출처를 보존한다. | 원본과 수량·순서·내용·사진 참조가 일치해야 한다. 바이너리와 비공개 경로의 공개 범위를 넓히지 않는다. |
 
-각 표의 열·제약·자료 범위와 검산은 [공개 안내](ssot-public-info.md), [개인 약정](ssot-notice.md), [일반회계](ssot-accounting.md), [역사관·사진첩](ssot-heritage.md)을 따른다. 이 아홉 표는 개발 전용 SQL로 관리한다. 개발 스키마와 운영의 차이를 자동 마이그레이션으로 적용하거나 제거하지 않는다.
+각 표의 열·제약·자료 범위와 검산은 [공개 안내](ssot-public-info.md), [개인 약정](ssot-notice.md), [일반회계](ssot-accounting.md), [역사관·사진첩](ssot-heritage.md)을 따른다. 별도 SQL로 관리하며 개발 스키마와 운영의 차이를 자동 마이그레이션으로 적용하거나 제거하지 않는다. 4단계에는 새 시퀀스가 없다. 경조사 지원 범위는 `support`의 `public_data.familyScope` 한 곳에 둔다. 연도별 공지 문구는 횟수와 채널만 담는다.
 
 [개발 권한 확인](../history/entity-ssot-transition-2026-12-13.md#실제-전환-전-남은-일) 기준으로 이 아홉 표에 `PUBLIC` 열람 권한은 없다. `dgkma_read`, `dgkma_dues`, `dgkma_backup`은 아홉 표와 `accounting_entry_history.id`의 시퀀스에 접근할 수 없다. 운영에 추가하는 표와 시퀀스는 [DB 변경 절차](../runbooks/database-operations.md#신규-테이블의-drive-백업-권한)에 따라 `dgkma_backup`의 읽기 권한을 확인한다.
 
 ## 기준 소스와 마지막 DB 관찰
 
-[스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 `public` 스키마를 확인한 날짜는 개발과 운영 모두 **2026-12-13 KST**다. 두 환경 모두 전체 변경 이력을 기록한다.
+[스키마 카탈로그 SQL](../../scripts/database-schema-catalog.sql)로 `public` 스키마를 확인한 날짜는 개발과 운영 모두 **2026-12-25 KST**다. 두 환경 모두 전체 변경 이력을 기록한다.
 
 구조 정의는 [Drizzle 테이블](../../server/db/schema/index.ts), [런타임 세션 테이블](../../server/index.ts), [회원 상태 제약과 트리거](../../scripts/lib/member-status-contract.sql), [회비 원장과 배분](../../scripts/lib/dues-ledger-contract.sql), [연도별 회비 판정 구조를 정의하는 개발용 SQL](../../scripts/add-annual-dues-development.sql)에 있다. `shared/schema.ts`는 Drizzle 정의와 타입을 다시 내보낸다. [회원 신상 정보와 입회 근거](#회원-신상-정보와-입회-근거)의 컬럼·CHECK와 탈퇴·사망 시 정리 함수·트리거는 두 환경에 적용했다.
 
 | 객체 | 개발 | 운영 |
 |---|---|---|
 | DB / PostgreSQL | heliumdb / 16.10 | neondb / 16.16 |
-| tables / table columns | 29 / 278 | 20 / 211 |
-| PK / FK / non-PK UNIQUE / CHECK | 29 / 24 / 18 / 100 | 20 / 19 / 14 / 53 |
-| EXCLUDE / constraint trigger | 3 / 3 | 0 / 0 |
-| indexes / sequences | 64 / 15 | 45 / 14 |
+| tables / table columns | 29 / 278 | 22 / 224 |
+| PK / FK / non-PK UNIQUE / CHECK | 29 / 24 / 18 / 100 | 22 / 19 / 14 / 61 |
+| EXCLUDE / constraint trigger | 3 / 3 | 3 / 0 |
+| indexes / sequences | 64 / 15 | 50 / 14 |
 | view / trigger / policy / routine / enum / domain | 4 / 15 / 0 / 11 / 0 / 0 | 4 / 8 / 0 / 9 / 0 / 0 |
 | RLS | 모든 public 테이블 비활성 | 모든 public 테이블 비활성 |
 
-개발과 운영에 동일한 안내 자격 조회용 뷰와 제한 권한을 적용했다. `dgkma_backup`은 뷰를 읽을 수 있다. `PUBLIC`과 `dgkma_dues`에는 이 뷰의 권한을 부여하지 않는다. 4~7단계의 아홉 표는 개발에만 있다. 제약 트리거 3개는 개발의 사용자 트리거 15개에 포함된다. 개발·운영 모두 원장 검산 시각을 `dues_source_reviews.data_through_time`에 저장한다. 두 환경에는 회원 신상정보 정리 트리거, 계정 수정 이력표와 기록·보존 트리거, 본회와 지역 한의사회의 별도 직책 컬럼이 있다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
+개발과 운영에 동일한 안내 자격 조회용 뷰와 제한 권한을 적용했다. `dgkma_backup`은 뷰를 읽을 수 있다. `PUBLIC`과 `dgkma_dues`에는 이 뷰의 권한을 부여하지 않는다. 4단계 두 표는 양쪽에 있으며 5~7단계 일곱 표는 개발에만 있다. 운영의 두 표는 `dgkma_backup`이 읽을 수 있고 `dgkma_read`는 `source_ref`를 제외한 열과 회장 뷰의 공개 성명·현직 여부를 읽는다. `PUBLIC`과 `dgkma_dues`에는 두 표의 읽기를 허용하지 않는다.
+
+제약 트리거 3개는 개발의 사용자 트리거 15개에 포함된다. 개발·운영 모두 원장 검산 시각을 `dues_source_reviews.data_through_time`에 저장한다. 두 환경에는 회원 신상정보 정리 트리거, 계정 수정 이력표와 기록·보존 트리거, 본회와 지역 한의사회의 별도 직책 컬럼이 있다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
 
 운영에는 Replit이 관리하는 `_system.replit_database_migrations_v1`이 별도로 있다. 컬럼 5개, PK 1개, 인덱스 2개이며 앱 테이블을 참조하는 FK는 없다. 개발의 사용자 테이블은 모두 `public`에 있다.
 

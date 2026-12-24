@@ -1,4 +1,3 @@
-import { schedule2026 as originalSchedule } from "../../../shared/domain/dues-2026";
 import { z } from "zod";
 import {
   associationMembershipOn,
@@ -14,14 +13,12 @@ export interface AnnualDuesSchedule {
   rates: Readonly<Partial<Record<Office, Rate>>>;
 }
 
-export const schedule2026: AnnualDuesSchedule = originalSchedule;
-
 export interface AnnualEligibilityInput {
   /** All days are ISO calendar dates in Asia/Seoul. Empty arrays are confirmed empty; null is unknown. */
   on: string;
   membership: AssociationMembershipHistory;
   honoraryMemberOnDate: boolean | null;
-  schedule?: AnnualDuesSchedule;
+  schedule: AnnualDuesSchedule;
   /** Offices held in each dues year, including any carried into it. */
   roles: readonly { year: number; effectiveOn: string; role: DuesRole }[] | null;
   /** Confirmed allocations to this member, after corrections. paidOn is separate from the designated dues year. */
@@ -33,7 +30,7 @@ export interface AnnualEligibilityInput {
 const calendarDay = z.string().date();
 
 function applicableRate(input: AnnualEligibilityInput, year: number) {
-  const schedule = input.schedule ?? schedule2026;
+  const schedule = input.schedule;
   if (schedule.year !== year || !input.roles) return null;
 
   const applicable = new Set<Office>();

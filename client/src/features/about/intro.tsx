@@ -20,7 +20,8 @@ import {
   Layers,
   ArrowRight,
 } from "lucide-react";
-import { SITE_NAME, SITE_SHORT_NAME } from "@shared/site";
+import { SITE_SHORT_NAME } from "@shared/site";
+import { usePublicInfo } from "@/lib/use-public-info";
 
 const programs = [
   {
@@ -41,7 +42,8 @@ const programs = [
   {
     icon: HandHeart,
     title: "경조사 지원",
-    desc: "동문 본인 및 배우자의 직계 1촌(부모·자녀) 이내 결혼·개원·사망 경조사에 문자·화환·근조기를 지원합니다.",
+    desc: "결혼·개원·사망 경조사에 문자·화환·근조기를 지원합니다.",
+    showSupport: true,
   },
   {
     icon: Network,
@@ -72,6 +74,7 @@ const orgItems = [
 export default function AboutIntro() {
   usePublicPageSeo("/about/intro");
   useScrollToTop();
+  const { info, loading } = usePublicInfo();
 
   return (
     <PublicLayout>
@@ -86,7 +89,7 @@ export default function AboutIntro() {
                 <div>
                   <div className="text-xs text-gray-500">한글</div>
                   <div className="font-bold tp-text-body">
-                    {SITE_NAME}{" "}
+                    {info?.profile.name ?? (loading ? "확인 중" : "단체명 확인 불가")}{" "}
                     <span className="text-sm font-normal text-gray-600">
                       (약칭: {SITE_SHORT_NAME})
                     </span>
@@ -204,6 +207,20 @@ export default function AboutIntro() {
                     </div>
                     <h3 className="font-bold tp-text-body mb-2">{p.title}</h3>
                     <p className="text-sm text-gray-600 leading-relaxed">{p.desc}</p>
+                    {p.showSupport && (
+                      <p className="mt-2 text-sm text-gray-600">
+                        <span className="font-medium">지원 대상</span>{" "}
+                        {info?.support ? (
+                          <Link href="/about/condolence" className="tp-text-emphasis underline">
+                            {info.support.familyScope}
+                          </Link>
+                        ) : loading ? (
+                          "확인 중"
+                        ) : (
+                          "확인 불가"
+                        )}
+                      </p>
+                    )}
                   </CardContent>
                 </Card>
               );

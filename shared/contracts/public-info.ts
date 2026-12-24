@@ -30,6 +30,7 @@ export const profileSchema = z
 
 export const supportSchema = z
   .object({
+    familyScope: label,
     eligibility: label,
     fees: z.array(z.object({ label, won }).strict()).min(1).max(20),
     textEstimates: z.object({ short: won, long: won }).strict(),

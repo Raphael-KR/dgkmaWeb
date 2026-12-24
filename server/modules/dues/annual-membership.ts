@@ -268,6 +268,7 @@ export function evaluateMember(row: Evidence, prior?: Evidence) {
           : "등급 확인 필요",
     eligible: assessment.eligible,
     reason: assessment.reason,
+    duesPending: row.rates.length === 0,
     firstAdmissionOn: assessment.membership.firstAdmissionOn,
     readmittedOn:
       assessment.membership.reason === "readmitted"

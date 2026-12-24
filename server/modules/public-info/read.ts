@@ -10,10 +10,12 @@ import { effectiveRatesSql } from "../dues/rates-sql";
 
 // The CLI checks the same public projection in its import transaction. Nothing
 // here joins the membership roster or exposes internal policy references.
-export async function readPublicInfo(database: Pick<Pool, "query">, asOf: string) {
-  const {
-    rows: [row],
-  } = await database.query(
+export async function readPublicInfo(
+  database: Pick<Pool, "query">,
+  asOf: string,
+  expectedDatabase: "heliumdb" | "neondb",
+) {
+  const { rows } = await database.query(
     `WITH periods AS (
        SELECT $1::date AS as_of, extract(year FROM $1::date)::int AS year
      ), rates AS (${effectiveRatesSql}), benefits AS (
@@ -32,11 +34,16 @@ export async function readPublicInfo(database: Pick<Pool, "query">, asOf: string
      FROM public.association_profiles p
      LEFT JOIN benefits s ON s.kind='support'
      LEFT JOIN benefits b ON b.kind='annual'
-     WHERE p.verified_at IS NOT NULL
+     WHERE current_database() = $2::text AND p.verified_at IS NOT NULL
        AND $1::date <@ daterange(coalesce(p.effective_from,p.observed_on),p.valid_through,'[]')`,
-    [asOf],
+    [asOf, expectedDatabase],
   );
-  if (!row) throw new Error("Public profile unavailable");
+  if (rows.length !== 1) {
+    throw new Error(
+      `Expected one public profile on ${asOf} in ${expectedDatabase}, found ${rows.length}`,
+    );
+  }
+  const [row] = rows;
   const dues = publicSchedule(row.rates);
   return publicInfoSchema.parse({
     asOf,

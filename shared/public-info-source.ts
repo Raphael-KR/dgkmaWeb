@@ -1,5 +1,5 @@
 import { schedule2026 } from "./domain/dues-2026";
-// Approved pre-transition display. Seed only, never a fallback for a failed DB read.
+// Initial import and comparison only. No app entry point imports these snapshots.
 import { ASSOCIATION_BANK_ACCOUNT, ASSOCIATION_CONTACT } from "./association";
 import { SITE_NAME } from "./site";
 import { publicSchedule, type PublicInfo } from "./contracts/public-info";
@@ -7,8 +7,8 @@ import { publicSchedule, type PublicInfo } from "./contracts/public-info";
 const { representative, ...contact } = ASSOCIATION_CONTACT;
 export const publicProfile = { name: SITE_NAME, contact, account: ASSOCIATION_BANK_ACCOUNT };
 export const supportEffectiveFrom = "2026-09-01";
-export const baseFamilyScope = "권리회원 본인 및 배우자의 직계 1촌 이내(부모·자녀)";
 export const publicSupport = {
+  familyScope: "권리회원 본인 및 배우자의 직계 1촌 이내(부모·자녀)",
   eligibility:
     "경조사 문자·화환·근조기는 권리회원이 신청할 수 있습니다. 동문 본인상이나 회장단이 인정한 예외에 해당하면 권리회원이 아니어도 신청할 수 있습니다. 이 경우 아래 4단계의 카카오톡으로 먼저 문의해 주세요.",
   fees: [
@@ -20,8 +20,7 @@ export const publicSupport = {
 };
 
 export const benefits2026 = {
-  announcement:
-    "본인 및 배우자 직계 1촌 이내의 경조사를 건당 한 번씩 홈페이지와 권리회원 단톡방에 공지합니다.",
+  announcement: "경조사 한 건당 한 번씩 홈페이지와 권리회원 단톡방에 공지합니다.",
   presidentTerm: 22,
   personalGift: 100_000,
   giftCondition: "홈페이지와 권리회원 단톡방에 공지된 권리회원 본인의 경조사에 한해",

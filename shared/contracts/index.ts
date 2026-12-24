@@ -231,6 +231,8 @@ export type MembershipStatus = {
   readmittedOn: string | null;
   // Annual payment in full. Access is determined by eligible, including monthly dues and grace.
   isPaid: boolean;
+  // No rates have taken effect for this year. December rights can still carry over.
+  duesPending: boolean;
   paidAmount: number | null;
   annualDues: number | null;
   lastPaidOn: string | null;
