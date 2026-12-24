@@ -4,7 +4,6 @@ import { Link, useLocation } from "wouter";
 import { Menu, X, LogIn, LogOut, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { kakaoLogin, LoginModal, useAuth } from "@/features/auth";
-import { SITE_NAME } from "@shared/site";
 import { SiteBrand } from "@/components/site-brand";
 import { SiteHeader } from "./site-header";
 import { HeaderLogoutButton, HeaderProfileLink } from "./header-actions";
@@ -195,9 +194,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 
       <footer className="site-brand-surface py-8 mt-12">
         <div className="site-container text-sm space-y-3">
-          <div className="font-bold tp-text-accent text-base">
-            {info?.profile.name ?? SITE_NAME}
-          </div>
+          <div className="font-bold tp-text-accent text-base">{info?.profile.name}</div>
           {info ? (
             <dl className="grid grid-cols-1 sm:grid-cols-[7rem_1fr] gap-x-3 gap-y-1 text-white/85">
               <dt className="text-white/60">단체명</dt>
@@ -221,7 +218,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             </p>
           )}
           <div className="text-xs text-white/60 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
-            <div>© {SITE_NAME} · All Rights Reserved.</div>
+            <div>{info && `© ${info.profile.name} · All Rights Reserved.`}</div>
             <div>
               <Link href="/terms" className="hover:underline">
                 서비스 이용약관

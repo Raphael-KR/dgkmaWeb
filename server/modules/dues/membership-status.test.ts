@@ -155,6 +155,7 @@ test("authenticated membership status uses only the session user id", async (t) 
       ledgerVerifiedThrough: "2026-11-20",
       lastPaidOn: null,
       isPaid: false,
+      duesPending: false,
       paidAmount: 0,
       annualDues: ANNUAL_DUES,
       currentYearPayment: null,
@@ -347,12 +348,18 @@ test("year-boundary grace uses December dues without adding them to new-year pay
   };
   const december = ledgerEvidence("2026-12-31");
   const grace = evaluateMember(e, december).status;
+  assert.equal(grace.duesPending, true);
   assert.equal(grace.reason, "grace-period");
   assert.equal(grace.eligible, true);
   assert.equal(grace.isPaid, false);
   assert.equal(grace.paidAmount, null);
-  assert.equal(evaluateMember({ ...e, asOf: "2027-01-11" }, december).status.eligible, null);
+  const pending = evaluateMember({ ...e, asOf: "2027-01-11" }, december).status;
+  assert.equal(pending.eligible, null);
+  assert.equal(pending.duesPending, true);
+  assert.equal(pending.annualDues, null);
+  assert.notEqual(pending.reason, "insufficient-payment");
   const january = { ...ledgerEvidence("2027-01-10"), payments: [] };
+  assert.equal(evaluateMember(january, december).status.duesPending, false);
   assert.equal(evaluateMember(january, december).status.paidAmount, 0);
   assert.equal(
     evaluateMember({ ...january, asOf: "2027-01-11" }, december).status.reason,

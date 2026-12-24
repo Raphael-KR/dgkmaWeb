@@ -166,6 +166,7 @@ export default function AboutDues() {
               <div className="mb-5">
                 <h3 className="font-semibold tp-text-body mb-2">가. 경조사(부고/혼인) 지원</h3>
                 <ul className="dues-reference-list">
+                  {info?.support && <li>{info.support.familyScope}</li>}
                   <li>{benefits.announcement}</li>
                   <li>
                     {benefits.giftCondition} {benefits.president} 회장이 사비로{" "}

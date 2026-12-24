@@ -12,7 +12,7 @@ export default function AboutCondolence() {
   usePublicPageSeo("/about/condolence");
 
   useScrollToTop();
-  const { info, familyScope, loading } = usePublicInfo();
+  const { info, loading } = usePublicInfo();
   const support = info?.support;
   const account = info?.profile.account;
   if (!info || !support || !account) {
@@ -40,7 +40,7 @@ export default function AboutCondolence() {
         <Card className="mb-6 border-l-4 tp-border-accent">
           <CardContent className="p-6">
             <h2 className="public-card-title mb-3">경조사 지원 대상</h2>
-            <p className="font-medium leading-relaxed mb-2">{familyScope}</p>
+            <p className="font-medium leading-relaxed mb-2">{support.familyScope}</p>
             <p className="text-sm text-gray-700 leading-relaxed">{support.eligibility}</p>
             {support.effectiveFrom && (
               <p className="text-xs text-gray-500 mt-3">
@@ -78,10 +78,12 @@ export default function AboutCondolence() {
                   </a>
                   에서 올해 납부액을 확인한 뒤{" "}
                   <a href="/about/dues" className="tp-text-emphasis underline underline-offset-2">
-                    직책별 월납·연납 기준과 납부 방법
+                    {info.dues.status === "published"
+                      ? "직책별 월납·연납 기준과 납부 방법"
+                      : "회비 안내"}
                   </a>
-                  을 확인해 주세요. 이미 권리회원이라면 3단계로 넘어가세요. 납부한 회비가 보이지
-                  않으면 다시 송금하지 말고 아래 4단계의 카카오톡으로 문의해 주세요.
+                  에서 자세한 내용을 확인해 주세요. 이미 권리회원이라면 3단계로 넘어가세요. 납부한
+                  회비가 보이지 않으면 다시 송금하지 말고 아래 4단계의 카카오톡으로 문의해 주세요.
                 </p>
               </li>
 

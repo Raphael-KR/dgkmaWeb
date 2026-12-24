@@ -83,7 +83,7 @@ function PaymentHistory({ payments }: { payments: PaymentSummary[] }) {
       )}
       <Button asChild variant="kakao" size="sm" className="w-full">
         <Link href="/about/dues" data-testid="button-dues-guide">
-          <Receipt aria-hidden="true" /> 회비 납부 안내 보기
+          <Receipt aria-hidden="true" /> 회비 안내 보기
         </Link>
       </Button>
     </div>

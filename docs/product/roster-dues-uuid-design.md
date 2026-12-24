@@ -47,8 +47,8 @@
 | 순서 | 확인한 위치 | 정리 방법 |
 |---|---|---|
 | 연도별 기장 | [연도 설정](../../scripts/lib/dues-year-config.mjs)을 [은행 기장](../../.agents/skills/dgkma-ibk-quick-ledger/scripts/ledger-plan.mjs), [시트 연결](../../scripts/lib/dues-sheets.mjs)과 [피벗 대조](../../scripts/lib/dues-pivots.mjs)가 공유한다. | 신규 연도 장부·이월액·회비수입 수식과 귀속연도 필터를 먼저 확인한다. 회비 귀속은 거래연도와 따로 대조한다. 1월 10일과 11일 자격 판정은 연도별 요율·재임 근거를 별도 확인한다. [기장 절차](../../.agents/skills/dgkma-bank-ledger/references/ledger-reconciliation.md#연도-전환) |
-| 요율·안내 정합성 | 개발 [회비 안내](../../client/src/features/about/dues.tsx)와 [경조사 신청](../../client/src/features/about/condolence.tsx)은 [공개 안내 API](../../server/modules/public-info/routes.ts)로 조회한다. 자격 판정과 안내의 요율은 [같은 SQL](../../server/modules/dues/rates-sql.ts)을 사용한다. | 2027년 요율이 없으면 과거 연도 금액을 안내하지 않는다. 약정과 회장 개인 부조는 규정 요율과 분리한다. 운영 배포본은 기존 판본을 유지한다. |
-| 공통 정보·콘텐츠 | 개발에서는 [공개 정보](../reference/ssot-public-info.md)의 적용일과 재임표를 대조한다. [공개 홈](../../client/src/features/home/public-home.tsx), [동문회 소개](../../client/src/features/about/intro.tsx)와 배포용 정적 자료는 전환 범위를 따로 확인한다. | 운영 전환 전 공개할 값과 적용 기간을 승인하고, 정적 화면의 생성과 캐시 갱신까지 확인한다. 확정한 회칙·규정과 과거 문안은 판본별로 보존한다. |
+| 요율·안내 정합성 | [회비 안내](../../client/src/features/about/dues.tsx)와 [경조사 신청](../../client/src/features/about/condolence.tsx)은 [공개 안내 API](../../server/modules/public-info/routes.ts)로 조회한다. 자격 판정과 안내의 요율은 [같은 SQL](../../server/modules/dues/rates-sql.ts)을 사용한다. | 2027년 회비는 의결 전까지 부과 전으로 둔다. 이전 요율을 이월하거나 미납으로 표시하지 않는다. 약정과 회장 개인 부조는 규정 요율과 분리한다. |
+| 공통 정보·콘텐츠 | 환경별 DB의 [공개 정보](../reference/ssot-public-info.md)와 재임표를 적용일 기준으로 조회한다. [동문회 소개](../../client/src/features/about/intro.tsx)와 경조사·회비 안내는 같은 지원 범위를 쓴다. | 운영에는 의결되어 시행 중인 범위만 반영한다. 확정한 회칙·규정과 과거 문안은 판본별로 보존한다. |
 
 업무 값은 적용 시작·종료일과 정정 근거를 남긴다. 날짜 계산과 권한 검증 같은 프로그램 규칙은 코드로, 키·비밀번호는 비밀 설정으로 관리한다. 이미 동의한 [문안 버전](../../shared/contracts/member-registration.ts)이나 과거 회칙의 효력일은 새 문안이 나와도 보존한다.
 

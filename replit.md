@@ -98,6 +98,8 @@
 
 ## 데이터베이스 운영
 
+[공개 안내 정본 전환](docs/reference/ssot-public-info.md#운영-전환과-검산)은 운영 DB의 두 표와 공개 자료·요율을 새 연결에서 대조한 뒤 게시한다. 개발의 미의결 경조사 판본이나 5~7단계 개발 전용 표를 운영에 자동 반영하지 않는다.
+
 개발·운영 DB의 접속, 스키마 변경, 회비·명부 처리와 사후 검증은 [DB 운영 런북](docs/runbooks/database-operations.md)과 [DB 스크립트 분류](docs/reference/database-scripts.md)를 따른다. 스키마 변경과 데이터 반영은 별도 단계다. `npm run db:push`는 승인된 개발 스키마 작업에서 실제 대상과 차이를 확인한 뒤 사용한다. `session`은 앱 시작 시 관리하며 Drizzle 대상에서 제외한다. 운영에는 대상이 명시된 SQL·도구를 사용한다.
 
 개발은 체크포인트, 운영은 시점 복구 최대 7일을 사용한다. 운영 DB는 [백업 지침](docs/runbooks/production-backup-guide.md)에 따라 요금제 최장 보존 일일 백업과 동문회 Drive 주간 암호화 백업을 병행한다. 적용 여부는 런북에서 확인한다. 실제 복원은 별도 승인 후 진행한다. [DB 복구·백업 기본 정책](docs/runbooks/database-operations.md#db-복구백업-기본-정책)

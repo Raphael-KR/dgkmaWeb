@@ -141,15 +141,20 @@ export default function Home() {
                       )}
                     </div>
                     <p className="font-bold tabular-nums">
-                      {membership.paidAmount === null
-                        ? "확인 필요"
-                        : membership.paidAmount.toLocaleString("ko-KR") + "원"}
+                      {membership.duesPending && !membership.paidAmount
+                        ? "부과 전"
+                        : membership.paidAmount === null
+                          ? "확인 필요"
+                          : membership.paidAmount.toLocaleString("ko-KR") + "원"}
                     </p>
                   </div>
                   {membership.reason === "grace-period" && (
                     <p className="text-sm">전월분까지 납부해 이달 10일까지 권리가 유지됩니다.</p>
                   )}
-                  {membership.reason === "insufficient-payment" && (
+                  {membership.duesPending && (
+                    <p className="text-sm">{membership.year}년 회비는 확정 후 안내해 드립니다.</p>
+                  )}
+                  {!membership.duesPending && membership.reason === "insufficient-payment" && (
                     <p className="text-sm">회비 미납</p>
                   )}
                   <Button
@@ -158,7 +163,7 @@ export default function Home() {
                     onClick={() => setLocation("/about/dues")}
                     data-testid="button-dues-cta"
                   >
-                    회비 납부 안내 보기
+                    회비 안내 보기
                   </Button>
                 </div>
               )}
