@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
 import { userInfo } from "node:os";
 import { fileURLToPath } from "node:url";
+import { codex } from "./automation-codex.mjs";
 
 // Only facts established from the account records, handoff or the operator belong here.
 export function outsideGeneralAccount(facts = {}) {
@@ -95,7 +96,7 @@ export function assessEvidence(input, { model = "gpt-6-luna", applyRules = true 
     try {
       const start = performance.now();
       const run = spawnSync(
-        "/opt/homebrew/bin/codex",
+        codex,
         [
           "exec",
           "--ignore-user-config",

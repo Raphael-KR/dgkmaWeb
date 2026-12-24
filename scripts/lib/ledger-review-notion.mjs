@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { codex } from "./automation-codex.mjs";
 import { auditLedgerCategories } from "./ledger-classification.mjs";
 import {
   annualSpreadsheetId as annualBook,
@@ -12,7 +13,7 @@ export const accountingPage = "41e2225d9c4d81c09c9accbf9c91f965";
 
 // One signed-in, read-only tool context. No model turn is started.
 async function withAccountingReader(read) {
-  const proc = spawn("/opt/homebrew/bin/codex", ["app-server", "--listen", "stdio://"], {
+  const proc = spawn(codex, ["app-server", "--listen", "stdio://"], {
     stdio: ["pipe", "pipe", "ignore"],
     signal: AbortSignal.timeout(45_000),
   });

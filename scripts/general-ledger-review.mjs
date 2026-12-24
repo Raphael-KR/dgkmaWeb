@@ -1,4 +1,5 @@
 import { accountingCore } from "./lib/accounting-core.mjs";
+import { codex } from "./lib/automation-codex.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdir, readdir, rmdir } from "node:fs/promises";
 import { resolve, join } from "node:path";
@@ -666,7 +667,7 @@ async function assessmentUsage(requestId) {
   return totals;
 }
 
-export async function queueAccountingMessage(message) {
+export async function queueAccountingMessage(message, expectedThread) {
   let config;
   try {
     config = await readJson(join(reviewDir, "relay-config.json"));
@@ -676,12 +677,13 @@ export async function queueAccountingMessage(message) {
   const accountingThread = config?.accountingThreadId;
   if (
     typeof accountingThread !== "string" ||
+    (expectedThread !== undefined && accountingThread.toLowerCase() !== expectedThread) ||
     !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(accountingThread)
   ) {
     return { error: { code: "invalid_relay_config" } };
   }
   return spawnSync(
-    "/opt/homebrew/bin/codex",
+    codex,
     ["queue", "--thread", accountingThread, "--resume", "--message", message],
     {
       cwd: resolve(home, "../.."),

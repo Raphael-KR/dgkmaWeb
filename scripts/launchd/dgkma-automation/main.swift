@@ -14,7 +14,7 @@ private func report(_ status: String, counter: String) {
     }
 }
 
-private func runWorkflow(readOnly: Bool) -> Int32 {
+private func runWorkflow(readOnly: Bool, nativeReport: [String]? = nil) -> Int32 {
     guard let resources = Bundle.main.resourceURL else {
         report("failed", counter: "runnerErrors")
         return 1
@@ -27,13 +27,16 @@ private func runWorkflow(readOnly: Bool) -> Int32 {
     job.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/node")
     job.currentDirectoryURL = workflow
     job.arguments = [script.path] + (readOnly ? ["daily", "--block-kakao-writes"] : [])
+    if let args = nativeReport {
+        job.arguments = [workflow.appendingPathComponent("scripts/lib/accounting-report-native.mjs").path] + args
+    }
     job.environment = [
         "DGKMA_AUTOMATION_APP": "1",
         "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
         "LOGNAME": NSUserName(),
         "USER": NSUserName(),
         "TMPDIR": FileManager.default.temporaryDirectory.path,
-        "PATH": "/opt/homebrew/opt/python@3.14/libexec/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        "PATH": "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin:/opt/homebrew/opt/python@3.14/libexec/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
         "TZ": "Asia/Seoul"
     ]
     job.standardInput = FileHandle.nullDevice
@@ -59,7 +62,9 @@ case ["--daily"]:
     exit(runWorkflow(readOnly: false))
 case [], ["--check"]:
     exit(runWorkflow(readOnly: true))
+case let args where args.first == "--native-report" && (2...4).contains(args.count):
+    exit(runWorkflow(readOnly: true, nativeReport: Array(args.dropFirst())))
 default:
-    FileHandle.standardError.write(Data("사용법: --daily | --check\n".utf8))
+    FileHandle.standardError.write(Data("사용법: --daily | --check | --native-report <action>\n".utf8))
     exit(64)
 }
