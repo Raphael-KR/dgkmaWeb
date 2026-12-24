@@ -26,9 +26,11 @@ function resolveLedgerSheetsLinkId() {
 
 return async function run({phase, space, checkpoint, classifications, production = true, onboarding = false, dailyRequestId}) {
   const scheduled = dailyRequestId !== undefined;
+  const recovering = phase === 'recover-zero';
+  if (recovering && (!scheduled || space !== undefined)) throw new Error('예약 구간만 복구할 수 있습니다.');
   if (production !== true) throw new Error("운영 DB 검산이 필요합니다.");
   if (scheduled && (onboarding !== true || checkpoint !== undefined || classifications !== undefined ||
-      !['prepare','submit','read','resume'].includes(phase))) {
+      !['prepare','submit','read','resume','recover-zero'].includes(phase))) {
     throw new Error('예약은 현재 은행 조회와 두 장부·개발·운영 DB 검산만 실행합니다.');
   }
   const root = '/Users/raphael/Playground/dgkmaWeb';
@@ -162,6 +164,15 @@ return async function run({phase, space, checkpoint, classifications, production
     return JSON.parse(result.output);
   }
   const job = scheduled ? await dailyStep('context') : null;
+  async function trace(step) {
+    if (!scheduled) return;
+    const args = ['node', skill+'check-progress.mjs',dailyRequestId,recovering?'recovery':'primary',step];
+    // Failure to record a diagnostic must not interrupt the verification itself.
+    try {
+      const result = await tools.exec_command({workdir:root,cmd:args.map(quote).join(' '),max_output_tokens:80});
+      if (result.exit_code !== 0) store('dgkma-check-log-failed',true);
+    } catch { store('dgkma-check-log-failed',true); }
+  }
   if (job?.status === 'verified') {
     const proof = JSON.parse(await command(['scripts/sync-dues-development.mjs','--production','--verify','--summary'],
       '기존 요청의 개발·운영 회비를 읽기 전용으로 재검산합니다.'));
@@ -169,7 +180,8 @@ return async function run({phase, space, checkpoint, classifications, production
       throw new Error('운영 DB 검산 미완료');
     return {complete:true,phase:'검산 완료', ...job};
   }
-  if (job?.existingSubmissionAt && !['read','resume'].includes(phase)) {
+  if (recovering) space = job.space;
+  if (job?.existingSubmissionAt && !['read','resume','recover-zero'].includes(phase)) {
     throw new Error('재개 요청은 기존 공간의 조회 결과만 읽을 수 있습니다.');
   }
   const cli = skill + 'inquiry.mjs';
@@ -193,6 +205,7 @@ return async function run({phase, space, checkpoint, classifications, production
         const specific = /^(previous_submission_unresolved|previous_window_unverified|browser_user_control|bank_workspace_unavailable)\b/.exec(error.message);
         if (specific) reason = specific[1];
         const args = ['node',skill+'inquiry-state.mjs',dailyRequestId,reason];
+        if (reason === 'browser_user_control') args.push(/^browser_user_control (user|automation)\b/.exec(error.message)?.[1] ?? 'unknown');
         const saved = await tools.exec_command({workdir:root,cmd:args.map(quote).join(' '),max_output_tokens:100});
         if (saved.exit_code !== 0) throw new Error(reason+' · 준비 기록 저장 실패',{cause:error});
       }
@@ -200,12 +213,16 @@ return async function run({phase, space, checkpoint, classifications, production
     }
   }
   account = resolveLedgerSheetsLinkId();
-  if (!['submit','read','resume','audit'].includes(phase)) throw new Error('prepare, submit, read, resume, audit 중 하나를 사용하세요.');
+  if (!['submit','read','resume','audit','recover-zero'].includes(phase)) throw new Error('지원하지 않는 단계입니다.');
   if (!/^[1-9]\d*$/.test(String(space))) throw new Error('은행 작업 공간 번호를 확인하세요.');
   if (scheduled && job.space !== String(space)) throw new Error('이번 예약에서 준비한 은행 작업 공간을 확인하세요.');
   const session = 'dgkma-quick-ledger-' + space + (scheduled ? '-' + dailyRequestId : '');
   let state;
-  if (phase === 'resume' || phase === 'audit') state = load(session);
+  if (recovering) {
+    const saved = await tools.exec_command({workdir:root,cmd:['node',skill+'zero-window.mjs',dailyRequestId].map(quote).join(' '),max_output_tokens:500});
+    if (saved.exit_code !== 0) throw new Error('zero_window_unconfirmed');
+    state = {inquiry:JSON.parse(saved.output),duesChanged:false};
+  } else if (phase === 'resume' || phase === 'audit') state = load(session);
   else {
     const freshness = scheduled ? ['--submitted-since', job.startedAt] : [];
     const output = await command([cli, phase, '--space', String(space), '--ledger', ...freshness], '기업은행에서 검산 거래까지 입출금을 읽습니다.', 25000);
@@ -221,7 +238,7 @@ return async function run({phase, space, checkpoint, classifications, production
   if (job?.existingSubmissionAt && inquiry.queriedAt !== job.existingSubmissionAt) {
     throw new Error('기존 조회 제출 시각과 수집한 결과의 시각이 다릅니다.');
   }
-  const audit = phase === 'audit';
+  const audit = phase === 'audit' || recovering;
   // If the bank append succeeded but the annual write failed, retain the
   // confirmed dues year and UUID for this same inquiry on resume.
   if (!scheduled && !audit) {
@@ -241,11 +258,12 @@ return async function run({phase, space, checkpoint, classifications, production
   for (const item of plan.unclassified) pending.set(locationKey(item),item);
   state.unclassified = [...pending.values()];
   store(session, state);
-  if (scheduled) {
+  if (scheduled && !recovering) {
     await dailyStep('stage', {space:String(space), queriedAt:inquiry.queriedAt, from:inquiry.checkpoint, to:inquiry.last,
       newCount:inquiry.transactions.length - 1, bankAdded:plan.added.bank, annualAdded:plan.added.annual});
   }
   for (const part of [plan.bank, plan.annual]) {
+    if (audit && part.requests.length) throw new Error('읽기 전용 검산 중 변경 요청 차단');
     if (part.requests.length) packet(await tools.mcp__codex_apps__google_drive_batch_update_spreadsheet({
       ...part, link_id:account,
     }), '장부 쓰기');
@@ -257,11 +275,27 @@ return async function run({phase, space, checkpoint, classifications, production
     throw new Error('검산 중 거래 장부 탭 ID가 변경되었습니다.');
   }
   const closingBooks = {...updated, inquiry, checkpoint:inquiry.checkpoint};
-  const {verified,comparison,scope,classification} = await calculate('verify',{...closingBooks, categories:!scheduled});
+  await trace('books_started');
+  let calculation;
+  try {
+    calculation = await calculate('verify',{...closingBooks, categories:!scheduled});
+  } catch (error) {
+    await trace('calculation_failed');
+    throw error;
+  }
+  const {verified,comparison,scope,classification} = calculation;
   const summary = {...verified, added:plan.added, queriedAt:inquiry.queriedAt, unclassified:state.unclassified};
   if (!scheduled) summary.annualClassification = classification;
-  if (!verified.complete) return scheduled ? {complete:false,phase:'장부 재검산 필요'} : {...summary,phase:'장부 재검산 필요'};
+  if (!verified.complete) {
+    await trace(!verified.matchesFooter ? 'footer_mismatch' :
+      verified.totals?.difference !== 0 ? 'settlement_mismatch' :
+      !verified.matched ? 'transaction_mismatch' : 'balance_mismatch');
+    return scheduled ? {complete:false,phase:'장부 재검산 필요',stage:'window_staged',reason:'books_unverified'} : {...summary,phase:'장부 재검산 필요'};
+  }
+  if (recovering && (scope.newCount !== 0 || scope.entries.length || scope.unclassified.length ||
+      verified.bank.matchedCount !== 1 || verified.annual.matchedCount !== 1)) throw new Error('zero_window_changed');
   let db, ledgerResult;
+  await trace('books_verified');
   const flags = ['--production', audit ? '--verify' : '--apply'];
   try {
     db = await command(['scripts/sync-dues-development.mjs', ...flags,'--onboarding-scope', JSON.stringify(scope)],
@@ -271,10 +305,14 @@ return async function run({phase, space, checkpoint, classifications, production
     if (!ledgerResult) throw new Error('검산 결과 파일 경로가 없습니다.');
   } catch (error) {
     const message = typeof error?.message === 'string' ? error.message : '회비 검산 실행 결과 미확인';
+    await trace(message.includes('워크스페이스 연결') ? 'remote_unavailable' :
+      message.includes('개발 원장 검산 차이') ? 'development_mismatch' :
+      message.includes('운영 원장 검산 후 신규 안내 보류') ? 'assessment_pending' :
+      message.includes('운영') ? 'production_unverified' : 'db_result_unconfirmed');
     if (message.includes('회비 검산: 운영 원장 검산 후 신규 안내 보류')) {
       return {complete:false, phase:'개발·운영 DB 검산 완료, 신규 안내 보류', retry:'resume'};
     }
-    if (scheduled) return {complete:false,phase:'장부 검산 완료, 개발·운영 DB 검산 미완료'};
+    if (scheduled) return {complete:false,phase:'장부 검산 완료, 개발·운영 DB 검산 미완료',stage:'books_verified',reason:'development_unverified'};
     return {...summary, complete:false, phase:'장부 검산 완료, 홈페이지 DB 검산 미완료', dbError:message};
   }
   if (!audit) store('dgkma-ibk-last-verified', verified.checkpoint);
@@ -292,11 +330,13 @@ return async function run({phase, space, checkpoint, classifications, production
     return {browserStatus:'검산 완료. 조회 창 정리 확인 필요'};
   }
   if (onboarding) {
+    await trace('db_verified');
     result.onboardingPlan = JSON.parse(await command(['scripts/rights-member-onboarding.mjs','plan',
       '--ledger-result',ledgerResult,'--summary',...(scheduled ? ['--kakao-mcp-only'] : [])],
     '검산 결과와 기존 미처리 명단으로 카카오톡 안내 계획을 준비합니다.'));
   }
   if (scheduled) {
+    await trace('plan_created');
     const matched = comparison.annual.matches.filter(match => match.transaction > 1);
     const feeRows = scope.entries.flatMap(entry =>
       entry.feeRows.map(row => ({year:Number(entry.at.slice(0,4)),row})));

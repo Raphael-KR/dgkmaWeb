@@ -65,7 +65,25 @@ const reasons = new Set(['previous_submission_unresolved','previous_window_unver
   'browser_user_control','bank_workspace_unavailable','bank_prepare_failed',
   'sheets_unavailable','books_unverified']);
 
-function recordFailure(requestId,reason) {
+export function controlSource(ownership, space) {
+  if (ownership === 'user') return 'user';
+  if (ownership !== 'agentDelegatedToUser' || !/^[1-9]\d*$/.test(String(space))) return 'unknown';
+  try {
+    const saved = json(join(backups,'.ibk-quick-inquiry',space+'.json'));
+    if (String(saved.space)!==String(space) || !/^[a-f0-9-]{36}$/.test(saved.guard ?? '') ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(saved.range.to)) return 'unknown';
+    const job = json(join(daily,saved.range.to+'.json'));
+    if (!/^[0-9a-f-]{36}$/.test(job.requestId) || job.date!==saved.range.to) return 'unknown';
+    const h = json(join(daily,job.requestId+'.handoff.json'));
+    if (h.schema==='dgkma.ibk-handoff/1' && h.requestId===job.requestId && h.source==='automation' &&
+        h.reason==='browser_user_control' && exactISO(h.at) && exactISO(job.startedAt) &&
+        h.startedAt===job.startedAt && h.at>=job.startedAt && day(new Date(h.at))===job.date &&
+        h.space===String(space) && h.page===saved.page && h.guard===saved.guard) return 'automation';
+  } catch { /* Missing evidence never authorizes reclaiming a tab. */ }
+  return 'unknown';
+}
+
+function recordFailure(requestId,reason,source) {
   const now = new Date();
   const date = day(now);
   const job = json(join(daily,date+'.json'));
@@ -77,9 +95,11 @@ function recordFailure(requestId,reason) {
   if (['opening','window','receipt','prepare'].some(k=>existsSync(base+'.'+k+'.json'))) return;
   const record = {schema:'dgkma.ibk-prepare/1',requestId,startedAt:job.startedAt,
     at:now.toISOString(),stage:'request_reserved',reason};
+  if (reason==='browser_user_control')
+    record.controlSource = ['automation','user'].includes(source) ? source : 'unknown';
   writeFileSync(base+'.prepare.json',JSON.stringify(record),{mode:0o600,flag:'wx'});
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  recordFailure(process.argv[2],process.argv[3]);
+  recordFailure(process.argv[2],process.argv[3],process.argv[4]);
 }

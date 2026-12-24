@@ -9,6 +9,17 @@ description: dgkmaWeb 동문회 일반회계에서 송금 없이 기업은행 �
 
 ## 장부 최신화
 
+예약의 검산 전용 복구 지시를 받은 경우에만 아래 호출을 한 번 실행하고 반환된 단계와 사유를 보고한다. 이때 일반 조회 절차를 시작하지 않는다.
+
+```javascript
+const src = await tools.exec_command({cmd:"cat .agents/skills/dgkma-ibk-quick-ledger/scripts/connected-ledger.js",max_output_tokens:16000});
+if (src.exit_code !== 0) throw new Error("연결 코드 읽기 실패");
+const recover = new Function("tools","store","load","ALL_TOOLS",src.output)(tools,store,load,ALL_TOOLS);
+text(await recover({phase:"recover-zero", dailyRequestId:requestId, onboarding:true, production:true}));
+```
+
+이 경로는 당일 은행 결과 수집 기록과 검산 기준점이 일치하고 신규·양쪽 추가가 모두 0건인 구간만 허용한다. 저장된 기준점으로 일시·부호 있는 금액·잔액을 확인한다. 저장되지 않은 적요와 메모를 추정하지 않는다. 시트와 DB는 조회만 하며 브라우저 정리도 실행하지 않는다. 대조 실패 시 원인을 남기고 멈춘다. 같은 요청의 검산 영수증을 다시 읽어 확인한다.
+
 빠른조회 기장은 [연결 실행 코드](scripts/connected-ledger.js)로 시작한다. 조회 시작일을 직접 넣지 않는다. 실행 코드가 두 장부에서 직전 검산 거래의 일시·부호 있는 금액·잔액을 확인하고, 해당 거래의 날짜부터 조회한다. 이전 검산 지점을 전달할 수 있다. 전달한 값이나 이번 세션의 검산 기록이 없으면 두 장부의 최신 거래와 결산·잔액 차이가 모두 일치하는지 확인하고 그 거래를 은행에서 다시 대조한다. 기존 장부에 차이가 있으면 직전 검산 기록을 찾는다.
 
 실행 코드는 Google Drive 도구의 계정 목록에서 연결된 동문회 계정을 찾아 두 장부에 사용한다. 계정 기준은 [공통 기장 절차](../dgkma-bank-ledger/references/ledger-reconciliation.md#대상-찾기)를 따른다.
@@ -76,7 +87,9 @@ text(await run({phase:"prepare"}));
 
 예약 실행에서 새 조회의 `prepare`는 Ego의 기존 은행 탭을 새로고침하고 사업자번호 입력란을 연다. 은행이 제공하는 보안 입력창에서 사업자번호 입력 완료를 확인한 뒤 같은 탭에서 계좌 비밀번호를 입력한다. 은행이나 브라우저가 사용자 직접 입력을 요구하면 해당 탭을 인계한다. 두 입력이 끝나면 기존 조회 제출 여부를 확인한 뒤 다음 단계로 진행한다.
 
-Ego가 이미 사용자 제어 상태를 반환하면 `browser_user_control`로 멈춘다. 사용자가 명시적으로 재개를 요청하기 전에는 제어권을 다시 가져오지 않는다. 입력 모듈이 키체인 접근 실패를 반환하면 `keychain_access_failed`로 남긴다. 도구·운영체제에서 확인한 실제 승인 요구에만 `approval_required`를 쓴다. 마지막으로 실제 확인한 단계와 해당 사유를 남기고, 근거가 없는 중단 사유는 `unknown`으로 보고한다.
+실제 직접 입력이 필요할 때만 `node .agents/skills/dgkma-ibk-quick-ledger/scripts/handoff.mjs <requestId>`로 인계한다. 키패드가 열린 것만으로 인계하지 않는다. 인계 성공은 해당 예약의 인계 기록으로 확인한다. Ego의 사용자 직접 제어, 자동화 인계, 출처 미확인을 구분하고 모두 `browser_user_control`로 중단한다. 기존 일반회계 대화에 즉시 한 번만 사유와 직접 입력·제어권 반환 방법을 알린다. 사용자가 명시적으로 재개를 요청하기 전에는 제어권을 다시 가져오지 않는다. 입력 모듈의 실제 키체인 오류는 `keychain_access_failed`, 도구·운영체제의 실제 승인 요구는 `approval_required`, 근거가 없으면 `unknown`으로 보고한다.
+
+이전 날짜에 준비만 한 건은 제어권이 돌아온 같은 문서에서 준비 이후 조회 클릭·제출·Enter·화면 이동이 없고, 계좌·기간 일치, 두 보안 입력 공란, 결과와 제출 기록 및 미검산 구간 부재까지 확인해야 자동 분리한다. 준비 파일은 덮어쓰지 않고 보존한다. 기록이 없다는 이유만으로 미제출로 판단하지 않는다. 당일 재제출과 이전 날짜 미확정 건 재제출은 금지한다.
 
 같은 날 재개 시 앱은 먼저 요청의 영수증과 기록된 장부 구간을 대조한다. 기존 조회를 읽도록 배정되면 `context`의 기존 공간으로 `read`를 호출한다. 이 요청에서는 `prepare`와 `submit`이 차단된다. 제출 표식이나 같은 조회 결과를 확인할 수 없으면 대기로 마무리한다. 종료 응답에는 실행기가 지정한 단계와 사유 코드만 남긴다.
 
