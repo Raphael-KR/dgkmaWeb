@@ -87,11 +87,13 @@
 
 ### 전체 회귀·DB·브라우저·운영 확인
 
+DB 연결 오류 처리 변경 시 승인된 Replit 개발 환경에서만 `RUN_DEVELOPMENT_DB_TESTS=1 RUN_DB_DISCONNECT_TESTS=1 node --import tsx --test --test-concurrency=1 server/tests/database-disconnect.test.ts`를 실행한다. 검사 자체가 만든 대기 연결과 읽기 전용 트랜잭션 연결만 종료하고 같은 서버에서 후속 요청이 성공하는지 확인한다. 회원 자료를 만들거나 실행 중인 다른 연결을 중단하지 않는다. 웹 공개 범위와 404 처리는 `server/tests/public-paths.test.ts`에서 로컬 HTTP 응답으로 대조한다.
+
 | 검사 | 목적·실행 조건 | 명령 | 환경·부수 효과 |
 |---|---|---|---|
 | 일반 회귀 전체 | 공통 변경의 영향이 넓거나 특정 파일로 좁힐 근거가 부족할 때 | `npm test`; 일반 실행에서 `RUN_DEVELOPMENT_DB_TESTS`가 설정되지 않았는지 값 노출 없이 확인 | Replit. 위 메모리·HTTP·임시 번들·작성기 실행. DB skip은 DB 통과가 아님. 같은 실행에 포함된 파일은 다시 실행하지 않음 |
 | 실제 DB 회귀 | 영향받는 트랜잭션·동시성·보존을 실제 DB에서 확인해야 하고 실행 범위가 승인됐을 때 | 선택 파일에 `RUN_DEVELOPMENT_DB_TESTS=1 node --import tsx --test --test-concurrency=1 <DB 검사 파일...>`; 전체 DB 영역이 영향받으면 `npm run test:development-db` | [DB 런북](database-operations.md#별도로-요청된-격리-개발-db-검사)의 Development `heliumdb`·PG*·opt-in 확인. DML, 일부 임시 DDL, fixture 생성·정리. 운영 연결·새 시험 DB를 자동 생성하지 않음 |
-| 오래된 탭 복구 | lazy import·정적 자산 제공·cache/404·시작 오류 복구 변경을 브라우저로 확인해야 할 때 | `npm run test:route-recovery-browser` | Replit Chromium, `CHROMIUM_PATH` 사용 가능. Vite 두 빌드가 `dist/public`을 덮어쓰며 임시 서버·프로필·파일을 생성/정리. 릴리스 빌드 전에 수행하고 검사 전용 빌드를 배포하지 않음 |
+| 오래된 탭 복구 | lazy import·정적 자산 제공·cache/404·시작 오류 복구 변경을 브라우저로 확인해야 할 때 | `npm run test:route-recovery-browser` | Replit Chromium, `CHROMIUM_PATH` 사용 가능. 두 Vite 빌드의 자산 목록에서 교체된 화면과 의존 파일을 구해 404와 새로고침 후 실제 응답을 대조한다. `dist/public`을 덮어쓰며 임시 서버·프로필·파일을 생성/정리한다. 릴리스 빌드 전에 수행하고 검사 전용 빌드는 배포하지 않는다. |
 | 운영 smoke | 승인된 Republish 성공 후 새 deployment의 공개 HTTP·canonical·회원 인증 차단·후보 자산 일치 확인 | 확정한 공개 대상에 `curl -sS -o /dev/null -w '%{http_code}\n' "$release_url"`; HTML 메타데이터와 후보/운영 자산 해시도 대조 | 프로덕션 비로그인 GET, 서버 접근 로그 발생. `shared/public-pages.ts`와 변경 범위로 대상을 선정. 상태 코드만으로 본문·자산 검증을 끝내지 않음 |
 
 실제 공개 링크 수집·API 발견/규칙 재사용·OCR·OpenAI·Sheets·카카오 연결은 위 대역 테스트와 별개다. 필요할 때 대상·명령·데이터·비용·쓰기 범위를 정해 해당 작업의 승인을 따른다. 실계정 QA는 계속 보류한다. `db:push`, 마이그레이션, 서버 재시작과 Republish는 검사 카탈로그 선택으로 실행할 작업이 아니다.

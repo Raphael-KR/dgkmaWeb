@@ -5,6 +5,21 @@ export function getErrorType(error: unknown): string {
   return "UnknownError";
 }
 
+export function logDatabaseFailure(stage: "idle" | "checked-out" | "session", error: unknown) {
+  try {
+    const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+    // PostgreSQL SQLSTATE or a known transport error. Never log the client or query.
+    const safeCode =
+      typeof code === "string" &&
+      /^(?:[0-9A-Z]{5}|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN)$/.test(code)
+        ? code
+        : "unknown";
+    console.error("Database connection error", { stage, code: safeCode });
+  } catch {
+    // A diagnostic must never interrupt the driver's cleanup.
+  }
+}
+
 export function logObjectStorageFailure(
   stage: "upload" | "upload-url" | "serve" | "download" | "stream",
   error: unknown,
