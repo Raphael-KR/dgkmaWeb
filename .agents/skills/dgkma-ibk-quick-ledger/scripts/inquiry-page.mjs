@@ -20,8 +20,8 @@ function matches(status, range) {
   return status.accountMatches && status.all && status.from === range.from && status.to === range.to;
 }
 
-async function openBusinessNumber(page) {
-  await page.click('#rnno', { label: '사업자번호 키패드 열기' });
+export async function openBusinessNumber(page, checkNotice) {
+  await checkNotice(await page.click('#rnno', { label: '사업자번호 키패드 열기' }));
   const imageVisible = () => {
     const image = document.querySelector('#rnno_layout img[id="imgSingle"]');
     return image?.complete && image.naturalWidth > 0 && image.getBoundingClientRect().width > 0;
@@ -30,22 +30,18 @@ async function openBusinessNumber(page) {
     await page.waitForFunction(imageVisible, undefined, { timeout: 1200 });
   } catch (error) {
     if (!/timed out|timeout/i.test(error.message)) throw error;
-    await page.click('#in_cus_acn', { label: '계좌 입력란 선택' });
-    await page.click('#rnno', { label: '사업자번호 키패드 다시 열기' });
+    await checkNotice();
+    await checkNotice(await page.click('#in_cus_acn', { label: '계좌 입력란 선택' }));
+    await checkNotice(await page.click('#rnno', { label: '사업자번호 키패드 다시 열기' }));
     await page.waitForFunction(imageVisible, undefined, { timeout: 4000 });
   }
 }
 
-export async function prepare(page, range) {
-  if (await page.url() !== inquiryUrl) await page.goto(inquiryUrl);
-  if (await page.url() !== inquiryUrl) throw new Error('기업은행 빠른조회 주소를 확인하세요.');
-  await page.reload();
-  await ensureInquiryViewport(page);
-  await page.waitForSelector('#in_cus_acn', { state: 'visible' });
+export async function configureInquiry(page, range, checkNotice) {
   if (await page.url() !== inquiryUrl) throw new Error('기업은행 빠른조회 주소를 확인하세요.');
   await page.fill('#in_cus_acn', readAccountDetails().accountNumber);
   const initial = await formStatus(page);
-  if (!initial.all) await page.click('#rdo_inq_dcd_01');
+  if (!initial.all) await checkNotice(await page.click('#rdo_inq_dcd_01'));
   for (const [prefix, previous, requested] of [
     ['inqy_sttg_ymd', initial.from, range.from], ['inqy_eymd', initial.to, range.to],
   ]) {
@@ -64,7 +60,6 @@ export async function prepare(page, range) {
     if (!/^[\w-]+$/.test(id)) throw new Error('은행 조회 정렬에서 최근일부터를 확인하세요.');
     await page.selectOption('select:is(#' + id + ',[name="' + id + '"])', {label:'최근일부터'});
   }
-  await openBusinessNumber(page);
 }
 
 // Read rendered result data and ordinary navigation controls. No input or request payload is returned.
@@ -165,7 +160,7 @@ async function throughCheckpoint(page, range, queriedAt) {
   };
 }
 
-async function bankNotice(page) {
+export async function bankNotice(page) {
   return page.evaluate(() => {
     const notice = document.getElementById('n_attention2');
     if (!notice?.getClientRects().length || getComputedStyle(notice).visibility !== 'visible' ||

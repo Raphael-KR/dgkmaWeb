@@ -1,3 +1,4 @@
+import { AccountingLedgerDialog } from "@/components/accounting-ledger-dialog";
 import { APP_VERSION } from "@/lib/config";
 import { OWN_BIRTH_DATE_ENDPOINT, type OwnBirthDate } from "@shared/contracts/member-registration";
 import { formatKoreanCalendarDate, koreaCalendarDay } from "@shared/domain/korea-date";
@@ -228,6 +229,7 @@ export default function Profile({ managedId }: { managedId?: string }) {
                 <AccountManagementDialog
                   managed={managed ? { endpoint, target: managed } : undefined}
                 />
+                {!managedId && <AccountingLedgerDialog />}
                 {!managed && viewer.isAdmin && (
                   <>
                     <Separator />

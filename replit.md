@@ -75,6 +75,8 @@
 
 브라우저는 `/api/auth/kakao/start`로 시작한다. 서버는 `REPLIT_DEPLOYMENT="1"`이면 운영 설정을, 그 외에는 개발 설정을 선택한다. 카카오 인가 요청과 토큰 교환에는 같은 환경의 REST API 키와 콜백을 사용한다. [OAuth 설정 코드](server/integrations/kakao/kakao-oauth-config.ts)
 
+로그인 장애 시 운영 로그의 `kakao_login_api`에서 `token`(토큰 교환), `user`(회원정보), `terms`(약관) 순서로 확인한다. 각 호출에서 요청 시작부터 응답 본문을 읽거나 실패하기까지의 밀리초, HTTP 상태와 허용한 오류 분류·원인 코드만 기록한다. HTTP 상태가 없으면 응답 헤더를 받기 전이다. DNS 조회 실패, 연결 시간 초과·거부, 응답 중단을 구분하되 시간 초과만으로 발신 IP 차단을 단정하지 않는다. 인가 코드, 요청 주소·본문·헤더, 토큰, 회원 식별자, 응답과 예외 원문은 기록하지 않는다.
+
 | 환경 | 로그인 설정 | 콜백 |
 |---|---|---|
 | 개발 | `KAKAO_DEV_REST_API_KEY`, `KAKAO_DEV_CLIENT_SECRET`, `KAKAO_DEV_REDIRECT_URI` | 개발 홈페이지의 HTTPS 주소 + `/kakao-callback`. `REPLIT_DEV_DOMAIN`이 제공되면 호스트까지 정확히 일치해야 한다. |

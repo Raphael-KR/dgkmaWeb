@@ -8,15 +8,19 @@ import { createInterface } from "node:readline";
 import { codex } from "./lib/automation-codex.mjs";
 import { fileURLToPath } from "node:url";
 import { queueAccountingMessage, accountingQueueStatus } from "./general-ledger-review.mjs";
-import {
-  isControlStop,
-  stageReport,
-  queueStoredReport,
-  recordWake,
-} from "./lib/accounting-report-native.mjs";
 import { dailyReport } from "./lib/rights-onboarding-daily.mjs";
-import { home } from "./lib/rights-onboarding-files.mjs";
+import { home, readJson } from "./lib/rights-onboarding-files.mjs";
 import reportSchema from "./lib/ibk-worker-report.schema.json" with { type: "json" };
+
+// The posting-only subcommand does not use the Mac conversation database
+// or any delivery code, even at module initialization.
+const postingOnly =
+  process.argv.length === 3 &&
+  process.argv[2] === "--development-posting" &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const { isControlStop, stageReport, queueStoredReport, recordWake } = postingOnly
+  ? {}
+  : await import("./lib/accounting-report-native.mjs");
 
 const scripts = dirname(fileURLToPath(import.meta.url));
 const project = join(userInfo().homedir, "Playground", "dgkmaWeb");
@@ -85,6 +89,7 @@ function startLedgerWorker(requestId, existingResult = false) {
           "prepare가 조회 시작 전에 중단되면 같은 요청의 준비 기록에 따라 request_reserved와 확인한 사유 코드만 보고하세요. 이전 제출 미확인(previous_submission_unresolved)과 이전 구간 미검산(previous_window_unverified)을 구분하세요. 준비 오류만으로 조회 성공이나 미제출을 판단하지 말고 같은 날 준비·제출을 반복하지 마세요.",
           "이전 날짜 준비 기록의 미제출 확인과 분리 보존은 스킬에만 맡기세요. 제출 표식이 없다는 이유로 미제출을 단정하거나 기록을 치우지 마세요.",
           "새 조회에서는 prepare가 Ego의 기업은행 빠른조회 탭을 새로고침하고 사업자번호 입력란을 엽니다. 은행에서 제공하는 보안 입력으로 사업자번호를 먼저 입력하고 완료 표시를 확인한 뒤 같은 탭에서 계좌 비밀번호를 입력하세요. 두 입력이 완료되면 기존 조회 제출 여부를 확인하세요.",
+          "prepare의 최초 접속·새로고침·계좌 설정·키패드 열기 단계는 도구가 기록합니다. 도구 내부에서 미제출을 확인한 접속·새로고침 통신 오류만 같은 탭에서 1회 복구합니다. 외부에서 prepare를 반복하거나 창을 새로 만들지 마세요. 초기 알림은 승인하거나 닫지 말고 bank_dialog 또는 bank_keyboard_error로 즉시 중단하세요. 화면·오류 원문·입력값은 기록하지 마세요.",
           `자동화가 제어 중인 새 조회 탭에서 실제로 사용자 직접 입력이 필요할 때만 프로젝트 루트에서 node .agents/skills/dgkma-ibk-quick-ledger/scripts/handoff.mjs ${requestId} 명령을 한 번 실행하세요. 키패드 표시만으로 인계하지 마세요. 임의 handOff는 금지합니다. 성공 기록이 없으면 인계 미확인입니다. 인계 시도 후에는 결과와 무관하게 제출·재시도·대기 없이 즉시 secure_input_screen과 browser_user_control을 보고하고 종료하세요.`,
           "키패드 좌표를 읽을 때마다 준비한 탭을 task.pages()에서 찾아 스킬의 ensureInquiryViewport(page)를 먼저 호출하세요. 같은 탭에서 계좌·기간·전체 입출금·두 입력 완료와 기존 결과 유무를 확인하세요. 내부 스크롤 후 조회 버튼이 하나이고 활성 상태이며 가려지지 않았는지 스킬로 확인하세요. 강제 클릭은 금지합니다.",
           "submit은 한 번만 호출하세요. 클릭 전에 중단되어 미제출이 확실한 경우에만 스킬 내부에서 같은 탭을 재검사하고 한 번 더 시도할 수 있습니다. 작업자가 재제출하지 마세요.",
@@ -488,6 +493,60 @@ function workerLog(worker, mode) {
   return log;
 }
 
+// Only bounded diagnostic fields leave the private trace. They never authorize a query.
+async function preparationSummary(id) {
+  if (!requestFormat.test(id)) return;
+  const path = join(dailyDir, id + ".prepare-steps.json");
+  try {
+    const info = await lstat(path);
+    if (
+      !info.isFile() ||
+      info.uid !== process.getuid() ||
+      (info.mode & 0o7777) !== 0o600 ||
+      info.size > 8192
+    )
+      return;
+    const trace = await readJson(path);
+    if (
+      trace.schema !== "dgkma.ibk-prepare-steps/1" ||
+      trace.requestId !== id ||
+      !Array.isArray(trace.events) ||
+      !trace.events.length
+    )
+      return;
+    const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(
+      new Date(trace.startedAt),
+    );
+    const job = await readJson(join(dailyDir, day + ".json"));
+    if (job.requestId !== id || job.startedAt !== trace.startedAt) return;
+    const { step, attempt, result, reason } = trace.events.at(-1);
+    if (
+      !["open", "reload", "form", "business_keypad"].includes(step) ||
+      ![1, 2].includes(attempt) ||
+      !["started", "existing", "completed", "retry", "stopped"].includes(result)
+    )
+      return;
+    const known = [
+      ...bankReasons,
+      "timeout",
+      "form_mismatch",
+      "unexpected_url",
+      "native_dialog",
+      "inline_dialog",
+      "ERR_NETWORK_CHANGED",
+      "ERR_CONNECTION_RESET",
+      "ERR_CONNECTION_CLOSED",
+      "ERR_TIMED_OUT",
+      "ERR_CONNECTION_TIMED_OUT",
+      "ERR_NAME_NOT_RESOLVED",
+    ];
+    return { step, attempt, result, reason: known.includes(reason) ? reason : "unknown" };
+  } catch {
+    // A legacy run can have no trace. Its receipts are still independently verified.
+    return;
+  }
+}
+
 // An injected bank worker for a replay must never start a real recovery worker.
 export async function verifyLedgerRequest(
   request,
@@ -511,6 +570,10 @@ export async function verifyLedgerRequest(
     proof = verify(requestId);
   }
   const ledger = worker ? workerLog(worker, step) : {};
+  if (worker && step === "new") {
+    const preparation = await preparationSummary(requestId);
+    if (preparation) ledger.preparation = preparation;
+  }
   const controlStop = isControlStop(ledger.workerReported?.reason);
   if (!controlStop && recover && canRecoverZero(requestId, proof)) {
     const { status, lastConfirmedStage, reason, nextAction } = proof.output;
@@ -712,7 +775,12 @@ export async function publishDailyResult(result, startedAt, finishedAt, write = 
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (
+  if (postingOnly) {
+    // Explicit offline handoff only. Do not reserve, run a worker, notify or
+    // write a daily result in the production scheduler's completion path.
+    const { postingStdin } = await import("./lib/accounting-posting.mjs");
+    await postingStdin("scheduled");
+  } else if (
     process.argv.length === 4 &&
     process.argv[2] === "--claim-zero" &&
     process.env.DGKMA_AUTOMATION_APP === "1" &&

@@ -11,6 +11,7 @@ import { checkPriorWindow, controlSource, separatePriorError } from './inquiry-s
 
 const usage = 'inquiry.mjs prepare-ledger < books.json | prepare --from YYYY-MM-DD | submit/read --space N [--ledger] | plan-ledger/verify-ledger/ranges/compare < input.json';
 const browserModule = new URL('./inquiry-page.mjs', import.meta.url).href;
+const preparationModule = new URL('./inquiry-prepare.mjs', import.meta.url).href;
 const submitModule = new URL('./submission.mjs', import.meta.url).href;
 const stateDir = fileURLToPath(new URL('../../../../local-backups/.ibk-quick-inquiry/', import.meta.url));
 const marker = 'IBK_RESULT ';
@@ -28,6 +29,8 @@ function ego(body, args) {
     if (child.stderr?.includes('Control of this task space is with the user')) {
       throw new Error('browser_user_control: Ego 작업 공간의 제어권이 사용자에게 있습니다.');
     }
+    if (/PageDialogOpenedError|javascriptDialogOpening/.test(child.stderr ?? ''))
+      throw new Error('bank_dialog');
     throw new Error('ego-browser 실행 상태 ' + (child.error?.code ?? child.status ?? child.signal) + '. 제출 뒤라면 read로 확인하세요.');
   }
   // The installed macOS CLI sends Node console output to stderr; other releases also use stdout.
@@ -55,10 +58,12 @@ function archiveIntent(intent) {
   unlinkSync(intent);
 }
 
+// Expose a fixed preparation phase without forwarding a browser error or its arguments.
+let preparationPhase;
 function main() {
   const {values,positionals} = parseArgs({ allowPositionals:true, options:{
     from:{type:'string'}, to:{type:'string'}, space:{type:'string'}, ledger:{type:'boolean'}, checkpoint:{type:'string'},
-    'queried-at':{type:'string'},
+    'queried-at':{type:'string'}, request:{type:'string'},
     'replace-existing':{type:'boolean'}, 'submitted-since':{type:'string'}, help:{type:'boolean',short:'h'},
   }});
   const [action] = positionals;
@@ -84,6 +89,7 @@ function main() {
     return;
   }
   if (['prepare', 'prepare-ledger', 'prepare-verified'].includes(action)) {
+    if (values.request) preparationPhase = 'checkpoint';
     const to = day(values.to ?? kstToday());
     if (action === 'prepare-ledger' && (values.from || values.to)) throw new Error('기장 모드는 조회일을 직접 지정하지 않습니다.');
     let checkpoint = null;
@@ -97,6 +103,7 @@ function main() {
     }
     const range = checkpoint ? {from:checkpoint.at.slice(0, 10), to, checkpoint} : {from:day(values.from), to};
     if (range.from > range.to) throw new Error('조회 시작일이 종료일보다 늦습니다.');
+    if (values.request) preparationPhase = 'workspace';
     const ids = ego([
       'const name="동문회 기업은행 빠른조회";',
       'const entry=(await listTaskSpaces()).find(x=>x.name===name);',
@@ -106,6 +113,7 @@ function main() {
       'return {space:task.spaceId,page:pages[0].label};',
     ].join(''),{});
     if (Object.hasOwn(ids,"ownership")) throw Error("browser_user_control "+controlSource(ids.ownership,ids.space));
+    if (values.request) preparationPhase = 'workspace_state';
     mkdirSync(stateDir,{recursive:true, mode:0o700});
     const stateFile = join(stateDir,String(ids.space) + '.json');
     const state = {...ids,range,guard:randomUUID()};
@@ -150,8 +158,17 @@ function main() {
       }
     }
     writeFileSync(stateFile,JSON.stringify(state),{flag:'wx',mode:0o600});
-    try { ego(attach + 'await ui.prepare(page,opts.range);return await ui.watchPreparation(page,opts.guard);',state); }
-    catch(error) { unlinkSync(stateFile); throw error; }
+    if (values.request) preparationPhase = 'screen_attach';
+    try {
+      ego(attach + 'const {prepareScreen}=await import(' + JSON.stringify(preparationModule) +
+        ');return await prepareScreen(task,page,opts,listTaskSpaces);',
+        {...state,requestId:values.request,startedAt:values['submitted-since']});
+    } catch(error) {
+      if (!existsSync(stateFile+'.submitted') && !existsSync(stateFile+'.submitted.status.json') &&
+          existsSync(stateFile) && JSON.parse(readFileSync(stateFile,'utf8')).guard === state.guard)
+        unlinkSync(stateFile);
+      throw error;
+    }
     print({...ids,range,stage:'keypad'}); return;
   }
   if (!['submit','read','finish-ledger'].includes(action) || !/^[1-9]\d*$/.test(values.space ?? '')) throw new Error(usage);
@@ -210,5 +227,16 @@ function main() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { main(); } catch (error) { console.error(error.message); process.exitCode=1; }
+  try { main(); } catch (error) {
+    const detail = error.code ?? error.message;
+    if (preparationPhase && !/^(?:bank_|previous_|browser_user_control)/.test(error.message)) {
+      const step = /\bENOENT\b/.test(detail) ? 'missing_executable_or_file'
+        : /\b(?:EPERM|EACCES)\b/.test(detail) ? 'permission_denied'
+        : /EGO_TASK_SPACE_NAME_IN_USE/.test(detail) ? 'workspace_busy'
+        : /ego-browser 실행 상태/.test(detail) ? 'ego_exit'
+        : /결과가 누락/.test(detail) ? 'ego_no_result' : preparationPhase;
+      console.error('bank_prepare_failed detail=' + step);
+    } else console.error(error.message);
+    process.exitCode=1;
+  }
 }

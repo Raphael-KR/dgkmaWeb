@@ -1,9 +1,10 @@
-import type { CheerioAPI } from "cheerio";
+import type { Document, Element } from "domhandler";
 import type { NoticeFacts, ObituaryAccountStatus } from "@shared/contracts/notices";
 import type { CollectionContext } from "./collection-context";
 import { meaningfulText, textFields } from "./collection-fields";
 import { extractPublicHtmlText, loadPublicHtml } from "./public-page-text";
 import type { PublicPageResult } from "./public-page-fetcher";
+import { htmlAttribute, htmlText, removeHtmlNode, selectHtml } from "../html-dom";
 
 type Selection =
   | { accountStatus: "matched"; obituaryAccount: NoticeFacts["accounts"][number] }
@@ -35,50 +36,52 @@ const normalized = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ")
 const confirm = { accountStatus: "needs_confirmation" } as const;
 const unsupported = { accountStatus: "unsupported" } as const;
 
-function section($: CheerioAPI, heading: RegExp) {
-  return $(".memoryInfo").filter((_, el) =>
-    heading.test($(el).children(":header").first().text().replace(/\s/g, "")),
-  );
+function section(document: Document, heading: RegExp): Element[] {
+  return selectHtml(".memoryInfo", document).filter((element) => {
+    const title = element.children.find(
+      (child): child is Element => child.type === "tag" && /^h[1-6]$/i.test(child.name),
+    );
+    return title ? heading.test(htmlText(title).replace(/\s/g, "")) : false;
+  });
 }
 
-function selectAccount($: CheerioAPI, target?: string): Selection {
-  const panel = section($, /^마음전하실곳$/);
-  const roster = section($, /^상주(?:정보|명단|안내)?$/);
-  if (panel.length !== 1 || roster.length !== 1) return unsupported;
-  const names = roster
-    .find(".pWrap .info")
-    .toArray()
-    .flatMap((row) =>
-      normalized($(row).text())
-        .split(/[\s,·ㆍ/、]+/)
-        .filter(Boolean),
-    );
+function selectAccount(document: Document, target?: string): Selection {
+  const panels = section(document, /^마음전하실곳$/);
+  const rosters = section(document, /^상주(?:정보|명단|안내)?$/);
+  if (panels.length !== 1 || rosters.length !== 1) return unsupported;
+  const panel = panels[0];
+  const names = selectHtml(".pWrap .info", rosters[0]).flatMap((row) =>
+    normalized(htmlText(row))
+      .split(/[\s,·ㆍ/、]+/)
+      .filter(Boolean),
+  );
   const name = normalized(target ?? "");
   if (!names.length) return unsupported;
   if (!name || names.filter((n) => n === name).length !== 1) return confirm;
 
-  const links = panel.find(".addBankBox .selectList a");
+  const links = selectHtml(".addBankBox .selectList a", panel);
   const absent =
     /^마음전하실곳(?:등록된|등록하신)?(?:부의|조의)?계좌(?:번호|정보)?(?:가|는)?(?:등록되지않았습니다|없습니다|미등록)[.!]?$/.test(
-      panel.text().replace(/\s/g, ""),
+      htmlText(panel).replace(/\s/g, ""),
     );
   if (!links.length) {
-    return absent && !panel.find("a,button,[onclick]").length
+    return absent && !selectHtml("a,button,[onclick]", panel).length
       ? { accountStatus: "unregistered" }
       : unsupported;
   }
 
-  const selected = links.filter((_, el) => normalized($(el).text()) === name);
+  const selected = links.filter((element) => normalized(htmlText(element)) === name);
   if (selected.length !== 1 || absent) return confirm;
-  if (selected.attr("name") !== "sendBankInfo") return unsupported;
-  const args = viewBank.exec(selected.attr("onclick") ?? "");
+  if (htmlAttribute(selected[0], "name") !== "sendBankInfo") return unsupported;
+  const args = viewBank.exec(htmlAttribute(selected[0], "onclick") ?? "");
   if (!args) return unsupported;
   const [, , , number, , owner, , rawBank] = args;
   const holder = normalized(owner);
   const bank = normalized(rawBank);
   if (holder !== name || !bank || !/^\d{8,20}$/.test(number.replace(/[ -]/g, ""))) return confirm;
   const ownerCount = links.filter(
-    (_, el) => normalized(viewBank.exec($(el).attr("onclick") ?? "")?.[5] ?? "") === name,
+    (element) =>
+      normalized(viewBank.exec(htmlAttribute(element, "onclick") ?? "")?.[5] ?? "") === name,
   ).length;
   if (ownerCount !== 1) return confirm;
   return {
@@ -102,14 +105,19 @@ export async function collectDaqdaObituary(
   if (pageId(new URL(finalUrl)) !== id || page.contentType !== "text/html") {
     throw new Error("daqda_source_changed");
   }
-  const $ = loadPublicHtml(page.body.toString("utf8"));
-  $("script,style,template,noscript,[hidden],[aria-hidden=true]").remove();
+  const document = loadPublicHtml(page.body.toString("utf8"));
+  for (const element of selectHtml(
+    "script,style,template,noscript,[hidden],[aria-hidden=true]",
+    document,
+  ))
+    removeHtmlNode(element);
   run.stages.push("daqda-mourner-account");
-  const selection = selectAccount($, target);
+  const selection = selectAccount(document, target);
   // Keep the entire account selector out of the model and stored source evidence.
-  section($, /마음전하실곳|계좌/).remove();
-  $(".addBankBox,[name=sendBankInfo]").remove();
-  const text = extractPublicHtmlText($);
+  for (const element of section(document, /마음전하실곳|계좌/)) removeHtmlNode(element);
+  for (const element of selectHtml(".addBankBox,[name=sendBankInfo]", document))
+    removeHtmlNode(element);
+  const text = extractPublicHtmlText(document);
   if (!meaningfulText(text, "obituary")) throw new Error("daqda_notice_unavailable");
   const evidence = textFields(text, run.url, "html");
   return { ...run.result("static-html", text, evidence), ...selection };

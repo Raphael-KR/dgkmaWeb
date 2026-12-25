@@ -57,10 +57,7 @@ test("includes only approved scalar JSON-LD metadata", () => {
 });
 
 test("extracts visible obituary text inside an ASP.NET form without including controls", () => {
-  const text = extractPublicPageText({
-    contentType: "text/html",
-    body: `
-      <html><body>
+  const form = `
         <form method="post">
           <div>
             <h1>故김한의 부고</h1>
@@ -69,11 +66,13 @@ test("extracts visible obituary text inside an ASP.NET form without including co
           <label for="search">검색어</label>
           <input id="search" value="내부 입력값">
           <button type="submit">검색 실행</button>
-        </form>
-      </body></html>
-    `,
+        </form>`;
+  const text = extractPublicPageText({
+    contentType: "text/html",
+    body: `<html><body>${form}</body></html>`,
   });
 
+  assert.equal(extractPublicPageText({ contentType: "text/html", body: form }), text);
   assert.match(text, /故김한의 부고/);
   assert.match(text, /빈소: 동국병원 장례식장 202호실/);
   assert.doesNotMatch(text, /검색어|내부 입력값|검색 실행/);

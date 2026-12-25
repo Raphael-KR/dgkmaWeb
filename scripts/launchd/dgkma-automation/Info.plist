@@ -17,9 +17,9 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>ko</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.4.21</string>
+    <string>1.4.22</string>
     <key>CFBundleVersion</key>
-    <string>30</string>
+    <string>31</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
 </dict>

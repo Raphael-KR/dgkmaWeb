@@ -1,10 +1,10 @@
 import { MAX_EXTRACTED_TEXT_LENGTH } from "./extraction-limits";
 import type { NoticeType } from "@shared/contracts/notices";
-import * as cheerio from "cheerio";
 import { extractPublicPageText } from "./public-page-text";
 import { jsonFields } from "./collection-fields";
 import { pageIdentity } from "./collection-rules";
 import type { FieldEvidence, JsonObservation } from "./collection-contract";
+import { htmlAttribute, htmlText, parseHtmlDocument, selectHtml } from "../html-dom";
 
 /** Parse JSON literals only. Source JavaScript is never eval'ed in the app process. */
 function jsonLiterals(script: string): unknown[] {
@@ -52,41 +52,37 @@ function jsonLiterals(script: string): unknown[] {
   return result.slice(0, 12);
 }
 export function htmlSources(html: string, url: string, noticeType: NoticeType = "obituary") {
-  const $ = cheerio.load(html);
+  const document = parseHtmlDocument(html);
   const evidence: FieldEvidence[] = [];
   const observations: JsonObservation[] = [];
-  $("script")
-    .slice(0, 30)
-    .each((_, element) => {
-      for (const value of jsonLiterals($(element).text())) {
-        observations.push({ url, value });
-        evidence.push(...jsonFields(value, url, "html", noticeType).evidence);
-      }
-    });
-  const metadata = $(
+  for (const element of selectHtml("script", document).slice(0, 30)) {
+    for (const value of jsonLiterals(htmlText(element))) {
+      observations.push({ url, value });
+      evidence.push(...jsonFields(value, url, "html", noticeType).evidence);
+    }
+  }
+  const metadata = selectHtml(
     'meta[property="og:description"],meta[name="description"],meta[property="og:title"]',
+    document,
   )
-    .map((_, e) => $(e).attr("content") || "")
-    .get()
+    .map((element) => htmlAttribute(element, "content") || "")
     .join("\n");
   const text = [extractPublicPageText({ contentType: "text/html", body: html }), metadata]
     .filter(Boolean)
     .join("\n")
     .slice(0, MAX_EXTRACTED_TEXT_LENGTH);
-  const scripts = $("script[src]")
-    .map((_, e) => {
+  const scripts = selectHtml("script[src]", document)
+    .map((element) => {
       try {
-        return new URL($(e).attr("src")!, url).href;
+        return new URL(htmlAttribute(element, "src")!, url).href;
       } catch {
         return "";
       }
     })
-    .get()
     .filter(Boolean)
     .slice(0, 8);
-  const inline = $("script:not([src])")
-    .map((_, e) => $(e).text())
-    .get()
+  const inline = selectHtml("script:not([src])", document)
+    .map((element) => htmlText(element))
     .join("\n")
     .slice(0, 512 * 1024);
   return { text, evidence, observations, scripts, inline };

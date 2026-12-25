@@ -83,7 +83,7 @@ export function registerProfileRoutes(app: Express, context: RouteContext): void
       if (error instanceof z.ZodError) {
         return res
           .status(400)
-          .json({ message: "입력값이 올바르지 않습니다", errors: error.errors });
+          .json({ message: "입력값이 올바르지 않습니다", errors: error.issues });
       }
       res.status(500).json({ message: "프로필 저장에 실패했습니다" });
     }

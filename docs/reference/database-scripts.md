@@ -12,13 +12,14 @@
 
 ## 정본 전환용 개발 도구
 
-4단계는 [공개 안내 운영 전환 절차](ssot-public-info.md#운영-전환과-검산)를 따른다. 5단계는 [기간별 약정 전환](ssot-notice.md#전수-대조와-최초-이관)과 전용 명령을 쓴다. 아래 일반 시험 이관 절차는 개발 전용인 6~7단계에 적용한다. [전환 검증](../runbooks/database-operations.md#정본-전환-검증) 순서에 따라 최초 한 번만 각 SQL을 독립된 트랜잭션에서 적용한다. 표가 있으면 DDL을 반복하지 않는다. 개발 명령은 옵션 없이 미리 보고, 검토된 신규분은 `--apply`로 추가한다. `--verify`는 원본과 DB를 읽기만 한다. 자료가 다르면 먼저 원인을 확인한다.
+4단계는 [공개 안내 운영 전환 절차](ssot-public-info.md#운영-전환과-검산)를 따른다. 5단계는 [기간별 약정 전환](ssot-notice.md#전수-대조와-최초-이관)과 전용 명령을 쓴다. 아래 일반 시험 이관 절차는 개발 전용인 6~7단계에 적용한다. [전환 검증](../runbooks/database-operations.md#정본-전환-검증) 순서에 따라 최초 한 번만 각 SQL을 독립된 트랜잭션에서 적용한다. 표가 있으면 DDL을 반복하지 않는다. 개발 명령은 옵션 없이 미리 보고, 6단계는 미리보기 검증값을 `--apply <검증값>`에 지정해 개발 DB에만 적용한다. 7단계는 검토된 신규분을 `--apply`로 추가한다. `--verify`는 원본과 DB를 읽기만 한다. 자료가 다르면 먼저 원인을 확인한다.
 
 | 순서와 대조 범위 | 구조 | Replit 개발 명령 |
 |---|---|---|
 | 4. [단체·회비·경조 안내](ssot-public-info.md) | [공개 단체 정보와 지원 기준](../../scripts/ssot/public-info.sql) | `node --import tsx scripts/ssot/public-info.ts` |
 | 5. [개인별 약정](ssot-notice.md) | [안내 대상과 적용 기간](../../scripts/ssot/notice.sql) | `node scripts/ssot/notice.mjs --production --as-of YYYY-MM-DD` · 최초 이관 이후에는 [변경분과 기준일 대조](ssot-notice.md#변경분과-기준일-대조) |
-| 6. [일반회계](ssot-accounting.md) | [원거래·분개·입금 연결·정정 이력](../../scripts/ssot/accounting.sql) | `node scripts/ssot/accounting.mjs` |
+| 6. [일반회계](ssot-accounting.md) | [원거래·분개·입금 연결·정정 이력](../../scripts/ssot/accounting.sql) · [구분·증빙 이력](../../scripts/ssot/accounting-evidence.sql) | `node scripts/ssot/accounting.mjs --preview` · `--verify --compare-production`은 개발 자료와 운영 회비를 읽기 전용으로 대조 · [사무국 전용 표와 역할](../../scripts/ssot/accounting-office.sql) 적용 후 `--verify --preview-office`로 대조, `--apply-office <검증값>`으로 개발에 누락분만 추가, `--verify-office`로 재확인 |
+| 6. [신규 기장·정정](ssot-accounting.md#직접-기장과-정정) | [직접 기장](../../scripts/ssot/accounting-posting.sql) | [개발 전용 처리기](../../scripts/ssot/accounting-posting.mjs) · [환급·오입금 결산](ssot-accounting.md#환급-연결과-결산) · [격리 시험](../../scripts/ssot/check-accounting-posting.mjs) |
 | 7. [역사관과 사진첩](ssot-heritage.md) | [공개 자료와 비공개 목록](../../scripts/ssot/heritage.sql) | `node --import tsx scripts/ssot/heritage.ts` |
 
 ## 조회 도구

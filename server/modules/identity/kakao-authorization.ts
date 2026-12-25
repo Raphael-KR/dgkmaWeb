@@ -7,6 +7,7 @@ import {
   membershipApplicationSchema,
 } from "@shared/contracts/member-registration";
 import type { RouteContext } from "../../lib/route-context";
+import { KakaoApiUnavailable } from "../../integrations/kakao/kakao-client";
 import { getErrorType } from "../../lib/safe-logging";
 import {
   KakaoOAuthConfigurationError,
@@ -81,6 +82,12 @@ function applicationSession(req: Request) {
 }
 
 async function kakaoAuthorizationError(req: Request, res: Response, error: unknown) {
+  if (error instanceof KakaoApiUnavailable) {
+    return res.status(503).json({
+      message:
+        "카카오 로그인 서버와 통신하지 못했습니다. 잠시 후 카카오 로그인을 다시 시작해 주세요.",
+    });
+  }
   if (error instanceof InactiveAlumniError || error instanceof KakaoOAuthTerminatedError) {
     delete req.session.userId;
     delete req.session.kakaoApplication;
@@ -118,7 +125,9 @@ async function kakaoAuthorizationError(req: Request, res: Response, error: unkno
     return res.status(500).json({ message: "Kakao 앱 설정 오류" });
   }
   console.error("Kakao OAuth authorize error:", getErrorType(error));
-  return res.status(500).json({ message: "Kakao authorization failed" });
+  return res
+    .status(500)
+    .json({ message: "로그인을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요." });
 }
 
 export function registerKakaoAuthorizationRoutes(app: Express, context: RouteContext): void {
@@ -165,7 +174,9 @@ export function registerKakaoAuthorizationRoutes(app: Express, context: RouteCon
         return res.status(500).json({ message: "Kakao 앱 설정 오류" });
       }
       console.error("[Kakao OAuth] authorization start failed:", getErrorType(error));
-      return res.status(500).json({ message: "Kakao authorization failed" });
+      return res
+        .status(500)
+        .json({ message: "로그인을 시작하지 못했습니다. 잠시 후 다시 시도해 주세요." });
     }
   });
 

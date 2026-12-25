@@ -1,3 +1,4 @@
+import { AccountingLedgerDialog } from "@/components/accounting-ledger-dialog";
 import { useState } from "react";
 import { useScrollToTop } from "@/hooks/use-scroll-to-top";
 import { Link } from "wouter";
@@ -80,7 +81,8 @@ export default function Admin() {
             <TabsContent value="stats" className="space-y-4 mt-6">
               <StatisticsPanel />
             </TabsContent>
-            <TabsContent value="dues" className="mt-6">
+            <TabsContent value="dues" className="mt-6 space-y-4">
+              <AccountingLedgerDialog />
               <DuesLedgerPanel />
             </TabsContent>
           </Tabs>
