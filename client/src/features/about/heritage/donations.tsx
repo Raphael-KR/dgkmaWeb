@@ -23,6 +23,9 @@ export default function AboutDonations() {
                       {formatHeritageDate(entry.date)}
                     </time>
                     <h3 className="mt-1 font-semibold">{entry.title}</h3>
+                    {entry.description && (
+                      <p className="heritage-description">{entry.description}</p>
+                    )}
                     <DonationDetails donations={entry.donations ?? []} />
                     <Link
                       className="heritage-text-link mt-3 inline-block"
@@ -30,7 +33,11 @@ export default function AboutDonations() {
                     >
                       관련 연혁 보기
                     </Link>
-                    <RecordLinks albumIds={entry.albumIds} />
+                    <RecordLinks
+                      albumIds={entry.albumIds}
+                      documentIds={entry.documentIds}
+                      sources={entry.sources}
+                    />
                   </li>
                 ))}
               </ul>
