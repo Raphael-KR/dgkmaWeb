@@ -15,19 +15,19 @@ dgkmaWeb의 개발·운영 PostgreSQL 테이블, 관계, 제약과 JSON 계약�
 
 ## 정본 전환 대상과 단계
 
-DDL과 기존 자료 반영을 분리한다. 다음 객체는 각 환경의 카탈로그 검증을 마친 뒤에만 적용된 것으로 본다. 4단계 운영 전환 대상은 공개 안내 표 두 개다. 5~7단계는 개발 전용이다. 운영 적용 전후 상태는 아래 관찰 기록으로 구분한다.
+DDL과 기존 자료 반영을 분리한다. 다음 객체는 각 환경의 카탈로그 검증을 마친 뒤에만 적용된 것으로 본다. 4단계는 공개 안내 두 표, 5단계는 사무국 약정 한 표를 운영으로 전환한다. 6~7단계는 개발 전용이다. 운영 적용 전후 상태는 아래 관찰 기록으로 구분한다.
 
 | 단계 | 객체 및 무결성 | 확인 기준 |
 |---|---|---|
 | 3 | `dues_assessment_members`는 UUID·학적 일자·등록과 가입 시각·상태·상태 이력·메모에서 추출한 사망일만 노출한다. `dgkma_read`는 이 뷰와 임원·회장 재임 기간, 요율, 명예회원 판정에 쓰이는 열만 추가 조회한다. | 메모·계정 원문 조회와 쓰기 금지, 같은 날짜의 일반 조회와 제한 조회 결과가 일치해야 한다. |
 | 4 | `association_profiles`, `association_benefits`에는 적용 기간, 공개 허용 값과 근거를 둔다. 회비는 `dues_rates`, 회장은 `officer_presidents`, 분류는 `categories`를 사용한다. | 적용일이 같은 값이 중복되지 않아야 한다. 미부과 연도에 이전 요율을 적용하지 않는다. |
-| 5 | `dues_notice_terms`는 귀속연도·회원 UUID별 연간 약정 한 건과 그 적용기간을 보관한다. | 수식 산출액·자격을 복제하지 않는다. 명단 밖 입금과 미납부 대상을 구분한다. |
+| 5 | `dues_notice_terms`는 귀속연도·회원 UUID·시작일을 기본키로 한다. 회원 FK와 같은 연도 안의 기간·금액 제약을 두며 종료일 단축만 허용한다. `guard_notice_term`은 회원 행 잠금 후 중복 기간과 미의결 요율을 차단한다. `stop_notice_terms`는 탈퇴·사망 시 `withdrawn_on`을 기록한다. | 수식 산출액·자격을 복제하지 않는다. 명단 밖 입금과 미납부 대상을 구분한다. |
 | 6 | `accounting_transactions`는 계좌별 불변 거래, `accounting_entries`는 거래별 분개, `accounting_entry_history`는 정정 이력이다. `accounting_receipt_links`로 거래와 회비 원입금을 일대일 연결한다. | 은행 거래번호가 없으면 계좌·일시·금액·잔액의 중복을 막는다. 분개와 연결을 저장할 때 귀속연도별 배분·미배분 합계까지 대조한다. 과거 정정 이력을 추정하지 않는다. |
 | 7 | `heritage_records`는 공개 역사 자료, `heritage_albums`는 회원 전용 목록·순서·사진 참조다. 종류별 불변 ID와 원본 출처를 보존한다. | 원본과 수량·순서·내용·사진 참조가 일치해야 한다. 바이너리와 비공개 경로의 공개 범위를 넓히지 않는다. |
 
 각 표의 열·제약·자료 범위와 검산은 [공개 안내](ssot-public-info.md), [개인 약정](ssot-notice.md), [일반회계](ssot-accounting.md), [역사관·사진첩](ssot-heritage.md)을 따른다. 별도 SQL로 관리하며 개발 스키마와 운영의 차이를 자동 마이그레이션으로 적용하거나 제거하지 않는다. 4단계에는 새 시퀀스가 없다. 경조사 지원 범위는 `support`의 `public_data.familyScope` 한 곳에 둔다. 연도별 공지 문구는 횟수와 채널만 담는다.
 
-[개발 권한 확인](../history/entity-ssot-transition-2026-12-13.md#실제-전환-전-남은-일) 기준으로 이 아홉 표에 `PUBLIC` 열람 권한은 없다. `dgkma_read`, `dgkma_dues`, `dgkma_backup`은 아홉 표와 `accounting_entry_history.id`의 시퀀스에 접근할 수 없다. 운영에 추가하는 표와 시퀀스는 [DB 변경 절차](../runbooks/database-operations.md#신규-테이블의-drive-백업-권한)에 따라 `dgkma_backup`의 읽기 권한을 확인한다.
+6~7단계의 여섯 표와 `accounting_entry_history.id` 시퀀스는 개발 전용이다. [운영으로 전환하는 객체](../runbooks/database-operations.md#신규-테이블의-drive-백업-권한)는 개별 권한을 점검한다. 약정표는 `dgkma_read`에 근거와 출처 이외의 열 조회, `dgkma_dues`에 조회·약정 추가·종료일 단축 및 요율 산출 5열 조회, `dgkma_backup`에 전체 조회만 부여한다. 두 트리거 함수는 외부 직접 호출을 허용하지 않는다.
 
 ## 기준 소스와 마지막 DB 관찰
 
@@ -38,16 +38,16 @@ DDL과 기존 자료 반영을 분리한다. 다음 객체는 각 환경의 카�
 | 객체 | 개발 | 운영 |
 |---|---|---|
 | DB / PostgreSQL | heliumdb / 16.10 | neondb / 16.16 |
-| tables / table columns | 29 / 278 | 22 / 224 |
-| PK / FK / non-PK UNIQUE / CHECK | 29 / 24 / 18 / 100 | 22 / 19 / 14 / 61 |
+| tables / table columns | 29 / 279 | 23 / 235 |
+| PK / FK / non-PK UNIQUE / CHECK | 29 / 24 / 18 / 100 | 23 / 20 / 14 / 70 |
 | EXCLUDE / constraint trigger | 3 / 3 | 3 / 0 |
-| indexes / sequences | 64 / 15 | 50 / 14 |
-| view / trigger / policy / routine / enum / domain | 4 / 15 / 0 / 11 / 0 / 0 | 4 / 8 / 0 / 9 / 0 / 0 |
+| indexes / sequences | 64 / 15 | 51 / 14 |
+| view / trigger / policy / routine / enum / domain | 4 / 17 / 0 / 13 / 0 / 0 | 4 / 10 / 0 / 11 / 0 / 0 |
 | RLS | 모든 public 테이블 비활성 | 모든 public 테이블 비활성 |
 
-개발과 운영에 동일한 안내 자격 조회용 뷰와 제한 권한을 적용했다. `dgkma_backup`은 뷰를 읽을 수 있다. `PUBLIC`과 `dgkma_dues`에는 이 뷰의 권한을 부여하지 않는다. 4단계 두 표는 양쪽에 있으며 5~7단계 일곱 표는 개발에만 있다. 운영의 두 표는 `dgkma_backup`이 읽을 수 있고 `dgkma_read`는 `source_ref`를 제외한 열과 회장 뷰의 공개 성명·현직 여부를 읽는다. `PUBLIC`과 `dgkma_dues`에는 두 표의 읽기를 허용하지 않는다.
+개발과 운영에 동일한 안내 자격 조회용 뷰와 제한 권한을 적용했다. `dgkma_backup`은 뷰를 읽을 수 있다. `PUBLIC`과 `dgkma_dues`에는 이 뷰의 권한을 부여하지 않는다. 4단계 공개 안내 두 표와 5단계 약정표는 양쪽에 있다. 6~7단계 여섯 표는 개발에만 있다. 운영의 공개 안내 두 표는 `dgkma_backup`이 읽을 수 있고 `dgkma_read`는 `source_ref`를 제외한 열과 회장 뷰의 공개 성명·현직 여부를 읽는다. `PUBLIC`과 `dgkma_dues`에는 두 표의 읽기를 허용하지 않는다.
 
-제약 트리거 3개는 개발의 사용자 트리거 15개에 포함된다. 개발·운영 모두 원장 검산 시각을 `dues_source_reviews.data_through_time`에 저장한다. 두 환경에는 회원 신상정보 정리 트리거, 계정 수정 이력표와 기록·보존 트리거, 본회와 지역 한의사회의 별도 직책 컬럼이 있다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
+제약 트리거 3개는 개발의 사용자 트리거 17개에 포함된다. 개발·운영 모두 원장 검산 시각을 `dues_source_reviews.data_through_time`에 저장한다. 두 환경에는 회원 신상정보 정리 트리거, 계정 수정 이력표와 기록·보존 트리거, 본회와 지역 한의사회의 별도 직책 컬럼이 있다. `users`와 `posts`는 일부 컬럼의 물리적 순서가 다르다. 양쪽 모두 제약이 검증되어 있으며 모든 인덱스의 `indisvalid`와 `indisready`가 참이다. 설치된 확장은 `plpgsql` 하나다.
 
 운영에는 Replit이 관리하는 `_system.replit_database_migrations_v1`이 별도로 있다. 컬럼 5개, PK 1개, 인덱스 2개이며 앱 테이블을 참조하는 FK는 없다. 개발의 사용자 테이블은 모두 `public`에 있다.
 
@@ -90,7 +90,22 @@ erDiagram
 
 ## 현행 테이블 사전
 
-개발·운영 DB에는 [연도별 회비 판정 테이블](#연도별-회비-자격) 4개와 계정 수정 이력표, 임원 재임표를 포함해 공통 테이블 20개가 있다. 회원 PK와 이를 참조하는 FK는 UUID다. 사전 등록 회원의 이메일은 NULL일 수 있다. serial은 명시된 nextval 기본값을 쓰고 회비 판정 테이블 4개의 정수 PK는 `GENERATED ALWAYS AS IDENTITY`다. 표의 `—`는 기본값 없음, NULL 열의 `허용`은 nullable이다.
+개발·운영 DB에는 [연도별 회비 판정 테이블](#연도별-회비-자격) 4개와 계정 수정 이력표, 임원 재임표를 포함해 공통 테이블 23개가 있다. 이 중 공개 안내 두 표와 약정 한 표는 [정본 전환 대상](#정본-전환-대상과-단계)에서 다룬다. 회원 PK와 이를 참조하는 FK는 UUID다. 사전 등록 회원의 이메일은 NULL일 수 있다. serial은 명시된 nextval 기본값을 쓰고 회비 판정 테이블 4개의 정수 PK는 `GENERATED ALWAYS AS IDENTITY`다. 표의 `—`는 기본값 없음, NULL 열의 `허용`은 nullable이다.
+
+### TABLE_ROW: dues_notice_terms
+
+[약정 기준](ssot-notice.md)과 [별도 SQL](../../scripts/ssot/notice.sql)을 적용한다. 양쪽 모두 열 11개, 기본키·외래키 각 1개와 CHECK 9개를 확인했다. `valid_from`과 `valid_until`은 같은 해의 양 끝을 포함한다. 두 트리거는 고정 검색 경로의 전용 함수로만 실행한다.
+
+| 컬럼 | PostgreSQL 타입 | NULL | 기본값 |
+|---|---|---|---|
+| `year` | integer | 불가 | — |
+| `member_id` | uuid | 불가 | — |
+| `valid_from`, `valid_until` | date | 불가 | — |
+| `dues_category`, `payment_method` | text | 불가 | — |
+| `monthly_amount`, `annual_fixed_amount` | integer | 허용 | — |
+| `basis` | text | 허용 | — |
+| `source_ref` | text | 불가 | — |
+| `withdrawn_on` | date | 허용 | — |
 
 ### TABLE_ROW: officer_appointments
 

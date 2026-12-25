@@ -98,7 +98,7 @@
 
 ## 데이터베이스 운영
 
-[공개 안내 정본 전환](docs/reference/ssot-public-info.md#운영-전환과-검산)은 운영 DB의 두 표와 공개 자료·요율을 새 연결에서 대조한 뒤 게시한다. 개발의 미의결 경조사 판본이나 5~7단계 개발 전용 표를 운영에 자동 반영하지 않는다.
+[공개 안내 정본 전환](docs/reference/ssot-public-info.md#운영-전환과-검산)은 운영 DB의 두 표와 공개 자료·요율을 새 연결에서 대조한 뒤 게시한다. 개발의 미의결 경조사 판본이나 6~7단계 개발 전용 표를 운영에 자동 반영하지 않는다. [5단계 약정](docs/reference/ssot-notice.md)은 별도 승인한 SQL로만 변경한다.
 
 개발·운영 DB의 접속, 스키마 변경, 회비·명부 처리와 사후 검증은 [DB 운영 런북](docs/runbooks/database-operations.md)과 [DB 스크립트 분류](docs/reference/database-scripts.md)를 따른다. 스키마 변경과 데이터 반영은 별도 단계다. `npm run db:push`는 승인된 개발 스키마 작업에서 실제 대상과 차이를 확인한 뒤 사용한다. `session`은 앱 시작 시 관리하며 Drizzle 대상에서 제외한다. 운영에는 대상이 명시된 SQL·도구를 사용한다.
 
