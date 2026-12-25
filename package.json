@@ -1,6 +1,6 @@
 {
   "name": "rest-express",
-  "version": "6.20.0",
+  "version": "6.20.1",
   "type": "module",
   "license": "MIT",
   "scripts": {

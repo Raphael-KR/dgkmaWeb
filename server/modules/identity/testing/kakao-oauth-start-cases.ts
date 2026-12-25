@@ -7,6 +7,8 @@ import {
   startServer,
   config,
   beginKakaoAuthorization,
+  exchangeKakaoAuthorization,
+  kakaoResponses,
   kakaoAuthStorageDouble,
   createAdminSession,
   createdUser,
@@ -15,6 +17,40 @@ import {
 } from "./kakao-oauth-fixtures";
 
 export function registerKakaoOAuthStartCases() {
+  ["token", "user", "terms"].forEach((stage, index) => {
+    test(`Kakao ${stage} connection failure offers a fresh login without retry`, async () => {
+      let calls = 0;
+      const reply = kakaoResponses();
+      const server = await startServer({
+        getKakaoOAuthConfig: () => config,
+        kakaoFetch: async () => {
+          if (calls++ === index) {
+            throw new TypeError("private", { cause: { code: "UND_ERR_CONNECT_TIMEOUT" } });
+          }
+          return reply();
+        },
+      });
+      try {
+        const auth = await beginKakaoAuthorization(server.baseUrl);
+        const response = await exchangeKakaoAuthorization(server.baseUrl, undefined, auth);
+        assert.equal(response.status, 503);
+        assert.deepEqual(await response.json(), {
+          message:
+            "카카오 로그인 서버와 통신하지 못했습니다. 잠시 후 카카오 로그인을 다시 시작해 주세요.",
+        });
+        const me = await fetch(`${server.baseUrl}/api/auth/me`, {
+          headers: { cookie: auth.cookie },
+        });
+        assert.equal(me.status, 401);
+        const replay = await exchangeKakaoAuthorization(server.baseUrl, undefined, auth);
+        assert.equal(replay.status, 400);
+        assert.equal(calls, index + 1);
+      } finally {
+        await server.close();
+      }
+    });
+  });
+
   test("authorization start generates random state, persists it, and redirects with the selected configuration", async () => {
     const server = await startServer({ getKakaoOAuthConfig: () => config });
     try {

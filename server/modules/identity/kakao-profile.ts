@@ -11,6 +11,7 @@ import type { RouteContext } from "../../lib/route-context";
 import { buildKakaoTokenBody } from "../../integrations/kakao/kakao-oauth-config";
 import {
   readAgreedKakaoTerms,
+  readKakaoResponse,
   requestKakaoToken,
   requestKakaoUser,
 } from "../../integrations/kakao/kakao-client";
@@ -73,17 +74,14 @@ export async function readKakaoProfile(
   if (isKakaoDebugEnabled()) {
     console.log("[Kakao OAuth] configuration:", {
       environment: config.environment,
-      redirectUri: config.redirectUri,
       hasClientSecret: true,
     });
   }
 
-  const tokenRes = await requestKakaoToken(params, kakaoFetch);
-  const tokenData = await tokenRes.json();
+  const { response: tokenRes, data: tokenData } = await readKakaoResponse("token", () =>
+    requestKakaoToken(params, kakaoFetch),
+  );
   if (!tokenRes.ok) {
-    console.error("[Kakao OAuth] token exchange failed:", {
-      status: tokenRes.status,
-    });
     res.status(400).json({
       message: "카카오 토큰 교환에 실패했습니다",
     });
@@ -94,10 +92,10 @@ export async function readKakaoProfile(
     return;
   }
 
-  const userRes = await requestKakaoUser(tokenData.access_token, kakaoFetch);
-  const userInfo = await userRes.json();
+  const { response: userRes, data: userInfo } = await readKakaoResponse("user", () =>
+    requestKakaoUser(tokenData.access_token, kakaoFetch),
+  );
   if (!userRes.ok) {
-    console.error("[Kakao OAuth] user info request failed:", { status: userRes.status });
     res.status(400).json({ message: "카카오 회원정보 조회에 실패했습니다" });
     return;
   }
