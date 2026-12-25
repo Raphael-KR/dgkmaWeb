@@ -8,7 +8,7 @@
 
 | 표 | 종류 | 원본·검증 기준 |
 |---|---|---|
-| `public.heritage_records` | `timeline` | [연혁](../../shared/heritage/timeline.json)의 기록일 정밀도·제목·설명·강조·출처·회장 대수·앨범 및 문서 참조·기부 배열을 보존한다. 기부 내역은 해당 연혁 ID와 배열 순서로 확인한다. 기부 여부·금액·목적·결의와 전달 구분을 유지하고 별도 회계 거래를 생성하지 않는다. |
+| `public.heritage_records` | `timeline` | [연혁](../../shared/heritage/timeline.json)의 기록일 정밀도·제목·설명·강조·출처·회장 대수·앨범 및 문서 참조·기부 배열을 보존한다. 기부 내역은 해당 연혁 ID와 배열 순서로 확인한다. 기부 여부·금액·목적·결의·재원 조성·전달·학교 지급 구분을 유지하고 별도 회계 거래를 생성하지 않는다. |
 | 같은 표 | `award` | [수상과 성취](../../shared/heritage/awards.json)의 구분·수여 기관·수상자·근거와 앨범 참조를 보존한다. |
 | 같은 표 | `document` | [공개 문서](../../shared/heritage/documents.json)의 경로와 제목 및 실제 공개 파일의 SHA-256을 `document_sha256`에 기록한다. 원본 파일은 이동하지 않는다. 회장 문서 연결과 대수는 기존 `officer_presidents` 뷰에 대조한다. |
 | `public.heritage_albums` | `album` | 개발 비공개 영역 `heritage/development/catalog.json`의 `albums`에서 대표 사진과 순서 있는 사진 ID 목록을 포함해 보존한다. 밴드 원글 연결은 앨범 ID의 원글 번호를 개발 게시글의 출처에 대조한다. |

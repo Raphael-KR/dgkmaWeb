@@ -8,6 +8,7 @@ const read = (name) =>
   JSON.parse(readFileSync(resolve(root, "shared/heritage", `${name}.json`), "utf8"));
 const presidents = read("presidents");
 const timeline = read("timeline");
+const donationStatuses = read("donation-statuses");
 const officers = read("officers");
 const awards = read("awards");
 const documents = read("documents");
@@ -155,6 +156,10 @@ for (const entry of timeline) {
         entry.presidentTerm,
       );
   }
+  unique(
+    (entry.sources ?? []).map((source) => source.url),
+    `${field}.source.url`,
+  );
   for (const source of entry.sources ?? []) {
     text(source.label, `${field}.source.label`);
     let url;
@@ -169,11 +174,32 @@ for (const entry of timeline) {
       "HTTPS URL without credentials",
       { protocol: url?.protocol, credentials: Boolean(url?.username || url?.password) },
     );
+    if (url) {
+      expect(
+        !/(?:^|\.)(?:notion\.com|notion\.so|notion\.site|drive\.google\.com|docs\.google\.com)$/.test(
+          url.hostname,
+        ),
+        `${field}.source.url`,
+        "public source or member permalink",
+        url.hostname,
+      );
+      if (url.hostname === "dgkma.org" && url.pathname.startsWith("/p/")) {
+        expect(
+          /^\/p\/[1-9]\d*$/.test(url.pathname) &&
+            !url.search &&
+            !url.hash &&
+            source.label.startsWith("회원 전용"),
+          `${field}.source`,
+          "member post link with access label",
+          entry.id,
+        );
+      }
+    }
   }
   for (const donation of entry.donations ?? []) {
     positive(donation.amountWon, `${field}.donation.amountWon`);
     expect(
-      ["기부", "기탁", "전달", "찬조 결의"].includes(donation.status),
+      donationStatuses.includes(donation.status),
       `${field}.donation.status`,
       "documented donation status",
       donation.status,

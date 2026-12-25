@@ -13,6 +13,7 @@ import {
   type StoredHeritageCatalog,
 } from "../../server/modules/heritage/catalog-schema";
 import { bandContainerId } from "../../server/modules/content/band-media-paths";
+import donationStatuses from "../../shared/heritage/donation-statuses.json";
 
 const mode = process.argv[2] ?? "--preview";
 const albumPrefix = `band-${bandContainerId}-post-`;
@@ -74,7 +75,7 @@ const timelineSchema = z
             donor: text.optional(),
             purpose: text.optional(),
             amountWon: z.number().int().safe().positive(),
-            status: z.enum(["기부", "기탁", "전달", "찬조 결의"]),
+            status: text.refine((value) => donationStatuses.includes(value)),
           })
           .strict(),
       )

@@ -84,10 +84,11 @@
     "id": "history-1993-10",
     "date": "1993-05",
     "title": "모교 학장·병원장 면담",
-    "description": "모교 발전 건의, 약사법 대응 청취",
+    "description": "모교 학장·병원장과 대학 발전 방안을 논의하고 약사법 관련 대응을 들었다. 제9차 총회 회무보고에는 5월 31일 한의학연구소에 논문 출판비를 기탁한 기록이 있다.",
     "donations": [
       {
-        "purpose": "한의학연구소 논문출판비",
+        "donor": "한의과대학 동창회",
+        "purpose": "모교 한의학연구소 논문 출판비",
         "amountWon": 4000000,
         "status": "기탁"
       }
@@ -137,6 +138,26 @@
     "description": "(아리아나호텔) — 정기총회 세부사항 토론"
   },
   {
+    "id": "history-1995-1",
+    "date": "1995-10-21",
+    "title": "일심장학회 장학 재원 조성",
+    "description": "제2회 졸업생 17명이 후배들의 학업을 지원하기 위해 뜻을 모았다. 이날 작성한 자료에 담긴 기부액을 합산했다.",
+    "donations": [
+      {
+        "donor": "제2회 졸업생 17명",
+        "purpose": "일심장학회 장학사업 조성액",
+        "amountWon": 11600000,
+        "status": "재원 조성"
+      }
+    ],
+    "sources": [
+      {
+        "label": "회원 전용 · 장학회 결성 기록",
+        "url": "https://dgkma.org/p/7561"
+      }
+    ]
+  },
+  {
     "id": "history-2005-1",
     "date": "2005-02-11",
     "title": "동국대 한의과대학 총동창회 정기총회 개최",
@@ -163,13 +184,25 @@
   },
   {
     "id": "history-2008-1",
-    "date": "2008-06-09",
-    "title": "동국대 한의대 총동창회, 총장배 동문골프대회",
-    "description": "제13회 총장배 동문 골프대회 개최 소식",
+    "date": "2008-06-01",
+    "title": "제13회 총장배 동문 골프대회",
+    "description": "경주 보문컨트리클럽에서 열린 대회에서 총동창회가 일산 한의학관 건립을 위해 모은 기금을 학교에 전달했다.",
     "sources": [
       {
-        "label": "기사 보기",
+        "label": "한의신문",
         "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=7616"
+      },
+      {
+        "label": "회원 전용 · 행사 기록",
+        "url": "https://dgkma.org/p/7429"
+      }
+    ],
+    "donations": [
+      {
+        "donor": "한의과대학 총동창회",
+        "purpose": "일산 한의학관 건립기금",
+        "amountWon": 101300000,
+        "status": "전달"
       }
     ]
   },
@@ -255,13 +288,21 @@
   },
   {
     "id": "history-2016-1",
-    "date": "2016-11",
+    "date": "2016-11-05",
     "title": "한의과대학 83학번 입학 33주년 홈커밍데이",
     "donations": [
       {
-        "purpose": "한의과대학 발전기금",
+        "donor": "한의과대학 83학번 동기회",
+        "purpose": "한의학관 이제마 동상 건립과 후배사랑 장학기금",
         "amountWon": 40000000,
         "status": "기부"
+      }
+    ],
+    "description": "83학번 동기회가 경주에서 입학 33주년을 기념해 모교에 발전기금을 전달했다.",
+    "sources": [
+      {
+        "label": "헤럴드경제",
+        "url": "https://biz.heraldcorp.com/article/1140584"
       }
     ]
   },
@@ -269,24 +310,42 @@
     "id": "history-2017-1",
     "date": "2017-06",
     "title": "제22회 동국대학교 총장배 한의과대학 동문 골프대회 및 등반대회",
-    "description": "김형철 총동창회장이 학교에 전달",
+    "description": "김형철 총동창회장이 학교에 발전기금을 전달했다.",
     "donations": [
       {
         "purpose": "한의과대학 발전기금",
         "amountWon": 50000000,
         "status": "기부"
       }
+    ],
+    "sources": [
+      {
+        "label": "회원 전용 · 대회 기록",
+        "url": "https://dgkma.org/p/7420"
+      }
     ]
   },
   {
     "id": "history-2019-1",
-    "date": "2019-10",
+    "date": "2019-10-26",
     "title": "동국대학교 한의과대학 40주년 기념행사",
     "donations": [
       {
+        "donor": "제1기 졸업생·교수회·총동창회·외래교수회",
         "purpose": "한의과대학 발전기금",
         "amountWon": 94500000,
-        "status": "기부"
+        "status": "전달"
+      }
+    ],
+    "description": "제1기 졸업생이 5,000만 원, 교수회가 3,000만 원, 총동창회가 850만 원, 외래교수회가 600만 원을 모아 모교에 전달했다.",
+    "sources": [
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=37489"
+      },
+      {
+        "label": "회원 전용 · 기념행사 기록",
+        "url": "https://dgkma.org/p/7423"
       }
     ]
   },
@@ -296,9 +355,17 @@
     "title": "한의과대학 80학번 입학 40주년 기념행사",
     "donations": [
       {
+        "donor": "한의과대학 80학번 동기회",
         "purpose": "한의과대학 발전기금",
         "amountWon": 57000000,
         "status": "기부"
+      }
+    ],
+    "description": "80학번 동문들이 입학 40주년을 기념해 한의과대학에 발전기금을 전달했다.",
+    "sources": [
+      {
+        "label": "회원 전용 · 기념행사 기록",
+        "url": "https://dgkma.org/p/7425"
       }
     ]
   },
@@ -312,22 +379,62 @@
         "amountWon": 30000000,
         "status": "기부"
       }
+    ],
+    "description": "총동창회와 외래교수회가 함께 기금을 전달했다.",
+    "sources": [
+      {
+        "label": "회원 전용 · 기금 전달식",
+        "url": "https://dgkma.org/p/7443"
+      }
     ]
   },
   {
     "id": "history-2021-1",
-    "date": "2021-12",
-    "title": "한의과대학 81학번 입학 40주년 기념 행사",
+    "date": "2021-12-04",
+    "title": "81학번 입학 40주년 기념 동국한의의 날",
     "donations": [
       {
-        "donor": "81학번",
+        "donor": "한의과대학 81학번 동기회",
+        "purpose": "한의과대학 발전기금",
         "amountWon": 83000000,
         "status": "기부"
       },
       {
         "donor": "한의과대학 외래교수회",
-        "amountWon": 50000000,
-        "status": "기부"
+        "purpose": "일산 한의학관 건립기금",
+        "amountWon": 53000000,
+        "status": "전달"
+      }
+    ],
+    "description": "경주에서 열린 기념행사에서 81학번 동기회와 외래교수회가 각각 대학 발전과 일산 한의학관 건립을 위한 기금을 전달했다.",
+    "sources": [
+      {
+        "label": "동국대 한의과대학 · 전달식",
+        "url": "https://class.dongguk.ac.kr/HOME/orient/sub.htm?hmode=p&mode=view&mv_data=aWR4PTE5NyZzdGFydFBhZ2U9MCZsaXN0Tm89OSZ0YWJsZT1leF9iYnNfZGF0YV9vcmllbnQmc2l0ZV9jb2RlPW9yaWVudCZuYXZfY29kZT1vcmkxNTg3OTU0MDI0JmNvZGU9NE5KTnJyTjZ6NnJCJnNlYXJjaF9pdGVtPSZzZWFyY2hfb3JkZXI9Jm9yZGVyX2xpc3Q9Jmxpc3Rfc2NhbGU9JnZpZXdfbGV2ZWw9JnZpZXdfY2F0ZT0mdmlld19jYXRlMj0"
+      },
+      {
+        "label": "아주경제",
+        "url": "https://www.ajunews.com/view/20211206161938215"
+      },
+      {
+        "label": "회원 전용 · 행사 기록",
+        "url": "https://dgkma.org/p/7427"
+      }
+    ]
+  },
+  {
+    "id": "history-2022-4",
+    "date": "2022",
+    "title": "재학생 임상술기와 진로 특강",
+    "description": "4월 2일 학생회와 교육 협력 방안을 논의하고 28일 임상 특강을 기획했다. 동문회는 일산 한의학관에서 추나 기초와 불부항 실습을 진행하고 대학과 함께 해외 전통의학 시장과 졸업 후 진로를 주제로 강의했다.",
+    "sources": [
+      {
+        "label": "회원 전용 · 추나 특강",
+        "url": "https://dgkma.org/p/7146"
+      },
+      {
+        "label": "회원 전용 · 불부항 특강",
+        "url": "https://dgkma.org/p/7145"
       }
     ]
   },
@@ -335,7 +442,7 @@
     "id": "history-2022-1",
     "date": "2022-03",
     "title": "제32차 정기총회",
-    "description": "제20대 회장으로 최유행(졸업10기·88학번) 선출, 본회 명칭을 '동국대학교 한의과대학 동문회'로 변경",
+    "description": "제19대 정기이사회와 제20대 예비임원회의를 거쳐 정기총회에서 최유행 동문(졸업 10기·88학번)을 제20대 회장으로 선출했다. 본회 명칭을 ‘동국대학교 한의과대학 동문회’로 변경했다.",
     "presidentTerm": 20,
     "highlight": true
   },
@@ -345,9 +452,81 @@
     "title": "제20대 제1차 이사회"
   },
   {
+    "id": "history-2022-5",
+    "date": "2022-05-25",
+    "title": "동국한의 동문교류회",
+    "description": "동문회와 학생회가 함께 동문과 재학생이 만나는 자리를 마련했다.",
+    "albumIds": ["band-11089836-post-927141778"]
+  },
+  {
+    "id": "history-2022-6",
+    "date": "2022-06-08",
+    "title": "광덕안정, 한의학과 발전기금 기부",
+    "description": "한의학과 동문들이 참석한 가운데 동국대 WISE캠퍼스 백주년기념관에서 기업 명의의 발전기금 전달식이 열렸다.",
+    "donations": [
+      {
+        "donor": "광덕안정",
+        "purpose": "한의학과 발전기금",
+        "amountWon": 100000000,
+        "status": "기부"
+      }
+    ],
+    "sources": [
+      {
+        "label": "연합뉴스",
+        "url": "https://www.yna.co.kr/view/AKR20220609130400053"
+      }
+    ]
+  },
+  {
+    "id": "history-2022-7",
+    "date": "2022-06-19",
+    "title": "제25회 총장배 동문 골프대회 및 트레킹 대회",
+    "description": "동문들이 골프와 트레킹에 참여하고 함께 교류했다.",
+    "albumIds": ["band-11089836-post-927141823"]
+  },
+  {
     "id": "history-2022-3",
     "date": "2022-07",
     "title": "제20대 제2차 이사회"
+  },
+  {
+    "id": "history-2022-8",
+    "date": "2022-10-23",
+    "title": "동문 대상 한의원 경영 강좌",
+    "description": "동문회가 한의원 운영 사례를 살펴보고 각자의 진료 환경에 맞는 경영 방안을 논의하는 강좌를 열었다.",
+    "sources": [
+      {
+        "label": "한의신문 · 강좌 현장",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=51012"
+      },
+      {
+        "label": "한의신문 · 강좌 내용",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=51197"
+      },
+      {
+        "label": "회원 전용 · 임상강좌 기록",
+        "url": "https://dgkma.org/p/7522"
+      }
+    ]
+  },
+  {
+    "id": "history-2022-9",
+    "date": "2022-12-03",
+    "title": "4기 동기회 입학 40주년 기념행사",
+    "description": "4기 동기회가 입학 40주년을 기념해 동문들이 한자리에 모이는 행사를 열었다.",
+    "sources": [
+      {
+        "label": "회원 전용 · 기념행사 기록",
+        "url": "https://dgkma.org/p/7371"
+      }
+    ]
+  },
+  {
+    "id": "history-2023-5",
+    "date": "2023",
+    "title": "한의대생 동문 의료기관 진료 참관",
+    "description": "동문회와 학생회가 함께 재학생이 동문 의료기관의 진료 현장을 참관할 기회를 마련했다."
   },
   {
     "id": "history-2023-1",
@@ -360,26 +539,127 @@
     "title": "제33차 정기총회"
   },
   {
+    "id": "history-2023-6",
+    "date": "2023-06-18",
+    "title": "제26회 총장배 동문 골프대회 및 트레킹 대회",
+    "description": "경주에서 열린 대회에서 동문회와 외래교수회가 모교에 기부약정서와 기금을 함께 전달했다.",
+    "donations": [
+      {
+        "donor": "한의과대학 동문회·외래교수회",
+        "purpose": "일산 한의학관 건립 및 한의과대학 발전기금",
+        "amountWon": 50000000,
+        "status": "전달"
+      }
+    ],
+    "albumIds": ["band-11089836-post-927142596"],
+    "sources": [
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=53791"
+      },
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=56810"
+      }
+    ]
+  },
+  {
     "id": "history-2023-3",
     "date": "2023-08",
     "title": "제20대 제4차 이사회"
   },
   {
     "id": "history-2023-4",
-    "date": "2023-08",
-    "title": "한의과대학 건학장학기금 기부",
+    "date": "2023-08-13",
+    "title": "왕인조 동문, 건학장학금 기탁",
     "donations": [
       {
-        "purpose": "한의과대학 건학장학기금",
+        "donor": "왕인조 동문",
+        "purpose": "한의과대학 동국건학장학금",
         "amountWon": 10000000,
-        "status": "기부"
+        "status": "기탁"
+      }
+    ],
+    "description": "왕인조 동문이 일산캠퍼스 한의과대학에서 후배들을 위한 장학기금을 전달했다.",
+    "sources": [
+      {
+        "label": "동국대 WISE",
+        "url": "https://wise.dongguk.ac.kr/article/wisenews/detail/505843"
+      },
+      {
+        "label": "회원 전용 · 기탁 기록",
+        "url": "https://dgkma.org/p/6743"
+      }
+    ]
+  },
+  {
+    "id": "history-2023-7",
+    "date": "2023-09-06",
+    "title": "제3회 동문교류회",
+    "description": "일산 바이오메디캠퍼스 상영홀에서 일산 한의학관 건립을 기념하고 동문과 재학생이 학교의 교육과 앞으로의 진로를 함께 이야기했다.",
+    "albumIds": ["band-11089836-post-927142758"],
+    "sources": [
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=54846"
+      },
+      {
+        "label": "회원 전용 · 교류회 기록",
+        "url": "https://dgkma.org/p/7532"
+      }
+    ]
+  },
+  {
+    "id": "history-2023-8",
+    "date": "2023-11",
+    "title": "학생회 초청 임상술기 특강",
+    "description": "동문들이 일산 한의학관에서 재학생을 대상으로 추나 기초 실습과 불부항 강의를 진행했다."
+  },
+  {
+    "id": "history-2024-13",
+    "date": "2024",
+    "title": "동문 의료기관 진료 참관",
+    "description": "동문회와 학생회가 방학 중 재학생을 동문 의료기관과 연결했다. 제4회 동문교류회에서 참관 사업 결과를 공유했다.",
+    "sources": [
+      {
+        "label": "민족의학신문 · 참관 사업 보고",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=59285"
+      },
+      {
+        "label": "회원 전용 · 이듬해 모집 공지",
+        "url": "https://dgkma.org/p/7560"
+      }
+    ]
+  },
+  {
+    "id": "history-2024-17",
+    "date": "2024-02-03",
+    "title": "일반대학원 한의학과 연수회",
+    "description": "한의과대학이 서울에서 연수회를 열어 대학의 중장기 발전 방향을 논의했다. 동문회장과 외래교수회장이 축사로 참여했다.",
+    "sources": [
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=56632"
       }
     ]
   },
   {
     "id": "history-2024-1",
-    "date": "2024-02",
-    "title": "제34차 정기총회"
+    "date": "2024-02-18",
+    "title": "제34차 정기총회",
+    "description": "서울에서 정기총회를 열어 제21대 회장으로 최유행 동문을 다시 선출하고 새 임기의 사업 방향을 논의했다.",
+    "presidentTerm": 21,
+    "albumIds": ["band-11089836-post-927143131"],
+    "sources": [
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=58116"
+      },
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=56809"
+      }
+    ]
   },
   {
     "id": "history-2024-2",
@@ -388,46 +668,290 @@
   },
   {
     "id": "history-2024-3",
-    "date": "2024-03",
-    "title": "'법인으로 보는 단체' 등록",
-    "highlight": true
+    "date": "2024-03-27",
+    "title": "세무상 ‘법인으로 보는 단체’ 등록",
+    "highlight": true,
+    "description": "동문회가 단체 명의로 금융 업무와 회원 서비스를 운영할 기반을 마련했다.",
+    "sources": [
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=58349"
+      }
+    ]
+  },
+  {
+    "id": "history-2024-9",
+    "date": "2024-04",
+    "title": "동문 대상 한의원 경영 특강",
+    "description": "한의원 운영에 인공지능을 활용하는 방법과 네이버 플레이스 관리 사례를 다뤘다.",
+    "sources": [
+      {
+        "label": "회원 전용 · 특강 안내",
+        "url": "https://dgkma.org/p/6287"
+      }
+    ]
+  },
+  {
+    "id": "history-2024-10",
+    "date": "2024-05-11",
+    "title": "학생회 초청 부항 화관법 특강",
+    "description": "일산학생회 초청으로 동문회가 일산 한의학관에서 재학생에게 부항 화관법의 원리와 임상술기를 소개했다.",
+    "sources": [
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=57891"
+      },
+      {
+        "label": "회원 전용 · 특강 기록",
+        "url": "https://dgkma.org/p/7383"
+      }
+    ]
+  },
+  {
+    "id": "history-2024-11",
+    "date": "2024-05-16",
+    "title": "한의과대학 겸임·외래교수 위촉식",
+    "description": "한의과대학이 겸임·외래교수 위촉식을 열었다. 동문회장이 축사로 참여하고 외래교수회가 한의학관 건립과 대학 발전을 위한 기금을 전달했다.",
+    "sources": [
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=57930"
+      }
+    ]
+  },
+  {
+    "id": "history-2024-12",
+    "date": "2024-05-17",
+    "title": "학생회 초청 매선침 특강",
+    "description": "이음학생회 초청으로 동문회가 재학생 대상 두 번째 임상술기 특강을 열어 매선침의 활용과 시술 과정을 다뤘다.",
+    "sources": [
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=58026"
+      },
+      {
+        "label": "회원 전용 · 특강 기록",
+        "url": "https://dgkma.org/p/7385"
+      }
+    ]
   },
   {
     "id": "history-2024-4",
-    "date": "2024-06",
-    "title": "제27회 동국대학교 총장배 한의과대학 동문 골프대회 및 트레킹 대회"
+    "date": "2024-06-16",
+    "title": "제27회 동국대학교 총장배 한의과대학 동문 골프대회 및 트레킹 대회",
+    "description": "경주에서 골프대회와 역사문화 탐방을 진행하고, 동문회와 외래교수회가 모교에 건립기금과 발전기금을 공동 전달했다.",
+    "donations": [
+      {
+        "donor": "한의과대학 동문회·외래교수회",
+        "purpose": "일산 한의학관 건립 및 한의과대학 발전기금",
+        "amountWon": 50000000,
+        "status": "전달"
+      }
+    ],
+    "albumIds": ["band-11089836-post-927143446"],
+    "sources": [
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=58767"
+      },
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=58379"
+      },
+      {
+        "label": "회원 전용 · 대회 기록",
+        "url": "https://dgkma.org/p/6355"
+      }
+    ]
+  },
+  {
+    "id": "history-2024-18",
+    "date": "2024-07-10",
+    "title": "지역 한의의료기관 임상실습 교육위원 위촉",
+    "description": "한의과대학이 본과 4학년의 임상실습을 지원하기 위해 동문 한의원 등 세 곳에서 교육위원 위촉과 현판 전달을 진행했다.",
+    "sources": [
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=58900"
+      },
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=58719"
+      }
+    ]
+  },
+  {
+    "id": "history-2024-14",
+    "date": "2024-09-06",
+    "title": "경주학생회와 함께한 진로 특강",
+    "description": "동문회와 경주학생회가 한의과대학 제2회 학술제를 공동 주관했다. 동문 강연을 통해 한의학의 과학적 근거와 진로를 살폈다.",
+    "sources": [
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=59564"
+      },
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=59198"
+      },
+      {
+        "label": "회원 전용 · 경주 특강",
+        "url": "https://dgkma.org/p/7386"
+      }
+    ]
   },
   {
     "id": "history-2024-5",
-    "date": "2024-09",
-    "title": "졸업준비위원회 초청 진로특강"
+    "date": "2024-09-11",
+    "title": "졸업준비위원회 초청 진로특강",
+    "description": "제40기 졸업준비위원회와 동문회가 일산 바이오메디캠퍼스에서 공동 주관했다. 본과 4학년 50여 명이 졸업 후 진로 선택과 한의사의 미래를 주제로 동문 선배들의 경험을 들었다.",
+    "sources": [
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=59615"
+      },
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=59222"
+      },
+      {
+        "label": "회원 전용 · 특강 일정",
+        "url": "https://dgkma.org/p/7391"
+      }
+    ]
   },
   {
     "id": "history-2024-6",
-    "date": "2024-09",
-    "title": "제4회 동문교류회"
+    "date": "2024-09-27",
+    "title": "제4회 동문교류회",
+    "description": "동문회와 일산학생회가 일산 한의학관 건립을 기념해 공동 주관했다. 동문과 재학생은 한의학관 건립 과정을 돌아보고 방학 중 의료기관 참관 경험을 나눴다.",
+    "albumIds": ["band-11089836-post-927143614"],
+    "sources": [
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=59285"
+      },
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=59809"
+      },
+      {
+        "label": "회원 전용 · 행사 결과",
+        "url": "https://dgkma.org/p/6476"
+      }
+    ]
+  },
+  {
+    "id": "history-2024-15",
+    "date": "2024-10",
+    "title": "최윤용 동문, 한의과대학 장학기금 기탁",
+    "description": "최윤용 동문이 한의과대학 후배들을 위해 동국대 WISE캠퍼스에 장학기금을 전달했다. 대학은 10월 17일 전달 소식을 게시했다.",
+    "donations": [
+      {
+        "donor": "최윤용 동문",
+        "purpose": "한의과대학 장학기금",
+        "amountWon": 100000000,
+        "status": "기탁"
+      }
+    ],
+    "sources": [
+      {
+        "label": "동국대 WISE · 장학기금 전달식",
+        "url": "https://wise.dongguk.ac.kr/article/movements/detail/512626"
+      },
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=59409"
+      },
+      {
+        "label": "한의신문 · 기탁자 인터뷰",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=60186"
+      },
+      {
+        "label": "연합뉴스",
+        "url": "https://www.yna.co.kr/view/AKR20241015097400053?site=mapping_related"
+      },
+      {
+        "label": "회원 전용 · 기탁 기록",
+        "url": "https://dgkma.org/p/7394"
+      }
+    ]
   },
   {
     "id": "history-2024-7",
-    "date": "2024-11",
-    "title": "한의과대학 교육환경 개선·장학기금 기부",
+    "date": "2024-11-07",
+    "title": "일산 한의사 국가시험 준비실 교육환경 개선",
     "donations": [
       {
-        "purpose": "한의과대학 교육환경 개선",
+        "donor": "동문 102명",
+        "purpose": "국가시험 준비실 교육환경 개선 기금(전달식 보도액)",
         "amountWon": 13640000,
-        "status": "기부"
+        "status": "전달"
+      }
+    ],
+    "description": "동문회와 졸업준비위원회가 함께 추진한 사업에 동문 102명이 참여했다. 준비실 의자 교체와 편의시설 개선을 위해 모은 기금을 전달했다.",
+    "sources": [
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=60371"
       },
       {
-        "purpose": "장학기금",
-        "amountWon": 100000000,
-        "status": "기부"
+        "label": "동국대 한의과대학 · 전달식",
+        "url": "https://orient.dongguk.ac.kr/HOME/orient/sub.htm?mode=view&mv_data=aWR4PTU3MCZzdGFydFBhZ2U9NzAmbGlzdE5vPTI3MCZ0YWJsZT1leF9iYnNfZGF0YV9vcmllbnQmbmF2X2NvZGU9b3JpMTU4Nzk1MjcwMSZjb2RlPUthWFEwb0pHcTRMWSZzZWFyY2hfaXRlbT0mc2VhcmNoX29yZGVyPSZvcmRlcl9saXN0PSZsaXN0X3NjYWxlPSZ2aWV3X2xldmVsPSZ2aWV3X2NhdGU9JnZpZXdfY2F0ZTI9"
+      },
+      {
+        "label": "회원 전용 · 캠페인",
+        "url": "https://dgkma.org/p/6494"
+      },
+      {
+        "label": "회원 전용 · 모금 결과",
+        "url": "https://dgkma.org/p/6511"
+      },
+      {
+        "label": "회원 전용 · 전달식",
+        "url": "https://dgkma.org/p/6745"
+      }
+    ]
+  },
+  {
+    "id": "history-2024-16",
+    "date": "2024-11-13",
+    "title": "일산학생회와 함께한 진로 특강",
+    "description": "동문회와 일산학생회가 일산 한의학관에서 ‘4차 산업혁명과 한의학’을 주제로 재학생 진로 특강을 공동 주관했다.",
+    "sources": [
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=60548"
       }
     ]
   },
   {
     "id": "history-2024-8",
-    "date": "2024-12",
-    "title": "제21대 제2차·제3차 이사회"
+    "date": "2024-12-11",
+    "title": "제21대 제2차 이사회",
+    "description": "회원 경조사 지원 범위와 동문 대상 강좌를 논의하고 제35차 정기총회를 온라인으로 열기로 했다.",
+    "sources": [
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=59778"
+      },
+      {
+        "label": "회원 전용 · 이사회 기록",
+        "url": "https://dgkma.org/p/6578"
+      }
+    ]
+  },
+  {
+    "id": "history-2025-13",
+    "date": "2025",
+    "title": "동문 의료기관 진료 참관 교육",
+    "description": "전국 동문 의료기관 23곳이 참여했다. 본과 2학년 53명과 3학년 32명, 총 85명이 참관 교육을 이수했다.",
+    "sources": [
+      {
+        "label": "회원 전용 · 이듬해 모집 공지",
+        "url": "https://dgkma.org/p/7333"
+      }
+    ]
   },
   {
     "id": "history-2025-1",
@@ -436,28 +960,213 @@
   },
   {
     "id": "history-2025-2",
-    "date": "2025-01",
-    "title": "제35차 정기총회"
+    "date": "2025-01-22",
+    "title": "제35차 정기총회",
+    "description": "온라인 정기총회에서 2024년 결산과 2025년 사업계획을 확정하고 동문회 재산 귀속에 관한 회칙 개정안을 의결했다.",
+    "sources": [
+      {
+        "label": "회원 전용 · 총회 공고",
+        "url": "https://dgkma.org/p/7392"
+      }
+    ]
+  },
+  {
+    "id": "history-2025-7",
+    "date": "2025-02-07",
+    "title": "동문회 명의로 학교에 지원금 지급",
+    "description": "동문회가 지정장학 약정서를 작성하고 같은 날 학교에 지원금을 보냈다. 학교에서 학생에게 지급한 내역은 확인되지 않았다.",
+    "donations": [
+      {
+        "donor": "동국대학교한의과대학동문회",
+        "purpose": "학교에 지급한 지원금",
+        "amountWon": 1000000,
+        "status": "학교 지급"
+      }
+    ]
+  },
+  {
+    "id": "history-2025-8",
+    "date": "2025-02-11",
+    "title": "동문회·학생회·졸업준비위원회 사업 협의",
+    "description": "세 단체의 임원진이 서울 충무로에서 모여 2025년 공동사업 계획을 논의했다."
+  },
+  {
+    "id": "history-2025-9",
+    "date": "2025-03-22",
+    "title": "제21대 제3차 이사회",
+    "description": "임원 인선을 추인하고 학생회와 함께할 사업과 회칙 개정 방향을 논의했다.",
+    "sources": [
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=60279"
+      },
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=62256"
+      },
+      {
+        "label": "회원 전용 · 회의 결과",
+        "url": "https://dgkma.org/p/7402"
+      }
+    ]
+  },
+  {
+    "id": "history-2025-10",
+    "date": "2025-04-03",
+    "title": "다온학생회 제1회 학술제 임상 실습 지원",
+    "description": "동문회가 다온학생회와 연계해 일산 한의학관에서 재학생 50여 명을 대상으로 부항과 턱관절 실습을 진행하고 실습 도구를 제공했다.",
+    "sources": [
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=60302"
+      },
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=62313"
+      },
+      {
+        "label": "회원 전용 · 결과와 사진",
+        "url": "https://dgkma.org/p/6610"
+      }
+    ]
+  },
+  {
+    "id": "history-2025-11",
+    "date": "2025-05-11",
+    "title": "아트 커뮤니티 시즌 1",
+    "description": "5월 11일 ‘예술과 시대를 읽는 여름’을 주제로 첫 모임을 열고 31일에는 국립현대미술관 서울관에서 함께 전시를 관람했다.",
+    "sources": [
+      {
+        "label": "회원 전용 · 참가 안내",
+        "url": "https://dgkma.org/p/6615"
+      }
+    ]
+  },
+  {
+    "id": "history-2025-12",
+    "date": "2025-05-11",
+    "title": "한의사를 위한 노션 기초 특강",
+    "description": "5월 11일과 6월 1일 두 차례 총동창회 대회의실에서 한의원 실무에 노션과 인공지능을 활용하는 방법을 소개했다.",
+    "sources": [
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=60523"
+      },
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=62765"
+      },
+      {
+        "label": "회원 전용 · 1차 후기",
+        "url": "https://dgkma.org/p/6626"
+      },
+      {
+        "label": "회원 전용 · 2차 안내",
+        "url": "https://dgkma.org/p/6634"
+      }
+    ]
   },
   {
     "id": "history-2025-3",
-    "date": "2025-06",
-    "title": "동국한의동문회 교수 간담회"
+    "date": "2025-06-14",
+    "title": "동국한의동문회 교수 간담회",
+    "description": "경주 보문단지에서 동문회와 교수진이 모교 지원 활동을 돌아보고 학생·교수·동문이 함께하는 연합 홈커밍데이를 논의했다.",
+    "sources": [
+      {
+        "label": "메디콤뉴스",
+        "url": "https://www.medikom.co.kr/news/articleView.html?idxno=5240"
+      },
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=63210"
+      }
+    ]
   },
   {
     "id": "history-2025-4",
-    "date": "2025-06",
-    "title": "제28회 동국대학교 총장배 한의과대학 동문 골프대회 및 트레킹 대회"
-  },
-  {
-    "id": "history-2025-5",
-    "date": "2025-11",
-    "title": "제5회 동문교류회"
+    "date": "2025-06-15",
+    "title": "제28회 동국대학교 총장배 한의과대학 동문 골프대회 및 트레킹 대회",
+    "description": "경주에서 골프대회와 트레킹을 진행하고 동문회와 외래교수회가 함께 모교에 기금을 전달했다.",
+    "donations": [
+      {
+        "donor": "한의과대학 동문회·외래교수회",
+        "purpose": "일산 한의학관 건립 및 한의과대학 발전기금",
+        "amountWon": 30000000,
+        "status": "전달"
+      }
+    ],
+    "albumIds": ["band-11089836-post-927143823"],
+    "sources": [
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=60718"
+      },
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=63211"
+      },
+      {
+        "label": "회원 전용 · 대회 기록",
+        "url": "https://dgkma.org/p/6644"
+      }
+    ]
   },
   {
     "id": "history-2025-6",
     "date": "2025-11",
     "title": "제21대 제4차 이사회"
+  },
+  {
+    "id": "history-2025-5",
+    "date": "2025-11-14",
+    "title": "제5회 동문교류회",
+    "description": "동문회와 다온학생회가 일산 바이오메디캠퍼스에서 행사를 공동 주관하고 학교 지원 방안을 논의했다. 총회 사업보고에 따르면 재학생 42명이 참여했고 동문회는 행사비 100만 원을 후원했다.",
+    "sources": [
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=61672"
+      },
+      {
+        "label": "회원 전용 · 행사 공지",
+        "url": "https://dgkma.org/p/7405"
+      }
+    ]
+  },
+  {
+    "id": "history-2025-14",
+    "date": "2025-11-25",
+    "title": "총동창회 ‘동국인의 밤’ 참석 지원",
+    "description": "동문회가 총동창회 송년 행사에 참석하는 동문의 참가비를 지원했다."
+  },
+  {
+    "id": "history-2026-6",
+    "date": "2026-01-02",
+    "title": "정기총회 준비를 위한 회장단 회의",
+    "description": "회장단이 전년도 결산과 사업보고, 새해 예산과 사업계획 및 차기 회장 선출 일정을 논의했다."
+  },
+  {
+    "id": "history-2026-7",
+    "date": "2026-01-27",
+    "title": "42기 졸업생을 위한 진로·임상 특강",
+    "description": "동문회가 1월 27~28일 일산 한의학관에서 취업 준비와 진로 선택, 임상 약침 실습을 다뤘다. 예비 한의사 약 45명이 참석했다.",
+    "sources": [
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=62072"
+      },
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=66191"
+      },
+      {
+        "label": "회원 전용 · 특강 안내",
+        "url": "https://dgkma.org/p/6715"
+      },
+      {
+        "label": "회원 전용 · 행사 결과",
+        "url": "https://dgkma.org/p/6731"
+      }
+    ]
   },
   {
     "id": "history-2026-1",
@@ -471,21 +1180,225 @@
   },
   {
     "id": "history-2026-3",
-    "date": "2026-02",
+    "date": "2026-02-27",
     "title": "제36차 정기총회",
-    "description": "개최 — 제22대 회장 최윤용(졸업 10기·88학번) 선출",
+    "description": "2월 27~28일 온라인 정기총회에서 최윤용 동문(졸업 10기·88학번)을 제22대 회장으로 선출했다. 2025년 결산과 2026년 사업계획 및 예산을 심의·의결했다.",
     "presidentTerm": 22,
-    "highlight": true
+    "highlight": true,
+    "sources": [
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=62234"
+      },
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=66561"
+      },
+      {
+        "label": "회원 전용 · 총회 결과",
+        "url": "https://dgkma.org/p/6729"
+      }
+    ]
   },
   {
     "id": "history-2026-4",
-    "date": "2026-03",
-    "title": "제22대 제1차 이사회"
+    "date": "2026-03-27",
+    "title": "제22대 제1차 이사회",
+    "description": "제22대 첫 이사회를 온라인으로 열어 정기총회 결과를 공유하고 임원 구성과 부산지부 운영 방향을 논의했다.",
+    "sources": [
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=66750"
+      },
+      {
+        "label": "회원 전용 · 이사회 기록",
+        "url": "https://dgkma.org/p/6732"
+      }
+    ]
   },
   {
     "id": "history-2026-5",
-    "date": "2026-03",
-    "title": "동국한의동문회 부산지부 출범"
+    "date": "2026-03-30",
+    "title": "동국한의동문회 부산지부 출범",
+    "description": "부산역 인근에서 부산 지역 동문들이 정기 모임을 열어 지부 임원진을 꾸리고 앞으로의 모임 운영 방안을 논의했다.",
+    "sources": [
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=66802"
+      },
+      {
+        "label": "민족의학신문",
+        "url": "https://www.mjmedi.com/news/articleView.html?idxno=62342"
+      },
+      {
+        "label": "회원 전용 · 모임 결과",
+        "url": "https://dgkma.org/p/7415"
+      }
+    ]
+  },
+  {
+    "id": "history-2026-8",
+    "date": "2026-04-05",
+    "title": "제22대 이사 4명 추가 임명",
+    "description": "동문회가 이사 4명을 추가 임명했다. 부산지부 임원들도 본회 이사로 참여하게 됐다.",
+    "sources": [
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=66838"
+      },
+      {
+        "label": "회원 전용 · 임원 구성 공지",
+        "url": "https://dgkma.org/p/6736"
+      }
+    ]
+  },
+  {
+    "id": "history-2026-9",
+    "date": "2026-04-12",
+    "title": "근골격계 초음파 진단과 약침 실습",
+    "description": "동문회가 동문 한의사를 위한 첫 임상강좌를 열었다. 참가자들은 어깨·팔꿈치·손·무릎의 초음파 영상을 판독하고 초음파 유도하 약침 시술을 실습했다.",
+    "albumIds": ["band-11089836-post-927143951"],
+    "sources": [
+      {
+        "label": "한의신문",
+        "url": "https://www.akomnews.com/bbs/board.php?bo_table=news&wr_id=66898"
+      },
+      {
+        "label": "회원 전용 · 강좌 결과",
+        "url": "https://dgkma.org/p/7538"
+      }
+    ]
+  },
+  {
+    "id": "history-2026-10",
+    "date": "2026-05-16",
+    "title": "경주 교학간담회",
+    "description": "동문회와 교수회, 경주·일산 학생회가 경주 학생들의 동문교류회 참여 방안과 연합 홈커밍데이 개선을 논의했다.",
+    "sources": [
+      {
+        "label": "회원 전용 · 참가 안내",
+        "url": "https://dgkma.org/p/7417"
+      }
+    ],
+    "albumIds": ["gyeongju-20260516-meeting"]
+  },
+  {
+    "id": "history-2026-11",
+    "date": "2026-05-16",
+    "title": "제1회 동국한의 연합 홈커밍데이",
+    "description": "경주에서 동문과 교수, 경주·일산의 재학생이 함께 만찬을 열고 대학의 발전과 한의학의 미래를 이야기했다.",
+    "albumIds": ["gyeongju-20260516-homecoming"]
+  },
+  {
+    "id": "history-2026-12",
+    "date": "2026-05-17",
+    "title": "제29회 총장배 동문 골프대회 및 트레킹 대회",
+    "description": "경주에서 동문 골프대회와 트레킹·역사문화 탐방을 열었다. 골프에 31명, 트레킹에 33명이 참여한 뒤 한자리에 모여 시상식을 진행했다.",
+    "albumIds": [
+      "gyeongju-20260517-golf",
+      "gyeongju-20260517-trekking",
+      "gyeongju-20260517-joint-event"
+    ]
+  },
+  {
+    "id": "history-2026-13",
+    "date": "2026-05-31",
+    "title": "내과·부인과 초음파 실습",
+    "description": "동문회가 두 번째 임상강좌를 열어 위·전립선·신장 초음파 측정과 영상 판독, 여성 하복부 초음파 검사를 실습했다.",
+    "sources": [
+      {
+        "label": "회원 전용 · 모집 안내",
+        "url": "https://dgkma.org/p/7462"
+      }
+    ]
+  },
+  {
+    "id": "history-2026-14",
+    "date": "2026-06-13",
+    "title": "외래교수회 한의학관 건립기금 회향식과 발전기금 전달",
+    "description": "한의과대학 외래교수회가 기금을 전달하고 동문회장이 축사로 참여했다. 대학은 8월 11일 기부일을 8월 5일로 기재해 공지했다. 전달식과 학교 기탁 기록을 한 건으로 정리했다.",
+    "donations": [
+      {
+        "donor": "한의과대학 외래교수회",
+        "purpose": "한의과대학 발전기금",
+        "amountWon": 30000000,
+        "status": "기탁"
+      }
+    ],
+    "sources": [
+      {
+        "label": "동국대 한의과대학 · 6월 전달식",
+        "url": "https://class.dongguk.ac.kr/HOME/orient/sub.htm?mode=view&mv_data=aWR4PTY4NCZzdGFydFBhZ2U9MCZsaXN0Tm89MTAmdGFibGU9ZXhfYmJzX2RhdGFfb3JpZW50Jm5hdl9jb2RlPW9yaTE3NzI2OTgxMDAmY29kZT1nQUFNbVhBUGZhemomc2VhcmNoX2l0ZW09JnNlYXJjaF9vcmRlcj0mb3JkZXJfbGlzdD0mbGlzdF9zY2FsZT0mdmlld19sZXZlbD0mdmlld19jYXRlPSZ2aWV3X2NhdGUyPQ%3D%3D"
+      },
+      {
+        "label": "동국대 WISE · 8월 기탁 공지",
+        "url": "https://web.dongguk.ac.kr/article/fundnotice/detail/520260"
+      },
+      {
+        "label": "회원 전용 · 행사 일정",
+        "url": "https://dgkma.org/p/7463"
+      }
+    ]
+  },
+  {
+    "id": "history-2026-15",
+    "date": "2026-06-17",
+    "title": "재학생 동문 의료기관 참관 사업",
+    "description": "다빛학생회가 6월 17일부터 8월 27일까지 사업을 주관하고 동문회가 참관 기관을 모집해 학생들과 연결했다. 신청자 67명 중 64명을 동문 의료기관 14곳에 배정했다.",
+    "sources": [
+      {
+        "label": "회원 전용 · 참관 모집 공지",
+        "url": "https://dgkma.org/p/7333"
+      }
+    ]
+  },
+  {
+    "id": "history-2026-16",
+    "date": "2026-09-02",
+    "title": "제22대 제2차 이사회 서면결의",
+    "description": "9월 2~4일 서면으로 회원관리 및 회계 규정을 제정하고 회계·회비 관리시스템 구축과 자료 이관을 의결했다.",
+    "sources": [
+      {
+        "label": "회원 전용 · 의결 결과",
+        "url": "https://dgkma.org/p/6770"
+      }
+    ]
+  },
+  {
+    "id": "history-2026-17",
+    "date": "2026-09-14",
+    "title": "제12차 교학간담회",
+    "description": "동문회가 교학간담회에 참여해 교육과정과 교외 참관 교육 개선 방안을 논의했다.",
+    "sources": [
+      {
+        "label": "회원 전용 · 간담회 일정",
+        "url": "https://dgkma.org/p/7465"
+      }
+    ]
+  },
+  {
+    "id": "history-2026-18",
+    "date": "2026-11-14",
+    "title": "부산지부 한의원 AI 활용 강의와 동문 교류",
+    "description": "부산지부가 한의원 업무와 경영에 인공지능을 활용한 사례를 소개하는 강의를 열었다. 강의에 이어 지역 동문과 가족이 함께하는 교류 행사를 진행했다."
+  },
+  {
+    "id": "history-2026-19",
+    "date": "2026-12-06",
+    "title": "한의코러스 두 번째 정기연주회 후원",
+    "description": "동문회가 시민에게 무료로 개방한 한의코러스 정기연주회에 12월 5일 후원금 70만 원을 지급했다. 공연은 서울 예림당아트홀에서 열렸다.",
+    "sources": [
+      {
+        "label": "인간개발연구원 · 공연 안내",
+        "url": "https://hdi.or.kr/blog/2026/12/04/hani-chorus-concert-2026/"
+      }
+    ]
+  },
+  {
+    "id": "history-2026-20",
+    "date": "2026-12-14",
+    "title": "동문회 공식 홈페이지 정식 운영",
+    "description": "동문회가 네이버 밴드에서 독립 홈페이지로 커뮤니티를 옮기고 공식 운영을 시작했다."
   },
   {
     "id": "college-history-1979-03-1",
