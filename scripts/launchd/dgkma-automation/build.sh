@@ -18,7 +18,7 @@ install -m 0755 "$project/../Extensions/kakao/scripts/accounting-kakaocli" "$wor
 for script in dgkma-automation-daily.mjs ibk-daily-ledger.mjs general-ledger-review.mjs prior-dues-deposits.mjs rights-member-onboarding.mjs; do
     cp "$project/scripts/$script" "$workflow/scripts/"
 done
-for module in automation-codex accounting-report-activity accounting-report-native accounting-report-desktop accounting-core dues-year-config rights-remote rights-kakao rights-onboarding-files rights-onboarding-daily rights-onboarding-pending rights-onboarding-plan rights-onboarding-run rights-onboarding-direct ledger-review-notion ledger-classification ledger-evidence; do
+for module in automation-codex accounting-posting accounting-report-activity accounting-report-native accounting-report-desktop accounting-core dues-year-config rights-remote rights-kakao rights-onboarding-files rights-onboarding-daily rights-onboarding-pending rights-onboarding-plan rights-onboarding-run rights-onboarding-direct ledger-review-notion ledger-classification ledger-evidence; do
     cp "$project/scripts/lib/$module.mjs" "$workflow/scripts/lib/"
 done
 cp "$project/scripts/lib/ibk-worker-report.schema.json" "$workflow/scripts/lib/"

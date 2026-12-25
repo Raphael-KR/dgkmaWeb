@@ -108,9 +108,83 @@ async function bindBankSpace(job, input) {
   return { status: "bound" };
 }
 
+// An operator may attest that the old tab closed before submission. This is
+// distinct from a ledger receipt and never advances the verified checkpoint.
+async function closedPreparation(job, runStart, now) {
+  const stop = await interruptionRecord(job, "prepare", now);
+  requireMatch(
+    stop?.stage === "request_reserved" && stop.reason === "bank_prepare_failed",
+    "not_a_preparation_stop",
+  );
+  const lines = (await readFile(join(home, "daily.log"), "utf8")).split("\n");
+  const matches = [];
+  for (const line of lines) {
+    if (!line.includes(runStart)) continue;
+    const entry = JSON.parse(line);
+    if (entry.startedAt === runStart && entry.finishedAt && entry.ledger) matches.push(entry);
+  }
+  const [run] = matches;
+  const worker = run?.ledger;
+  const gap = Date.parse(job.startedAt) - Date.parse(runStart);
+  requireMatch(
+    matches.length === 1 &&
+      run.date === job.date &&
+      run.status === "partial" &&
+      gap >= 0 &&
+      gap < 30000 &&
+      Date.parse(run.finishedAt) >= Date.parse(stop.at) &&
+      Date.parse(run.finishedAt) <= now.getTime() &&
+      worker.workerMode === "new" &&
+      worker.workerExit === 0 &&
+      worker.worker?.startedThreads === 1 &&
+      worker.worker.completedTurns === 1 &&
+      worker.status === "pending" &&
+      worker.lastConfirmedStage === stop.stage &&
+      worker.reason === stop.reason &&
+      worker.workerReported?.stage === stop.stage &&
+      worker.workerReported.reason === stop.reason,
+    "preparation_exit_unconfirmed",
+  );
+  for (const kind of ["opening", "read-resume", "handoff", "window", "receipt"])
+    requireMatch((await optional(attachment(job, kind))) === undefined, "unresolved_request");
+  requireMatch(!(await lastUnfinishedCheckpoint(job)), "previous_window_unverified");
+  const dir = join(home, "..", ".ibk-quick-inquiry");
+  const midnight = Date.parse(job.date + "T00:00:00+09:00");
+  for (const name of await readdir(dir)) {
+    const file = join(dir, name);
+    if (/^\d+\.json$/.test(name)) {
+      requireMatch((await readJson(file)).range?.to < job.date, "outstanding_workspace");
+    } else if (/^\d+\.json\.submitted(?:\.\d+)?\.status\.json$/.test(name)) {
+      const item = await readJson(file);
+      requireMatch(Date.parse(item.submittedAt) < midnight, "outstanding_submission");
+    } else if (/^\d+\.json\.submitted$/.test(name)) {
+      requireMatch(
+        Date.parse((await readFile(file, "utf8")).trim()) < midnight,
+        "outstanding_submission",
+      );
+    }
+  }
+  return {
+    requestId: job.requestId,
+    closedUnsubmitted: runStart,
+    stop,
+    finishedAt: run.finishedAt,
+  };
+}
+
 // Only the operator creates this short-lived, request-specific authorization.
-// Never use a prepare failure alone as evidence of a completed bank query.
-async function rerunBasis(job, evidence, now) {
+async function rerunBasis(job, evidence, now, closedUnsubmitted) {
+  if (closedUnsubmitted !== undefined) {
+    requireMatch(
+      evidence === undefined &&
+        typeof closedUnsubmitted === "string" &&
+        Number.isFinite(Date.parse(closedUnsubmitted)) &&
+        new Date(closedUnsubmitted).toISOString() === closedUnsubmitted &&
+        seoul.format(Date.parse(closedUnsubmitted)) === job.date,
+      "invalid_rerun_source",
+    );
+    return closedPreparation(job, closedUnsubmitted, now);
+  }
   requireMatch(sha.test(evidence), "bad_receipt");
   const path = join(home, "verified", evidence + ".json");
   const ledger = await readLedgerResult(path);
@@ -184,7 +258,7 @@ async function rerunBasis(job, evidence, now) {
 async function consumeRerun(existing, job, now) {
   const grant = await interruptionRecord(existing, "rerun", now);
   if (!grant || now.getTime() - Date.parse(grant.at) > 300000) return false;
-  const basis = await rerunBasis(existing, grant.evidence, now);
+  const basis = await rerunBasis(existing, grant.evidence, now, grant.closedUnsubmitted);
   requireMatch(digest(basis) === grant.binding, "rerun_basis_changed");
   if (!(await publish(attachment(existing, "rerun-claimed"), job))) return false;
   requireMatch(await publish(attachment(existing, "original"), existing), "archive_conflict");
@@ -367,6 +441,8 @@ async function readSubmissionStatus(file, space, page, submittedAt) {
 }
 
 const preparationReasons = new Set([
+  "bank_dialog",
+  "bank_keyboard_error",
   "previous_submission_unresolved",
   "previous_window_unverified",
   "browser_user_control",
@@ -538,7 +614,11 @@ async function run(command, args) {
   const now = new Date();
   const { values } = parseArgs({
     args,
-    options: { request: { type: "string" }, evidence: { type: "string" } },
+    options: {
+      request: { type: "string" },
+      evidence: { type: "string" },
+      "closed-unsubmitted": { type: "string" },
+    },
   });
   if (command === "begin" && !args.length) return begin(now);
   requireMatch(
@@ -557,14 +637,20 @@ async function run(command, args) {
   const date = seoul.format(now);
   const job = validJob(await readJson(requestPath(date)), date, values.request);
   if (command === "preview-rerun" || command === "authorize-rerun") {
-    const basis = await rerunBasis(job, values.evidence, now);
-    if (command === "preview-rerun") return { status: "eligible", queriedAt: basis.queriedAt };
+    const basis = await rerunBasis(job, values.evidence, now, values["closed-unsubmitted"]);
+    if (command === "preview-rerun")
+      return {
+        status: "eligible",
+        queriedAt: basis.queriedAt,
+        closedUnsubmitted: basis.closedUnsubmitted,
+      };
     const grant = {
       schema: "dgkma.ibk-rerun/1",
       requestId: job.requestId,
       startedAt: job.startedAt,
       at: now.toISOString(),
       evidence: values.evidence,
+      closedUnsubmitted: basis.closedUnsubmitted,
       binding: digest(basis),
     };
     requireMatch(await publish(attachment(job, "rerun"), grant), "already_requested");

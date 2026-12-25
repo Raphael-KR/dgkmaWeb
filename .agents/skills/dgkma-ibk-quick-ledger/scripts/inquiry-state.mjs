@@ -62,7 +62,7 @@ export function separatePriorError(file, saved, to, canRefresh) {
 }
 
 const reasons = new Set(['previous_submission_unresolved','previous_window_unverified',
-  'browser_user_control','bank_workspace_unavailable','bank_prepare_failed',
+  'browser_user_control','bank_workspace_unavailable','bank_prepare_failed','bank_dialog','bank_keyboard_error',
   'sheets_unavailable','books_unverified']);
 
 export function controlSource(ownership, space) {
@@ -97,6 +97,10 @@ function recordFailure(requestId,reason,source) {
     at:now.toISOString(),stage:'request_reserved',reason};
   if (reason==='browser_user_control')
     record.controlSource = ['automation','user'].includes(source) ? source : 'unknown';
+  if (reason==='bank_prepare_failed' && ['review_denied','command','binding','checkpoint',
+      'workspace','workspace_state','screen_attach','missing_executable_or_file',
+      'permission_denied','workspace_busy','ego_exit','ego_no_result'].includes(source))
+    record.detail = source;
   writeFileSync(base+'.prepare.json',JSON.stringify(record),{mode:0o600,flag:'wx'});
 }
 

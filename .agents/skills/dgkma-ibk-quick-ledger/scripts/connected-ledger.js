@@ -24,8 +24,29 @@ function resolveLedgerSheetsLinkId() {
   return linkId;
 }
 
-return async function run({phase, space, checkpoint, classifications, production = true, onboarding = false, dailyRequestId}) {
+return async function run({phase, space, checkpoint, classifications, production = true, onboarding = false, dailyRequestId, target = 'sheets', requestId, confirmation}) {
+  const root = '/Users/raphael/Playground/dgkmaWeb';
+  const skill = '.agents/skills/dgkma-ibk-quick-ledger/scripts/';
+  const quote = s => "'" + String(s).replaceAll("'", "'\\''") + "'";
   const scheduled = dailyRequestId !== undefined;
+  if (target === 'development-db') {
+    if (production !== false || onboarding !== false || checkpoint !== undefined ||
+        !['db-preview','db-apply','db-verify'].includes(phase) || !/^[1-9]\d*$/.test(String(space)) ||
+        (scheduled && (classifications !== undefined || requestId !== undefined))) {
+      throw new Error('개발 기장은 보관한 조회 구간만 사용합니다.');
+    }
+    const cached = load('dgkma-quick-ledger-' + space + (scheduled ? '-' + dailyRequestId : ''));
+    if (!cached?.inquiry?.complete || !cached.inquiry.throughCheckpoint) throw new Error('검산할 보관 구간이 없습니다.');
+    const request = {
+      requestId:scheduled ? dailyRequestId : requestId, channel:scheduled ? 'scheduled' : 'manual',
+      actor:scheduled ? 'ibk-daily' : 'ibk-manual', reason:'confirmed-bank-window',
+      operation:'post', inquiry:cached.inquiry,
+      ...(!scheduled ? {classifications:classifications ?? cached.classifications ?? []} : {}),
+    };
+    return await calculate('development-posting',{target,mode:phase.slice(3),space:String(space),request,confirmation});
+  }
+  if (target !== 'sheets' || requestId !== undefined || confirmation !== undefined || String(phase).startsWith('db-'))
+    throw new Error('기장 경로와 요청 단계를 확인하세요.');
   const recovering = phase === 'recover-zero';
   if (recovering && (!scheduled || space !== undefined)) throw new Error('예약 구간만 복구할 수 있습니다.');
   if (production !== true) throw new Error("운영 DB 검산이 필요합니다.");
@@ -33,12 +54,12 @@ return async function run({phase, space, checkpoint, classifications, production
       !['prepare','submit','read','resume','recover-zero'].includes(phase))) {
     throw new Error('예약은 현재 은행 조회와 두 장부·개발·운영 DB 검산만 실행합니다.');
   }
-  const root = '/Users/raphael/Playground/dgkmaWeb';
-  const skill = '.agents/skills/dgkma-ibk-quick-ledger/scripts/';
   let account;
-  const quote = s => "'" + String(s).replaceAll("'", "'\\''") + "'";
   async function calculate(operation, input) {
-    const cmd = 'stty -echo -icanon && exec node ' + quote(skill + 'ledger-compute.mjs') + ' ' + quote(operation);
+    const cli = operation === 'development-posting' ?
+      (scheduled ? 'scripts/dgkma-automation-daily.mjs --development-posting' : 'scripts/lib/accounting-posting.mjs --manual') :
+      quote(skill + 'ledger-compute.mjs') + ' ' + quote(operation);
+    const cmd = 'stty -echo -icanon && exec node ' + cli;
     let process = await tools.exec_command({workdir:root,cmd,tty:true,max_output_tokens:32000,yield_time_ms:1000});
     let ready = process.output;
     while (process.session_id && !ready.includes('READY')) {
@@ -187,25 +208,34 @@ return async function run({phase, space, checkpoint, classifications, production
   const cli = skill + 'inquiry.mjs';
   if (phase === 'prepare') {
     let reason = 'sheets_unavailable';
+    let detail = 'command';
     try {
       account = resolveLedgerSheetsLinkId();
       const to = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
       const input = await readBooks(to);
       reason = 'books_unverified';
       const point = await calculate('point',{...input, checkpoint:scheduled ? job.checkpoint : checkpoint ?? load('dgkma-ibk-last-verified'),to});
-      const freshness = scheduled ? ['--submitted-since',job.startedAt] : [];
+      const freshness = scheduled ? ['--submitted-since',job.startedAt,'--request',dailyRequestId] : [];
       reason = 'bank_prepare_failed';
       const output = await command([cli,'prepare-verified','--checkpoint',JSON.stringify(point),'--replace-existing',...freshness], '검산 거래일부터 기업은행 빠른조회 화면을 준비합니다.');
       const prepared = JSON.parse(output);
       if (!scheduled) return prepared;
+      detail = 'binding';
       await dailyStep('bind',{space:String(prepared.space),from:point});
       return {space:prepared.space,page:prepared.page,stage:prepared.stage};
     } catch (error) {
       if (scheduled) {
-        const specific = /^(previous_submission_unresolved|previous_window_unverified|browser_user_control|bank_workspace_unavailable)\b/.exec(error.message);
+        const specific = /^(previous_submission_unresolved|previous_window_unverified|browser_user_control|bank_workspace_unavailable|bank_keyboard_error|bank_dialog)\b/.exec(error.message);
         if (specific) reason = specific[1];
         const args = ['node',skill+'inquiry-state.mjs',dailyRequestId,reason];
         if (reason === 'browser_user_control') args.push(/^browser_user_control (user|automation)\b/.exec(error.message)?.[1] ?? 'unknown');
+        if (reason === 'bank_prepare_failed') {
+          const message = String(error.message);
+          if (/rejected by|denied by|approval.*(?:reject|denied)|심사.*거절/i.test(message)) detail = 'review_denied';
+          else if (/operation not permitted|permission denied/i.test(message)) detail = 'permission_denied';
+          else detail = /^bank_prepare_failed detail=([a-z_]{1,32})\b/.exec(message)?.[1] ?? detail;
+          args.push(detail);
+        }
         const saved = await tools.exec_command({workdir:root,cmd:args.map(quote).join(' '),max_output_tokens:100});
         if (saved.exit_code !== 0) throw new Error(reason+' · 준비 기록 저장 실패',{cause:error});
       }
