@@ -39,6 +39,10 @@
 | 역사관 공개 자료 | 연혁·수상·기부·공개 문서와 최초 회장·임원 이관 원자료의 JSON·연결 파일 변경 | `node scripts/check-heritage-content.mjs` | Replit. 날짜·ID·자료/파일 참조 읽기. 비공개 앨범 존재·브라우저·DB·외부 서비스는 확인하지 않음 |
 | 역대 임원 최초 이관 대조 | 빈 개발 재임표에 최초 자료를 이관할 때 | `node --import tsx scripts/import-officer-appointments.ts` | Replit 개발 DB와 이관용 비공개 연결 읽기. 최초 이관본과 원표·세 뷰를 대조한다. 이후 사무국이 정정한 값을 자동 덮어쓰지 않는다. |
 | 단체·회비·경조 안내 최초 전환 | 공개 자료와 연도별 요율을 운영 DB로 전환할 때 | [판본·연도별 검산 명령](../reference/ssot-public-info.md#최초-전환-명령)과 회원 등급 검사 | Replit에서 개발·승인된 운영 조회 연결로 검증한다. 운영 표 두 개의 권한과 연말·연초의 공지 범위, 부과 전·유예 기간을 구분한다. |
+| 일반회계 시험 이관 | 원거래·분개·증빙 이관, 결산 검증 변경 | [개발 미리보기와 검증](../reference/ssot-accounting.md#실행-순서) | 시트와 개발 DB를 읽는다. 검증값을 지정한 개발 반영과 운영 회비 읽기 전용 대조는 각각 허용 범위에서만 한다. 결산과 귀속·증빙 차이, 이력·원본 보존, 남은 반영 건수를 확인한다. 사무국 전용 자료는 개발 전용 역할과 일반 역할의 접근 차이를 확인한다. 거래·분개별 내용과 메모 일치, 중복·누락, 동일 자료의 재반영 대상 0건을 원문 출력 없이 확인한다. |
+| 일반회계 직접 기장 | 계좌 잠금·정정·빠른조회 연결 변경 | [공통 기장](../reference/ssot-accounting.md#직접-기장과-정정) · `RUN_DEVELOPMENT_DB_TESTS=1 node --import tsx scripts/ssot/check-accounting-posting.mjs` | 별도 승인한 개발 격리 시험에서 가상 거래로 중복·재개·정정 이력·환급·미결·배분·오류 시 원상 복귀와 실거래 보존을 확인한다. 계좌 간 합산 환급의 수동 연결과 증빙 누락·자동 연결·한도 초과 차단, 오입금 전액 반환 제외와 조정 전후 잔액, 기업은행 ‘출금취소’의 원결제 확인 대기와 전액 환급, 관리자 회비의 연도별 ‘성명불상’과 배분 후 총액·회원별 합계·납부자 수·연결 해제 구분을 대조한다. 실제 은행과 시트·운영에는 연결하지 않는다. |
+| 일반회계 전환 예행연습 | 최종 증분과 장애 복구 대조 | [대조 기준](../reference/ssot-accounting.md#전환-예행연습) · 위 직접 기장 검사에 `--response-loss` 추가 | 허가된 가상 거래로 저장 전 접속을 종료하고 새 연결에서 미확정 자료가 남지 않았는지 확인한다. 별도로 개발 DB 연결 전용 임시 표에 기장해 저장 후 응답 유실과 읽기 전용 재확인을 검증한다. 연결 종료 시 임시 표가 사라진다. 다른 DB 연결에서 같은 가상 자료를 읽는 시험과 구별한다. 실장부는 별도로 읽기만 한다. |
+| 일반회계 열람 | 장부 화면·직책별 접근 변경 | [열람 기준](../reference/ssot-accounting.md#홈페이지-열람) · 앱 타입·경계, 변경 파일 lint, 개인정보 로그 검사 | 개발 재임표의 현 대수·직책과 로그인 요건을 구분한다. 허용·거절 및 월별 거래·분개·메모·증빙·이력의 조회 합계를 원문 출력 없이 대조한다. |
 | 연간 안내 약정 | 약정 구조·이관 또는 계산 변경 | [약정 검산](../reference/ssot-notice.md#변경분과-기준일-대조) | 개발과 명시적 `--production`에서 DB만 사용하는 `--as-of`, 시트 대조 `--verify`, 전환 전수 대조 `--verify-import`를 구분한다. 적용 전후의 명단·입금 보존과 종료 경계, 부과 전 연도를 확인한다. 실제 변경분 적용은 별도 범위다. |
 | 재임표와 회비 판정 대조 | 정정된 명단·재임 기간·직책별 판정의 운영 전환 | [운영 재임표 최초 반영 절차](database-operations.md#동문-기본명부-관리)에 따라 두 환경에서 [같은 판정 함수](../../server/modules/dues/annual-membership.ts)를 같은 날짜로 실행 | 승인된 Replit 환경에서 원표·세 뷰와 전체 동문 UUID별 적용 직책·월납·연납·등급·납부를 대조한다. 적용 후 새 읽기 전용 연결로 재확인하고 공개 응답의 내부 필드 노출을 점검한다. |
 | 회원 사진첩 목록 | 사진첩 목록 계약·이관할 최종 목록 변경 | `node --import tsx scripts/check-heritage-catalog.ts <catalog.json>` | Replit. 지정 파일의 구조·참조만 확인. Storage·회원 API·DB 호출 없음. 공개 기록의 앨범 참조도 해당 목록과 대조 |
@@ -59,7 +63,7 @@
 | [카테고리 정책](../../client/src/features/boards/__tests__/category-policy.test.ts) | 작성 가능 분류·카테고리 판정 변경 | 순수 정책 함수 |
 | [권한 HTTP](../../server/tests/route-security.test.ts), [관리자 예외](../../server/middleware/auth-middleware.test.ts) | endpoint 인증·회원 승인 상태 재확인·관리자 접근과 사용자 조회 예외 변경 | HTTP/미들웨어 대역. DB·실계정 접근 없음 |
 | [OAuth 설정](../../server/integrations/kakao/kakao-oauth-config.test.ts), [admin key 설정](../../server/integrations/kakao/kakao-admin-config.test.ts), [관리자 allowlist](../../server/integrations/kakao/kakao-admin-allowlist.test.ts) | 개발/운영 설정 선택·잘못된 키/ID 구성 처리 변경 | 제공된 환경값 대역. 실제 Secret 가용성 확인 아님 |
-| [Kakao 전송](../../server/integrations/kakao/kakao-client.test.ts), [연결 해제](../../server/integrations/kakao/kakao-unlink.test.ts) | 토큰·사용자 요청 또는 unlink 계약 변경 | fetch 대역. 실제 카카오 호출 없음 |
+| [Kakao 전송](../../server/integrations/kakao/kakao-client.test.ts), [연결 해제](../../server/integrations/kakao/kakao-unlink.test.ts) | 토큰·사용자·약관 요청, 단계별 시간과 네트워크 오류 분류, 로그의 민감정보 제외 또는 unlink 계약 변경 | fetch 대역. 실제 카카오 호출 없음 |
 | [OAuth 흐름](../../server/modules/identity/kakao-oauth-routes.test.ts) | state·세션 저장·신규/기존 회원·충돌·관리자 승인 흐름 변경 | HTTP, `identity/testing/` 보조·메모리 대역. 실제 로그인 없음 |
 | [OAuth state](../../server/modules/identity/kakao-oauth-state.test.ts) | state 해시·만료·단일 소비 계약 변경 | 해시 함수와 DB 사례가 한 파일에 있음 |
 | [회원 프로필](../../server/modules/identity/member-profile-routes.test.ts), [회원 DTO](../../server/modules/identity/client-user.test.ts) | 세션 회원 선택·활동 지역·보호 필드·날짜 직렬화 변경 | HTTP·입력 대역 |
@@ -73,7 +77,7 @@
 | [직접 작성·URL 정정·저장](../../server/modules/events/notice-edit.test.ts) | 부고·결혼·개원 관리자 직접 작성·정정, 서명·권한·버전 확인과 URL 교체, 미리보기·저장 문안 변경 | 임시 esbuild 번들·파일 생성/정리, 프로세스 환경 대역, 실제 정적 작성기 실행. DB·수집·LLM은 대역 |
 | [분석 요청 제한](../../server/modules/events/event-parse-limiter.test.ts) | quota 인수·429·동시 작업/해제·원자적 횟수 제한 변경 | HTTP와 DB 사례 병행 |
 | [공개 요청](../../server/integrations/public-sources/public-page-fetcher.test.ts) | 공개 주소/DNS 고정·redirect·시간/크기/응답 제한 변경 | 제어된 loopback HTTP·DNS/전송 대역. 실제 외부 사이트 없음 |
-| [공개 본문](../../server/integrations/public-sources/public-page-text.test.ts), [Gipoom 공개 응답](../../server/integrations/public-sources/gipoom-public-api.test.ts) | HTML/구조화 본문·provider 응답 추출 변경 | 제공된 응답 대역. 다른 사이트·API 발견·규칙 저장/재사용·OCR의 실제 성공을 증명하지 않음 |
+| [공개 본문](../../server/integrations/public-sources/public-page-text.test.ts), [Gipoom 공개 응답](../../server/integrations/public-sources/gipoom-public-api.test.ts) | 전체 문서와 body가 생략된 본문, 구조화 자료·provider 응답 추출 변경 | 제공된 응답 대역. 다른 사이트·API 발견·규칙 저장/재사용·OCR의 실제 성공을 증명하지 않음 |
 | [저장소 facade](../../server/tests/module-composition.test.ts), [공유 계약](../../shared/contracts/parity.test.ts) | 도메인 메서드 연결·서버 호환 export·입력/직렬화 타입 변경 | 모듈을 로드해 실행. 실제 DB 쿼리 없음 |
 | [미연결 첨부](../../server/integrations/object-storage/upload-owner.test.ts) | 일반 첨부의 업로드·소유자 검증 변경 | 저장소 대역으로 본인·타인·다른 파일·환경·이관·소유자 미확인을 구분한다. 외부 파일을 쓰지 않는다. |
 | [개발 DB 대상 보호](../../server/tests/development-db-target.test.ts) | DB 시험 opt-in·개발 host/DB 선택 로직 변경 | 환경/연결 대역. 실제 DB 시험과 구분 |

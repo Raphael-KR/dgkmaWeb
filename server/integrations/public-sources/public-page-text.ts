@@ -14,6 +14,8 @@ const MAX_HTML_ELEMENTS = 10_000;
 const MAX_HTML_DEPTH = 256;
 const JSON_LD_FIELDS = new Set(["name", "description", "startDate", "location"]);
 const REMOVED_SELECTORS = [
+  "head",
+  "title",
   "script",
   "style",
   "noscript",
@@ -122,17 +124,18 @@ function extractJsonLd(document: Document): string[] {
 function visibleHtmlText(document: Document): string {
   for (const element of selectHtml(REMOVED_SELECTORS, document)) removeHtmlNode(element);
 
+  // htmlparser2 preserves fragments without inserting an implicit body.
   const root =
     selectHtml("main", document)[0] ??
     selectHtml("article", document)[0] ??
     selectHtml('[role="main"]', document)[0] ??
-    selectHtml("body", document)[0];
-  if (!root) return "";
+    selectHtml("body", document)[0] ??
+    document;
 
   for (const element of selectHtml("br", root)) replaceHtmlNodeWithText(element, "\n");
   for (const element of selectHtml("p, div, li, section, h1, h2, h3, h4, h5, h6, tr", root))
     appendHtmlText(element, "\n");
-  return htmlText(root);
+  return htmlText(root.children);
 }
 
 export function loadPublicHtml(body: string): Document {
