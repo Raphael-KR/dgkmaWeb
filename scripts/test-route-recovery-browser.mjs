@@ -33,7 +33,7 @@ let activeBuildDir;
 let activateBuild;
 
 function buildSnapshot(label, destination) {
-  const result = spawnSync(viteBin, ["build"], {
+  const result = spawnSync(viteBin, ["build", "--manifest"], {
     cwd: projectRoot,
     env: {
       ...process.env,
@@ -49,6 +49,20 @@ function buildSnapshot(label, destination) {
   const output = path.join(projectRoot, "dist", "public");
   assert.ok(existsSync(path.join(output, "index.html")), `build ${label} has an index`);
   cpSync(output, destination, { recursive: true });
+}
+
+function routeScripts(dir) {
+  const manifest = JSON.parse(readFileSync(path.join(dir, ".vite/manifest.json"), "utf8"));
+  const scripts = new Set();
+  function visit(key) {
+    const chunk = manifest[key];
+    assert.ok(chunk, `missing manifest entry for ${key}`);
+    if (chunk.isEntry || scripts.has(chunk.file)) return;
+    scripts.add(chunk.file);
+    for (const dependency of chunk.imports ?? []) visit(dependency);
+  }
+  visit("src/features/about/executives.tsx");
+  return [...scripts].map((file) => "/" + file);
 }
 
 function documentRequestCount() {
@@ -216,7 +230,14 @@ async function runBrowserRegression(port, newBuildDir) {
 
     // The executives route stays lazy until navigation; its build marker is set in vite.config.ts.
     // A second local build becomes current while the existing browser tab stays open.
-    activateBuild(path.join(tempRoot, "build-new"));
+    const newScripts = routeScripts(newBuildDir);
+    const staleScripts = routeScripts(activeBuildDir).filter(
+      (file) =>
+        !existsSync(path.join(newBuildDir, file)) &&
+        !requestLog.some((entry) => entry.pathname === file && entry.status === 200),
+    );
+    assert.ok(staleScripts.length > 0, "the replacement removes at least the old lazy route");
+    activateBuild(newBuildDir);
     const routeLinkExists = await evaluate(
       socket,
       "Boolean(document.querySelector('a[href=\"/about/executives\"]'))",
@@ -240,34 +261,18 @@ async function runBrowserRegression(port, newBuildDir) {
     const missingChunks = requestLog.filter(
       (entry) => entry.status === 404 && /\.js$/.test(entry.pathname),
     );
-    assert.equal(
-      missingChunks.length,
-      1,
-      `the old hashed lazy chunk fails with one 404; requests: ${JSON.stringify(requestLog)}; browser responses: ${JSON.stringify(browserResponses)}`,
+    assert.deepEqual(
+      missingChunks.map((entry) => entry.pathname).sort(),
+      staleScripts.sort(),
+      "only replaced scripts of this route fail, exactly once each",
     );
-    assert.match(
-      String(missingChunks[0].contentType),
-      /^text\/plain(?:;|$)/i,
-      "the missing chunk response is not the SPA's HTML fallback",
-    );
-    const oldChunkPath = missingChunks[0].pathname;
-    assert.equal(
-      existsSync(path.join(activeBuildDir, oldChunkPath.slice(1))),
-      false,
-      "the latest production bundle no longer contains the old hashed chunk",
-    );
-    assert.equal(
-      missingChunks[0].buildDir,
-      activeBuildDir,
-      "the missing old chunk was requested from the replacement build",
-    );
-    const browserChunkFailure = browserResponses.find((entry) => entry.url.endsWith(oldChunkPath));
-    assert.equal(browserChunkFailure?.status, 404, "Chromium receives the server's chunk 404");
-    assert.equal(
-      browserChunkFailure?.mimeType,
-      "text/plain",
-      "Chromium does not receive HTML for the missing chunk",
-    );
+    for (const chunk of missingChunks) {
+      assert.match(String(chunk.contentType), /^text\/plain(?:;|$)/i);
+      assert.equal(chunk.buildDir, activeBuildDir);
+      const failure = browserResponses.find((entry) => entry.url.endsWith(chunk.pathname));
+      assert.equal(failure?.status, 404, "Chromium receives the server's chunk 404");
+      assert.equal(failure?.mimeType, "text/plain");
+    }
     assert.equal(
       documentRequestCount(),
       originalDocumentRequests,
@@ -315,8 +320,9 @@ async function runBrowserRegression(port, newBuildDir) {
         entry.status === 200 && /\.js$/.test(entry.pathname) && entry.buildDir === activeBuildDir,
     );
     assert.ok(
-      newRouteChunks.some((entry) => entry.pathname !== oldChunkPath),
-      "the refreshed page loads a different hashed chunk from the latest build",
+      newScripts.length > 0 &&
+        newScripts.every((file) => newRouteChunks.some((entry) => entry.pathname === file)),
+      "the refreshed page loads the route and its dependencies from the latest build",
     );
     assert.equal(
       requestLog.filter(
@@ -326,8 +332,8 @@ async function runBrowserRegression(port, newBuildDir) {
             entry.pathname,
           ),
       ).length,
-      3,
-      "only the intentional stale chunk, missing CSS, and missing font requests fail",
+      staleScripts.length + 2,
+      "only the stale scripts, missing CSS and missing font requests fail",
     );
 
     console.log(
@@ -475,5 +481,5 @@ try {
   process.exitCode = 1;
 } finally {
   if (staticServer) await new Promise((resolve) => staticServer.close(resolve));
-  rmSync(tempRoot, { recursive: true, force: true });
+  rmSync(tempRoot, { recursive: true, force: true, maxRetries: 5 });
 }

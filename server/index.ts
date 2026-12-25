@@ -1,14 +1,15 @@
-import express, { type Request, Response, NextFunction } from "express";
+import express from "express";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import { pool } from "./db";
 import { storage } from "./storage";
 import { createVerifiedSessionGuard } from "./middleware/auth";
+import { handleRequestError } from "./middleware/request-error";
 import { resolveKakaoRegistrationTerms } from "./integrations/kakao/kakao-oauth-config";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { resolveSessionSecret } from "./lib/session-secret";
-import { getErrorType } from "./lib/safe-logging";
+import { getErrorType, logDatabaseFailure } from "./lib/safe-logging";
 import { registerPublicMetadataRoutes } from "./seo";
 
 const app = express();
@@ -43,6 +44,7 @@ app.use(
       tableName: "session",
       createTableIfMissing: true,
       pruneSessionInterval: 60,
+      errorLog: (_message: unknown, error: unknown) => logDatabaseFailure("session", error),
     }),
     secret: sessionSecret,
     resave: false,
@@ -60,9 +62,6 @@ app.use(
   ["/api", "/objects"],
   createVerifiedSessionGuard((userId) => storage.getUser(userId), resolveKakaoRegistrationTerms),
 );
-
-// Serve attached assets
-app.use("/attached_assets", express.static("attached_assets"));
 
 app.use((req, res, next) => {
   const start = Date.now();
@@ -112,28 +111,6 @@ app.use((req, res, next) => {
 
   const server = await registerRoutes(app);
 
-  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    const details =
-      err && typeof err === "object"
-        ? (err as { status?: unknown; statusCode?: unknown; message?: unknown })
-        : {};
-    const candidateStatus = details.status || details.statusCode;
-    const status =
-      typeof candidateStatus === "number" &&
-      Number.isInteger(candidateStatus) &&
-      candidateStatus >= 400 &&
-      candidateStatus <= 599
-        ? candidateStatus
-        : 500;
-    const message =
-      typeof details.message === "string" && details.message
-        ? details.message
-        : "Internal Server Error";
-
-    res.status(status).json({ message });
-    throw err;
-  });
-
   // importantly only setup vite in development and after
   // setting up all the other routes so the catch-all route
   // doesn't interfere with the other routes
@@ -142,6 +119,7 @@ app.use((req, res, next) => {
   } else {
     serveStatic(app);
   }
+  app.use(handleRequestError);
 
   // ALWAYS serve the app on the port specified in the environment variable PORT
   // Other ports are firewalled. Default to 5000 if not specified.

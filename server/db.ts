@@ -1,6 +1,7 @@
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "@shared/schema";
+import { logDatabaseFailure } from "./lib/safe-logging";
 
 // Replit 내장 PostgreSQL 우선 사용 (PG* 환경변수가 있으면 그것을 사용)
 function buildConnectionString(): string {
@@ -23,5 +24,12 @@ export const pool = new Pool({
   connectionString,
   ssl: isLocalDb ? false : { rejectUnauthorized: false },
 });
+
+// pg-pool handles idle clients and discards connections that are no longer usable.
+// While checked out, the caller owns release and transaction rollback.
+pool.on("error", (error) => logDatabaseFailure("idle", error));
+const onClientError = (error: Error) => logDatabaseFailure("checked-out", error);
+pool.on("acquire", (client) => client.on("error", onClientError));
+pool.on("release", (_error, client) => client.removeListener("error", onClientError));
 
 export const db = drizzle(pool, { schema });
