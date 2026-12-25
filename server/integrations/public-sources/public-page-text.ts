@@ -1,6 +1,14 @@
 import { MAX_EXTRACTED_TEXT_LENGTH } from "./extraction-limits";
-import * as cheerio from "cheerio";
 import { Parser } from "htmlparser2";
+import type { Document } from "domhandler";
+import {
+  appendHtmlText,
+  htmlText,
+  parseHtmlDocument,
+  removeHtmlNode,
+  replaceHtmlNodeWithText,
+  selectHtml,
+} from "../html-dom";
 
 const MAX_HTML_ELEMENTS = 10_000;
 const MAX_HTML_DEPTH = 256;
@@ -97,44 +105,44 @@ function safeJsonLdValues(value: unknown): string[] {
   return values;
 }
 
-function extractJsonLd($: cheerio.CheerioAPI): string[] {
+function extractJsonLd(document: Document): string[] {
   const values: string[] = [];
-  $('script[type="application/ld+json"]').each((_, element) => {
-    const raw = $(element).text().trim();
-    if (!raw) return;
+  for (const element of selectHtml('script[type="application/ld+json"]', document)) {
+    const raw = htmlText(element).trim();
+    if (!raw) continue;
     try {
       values.push(...safeJsonLdValues(JSON.parse(raw)));
     } catch {
       // Invalid publisher metadata should not prevent visible text extraction.
     }
-  });
+  }
   return values;
 }
 
-function visibleHtmlText($: cheerio.CheerioAPI): string {
-  $(REMOVED_SELECTORS).remove();
+function visibleHtmlText(document: Document): string {
+  for (const element of selectHtml(REMOVED_SELECTORS, document)) removeHtmlNode(element);
 
-  const root = $("main").first().length
-    ? $("main").first()
-    : $("article").first().length
-      ? $("article").first()
-      : $('[role="main"]').first().length
-        ? $('[role="main"]').first()
-        : $("body").first();
+  const root =
+    selectHtml("main", document)[0] ??
+    selectHtml("article", document)[0] ??
+    selectHtml('[role="main"]', document)[0] ??
+    selectHtml("body", document)[0];
+  if (!root) return "";
 
-  root.find("br").replaceWith("\n");
-  root.find("p, div, li, section, h1, h2, h3, h4, h5, h6, tr").append("\n");
-  return root.text();
+  for (const element of selectHtml("br", root)) replaceHtmlNodeWithText(element, "\n");
+  for (const element of selectHtml("p, div, li, section, h1, h2, h3, h4, h5, h6, tr", root))
+    appendHtmlText(element, "\n");
+  return htmlText(root);
 }
 
-export function loadPublicHtml(body: string) {
+export function loadPublicHtml(body: string): Document {
   assertBoundedHtmlComplexity(body);
-  return cheerio.load(body);
+  return parseHtmlDocument(body);
 }
 
-export function extractPublicHtmlText($: cheerio.CheerioAPI): string {
-  const metadata = extractJsonLd($);
-  return normalizeLines([...metadata, visibleHtmlText($)].join("\n"));
+export function extractPublicHtmlText(document: Document): string {
+  const metadata = extractJsonLd(document);
+  return normalizeLines([...metadata, visibleHtmlText(document)].join("\n"));
 }
 
 export function extractPublicPageText(page: PublicPageTextInput): string {

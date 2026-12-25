@@ -91,7 +91,7 @@ export function registerContentRoutes(app: Express): void {
       res.status(201).json(category);
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid data", errors: error.errors });
+        return res.status(400).json({ message: "Invalid data", errors: error.issues });
       }
       res.status(500).json({ message: "Failed to create category" });
     }
@@ -241,7 +241,7 @@ export function registerContentRoutes(app: Express): void {
       res.status(201).json({ ...memberContent(publicPost, req.session.userId), eventType: null });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid data", errors: error.errors });
+        return res.status(400).json({ message: "Invalid data", errors: error.issues });
       }
       if (error instanceof PostDocumentError)
         return res

@@ -1,6 +1,6 @@
 import { fromBuffer, type Entry, type ZipFile } from "yauzl";
-import { load } from "cheerio";
 import type { Readable } from "node:stream";
+import { htmlAttribute, parseHtmlDocument, selectHtml } from "../html-dom";
 
 export class UploadFormatError extends Error {
   constructor(
@@ -130,14 +130,14 @@ export async function inspectDocumentArchive(contents: Buffer, extension: string
     });
     if (extension === "hwpx") {
       const mimetype = metadata.get("mimetype")?.trim();
-      const container = load(metadata.get("META-INF/container.xml") ?? "", { xml: true });
-      const manifest = load(metadata.get("Contents/content.hpf") ?? "", { xml: true });
-      const hasRoot = container("*")
-        .toArray()
-        .some((node) => container(node).attr("full-path") === "Contents/content.hpf");
-      const hasSection = manifest("*")
-        .toArray()
-        .some((node) => /^(?:Contents\/)?section\d+\.xml$/.test(manifest(node).attr("href") ?? ""));
+      const container = parseHtmlDocument(metadata.get("META-INF/container.xml") ?? "", true);
+      const manifest = parseHtmlDocument(metadata.get("Contents/content.hpf") ?? "", true);
+      const hasRoot = selectHtml("*", container).some(
+        (node) => htmlAttribute(node, "full-path") === "Contents/content.hpf",
+      );
+      const hasSection = selectHtml("*", manifest).some((node) =>
+        /^(?:Contents\/)?section\d+\.xml$/.test(htmlAttribute(node, "href") ?? ""),
+      );
       if (
         mimetype !== "application/hwp+zip" ||
         !hasRoot ||
@@ -156,15 +156,15 @@ export async function inspectDocumentArchive(contents: Buffer, extension: string
       return;
     }
     const expected = officeParts[extension];
-    const types = load(metadata.get("[Content_Types].xml") ?? "", { xml: true });
-    const overrides = types("*").toArray();
+    const types = parseHtmlDocument(metadata.get("[Content_Types].xml") ?? "", true);
+    const overrides = selectHtml("*", types);
     const validPart = overrides.some(
       (node) =>
-        types(node).attr("PartName") === `/${expected.part}` &&
-        types(node).attr("ContentType") === expected.type,
+        htmlAttribute(node, "PartName") === `/${expected.part}` &&
+        htmlAttribute(node, "ContentType") === expected.type,
     );
     const macro = overrides.some((node) =>
-      /macroEnabled|vbaProject/i.test(types(node).attr("ContentType") ?? ""),
+      /macroEnabled|vbaProject/i.test(htmlAttribute(node, "ContentType") ?? ""),
     );
     if (!entries.has(expected.part) || !validPart || macro)
       throw new UploadFormatError({
