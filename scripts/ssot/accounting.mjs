@@ -1,4 +1,12 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { readReceipts, compareProduction } from "./accounting-dues.mjs";
+import {
+  consistentNotes,
+  officePreview,
+  readOfficeRow,
+  reconcileOffice,
+} from "./accounting-office.mjs";
+import { reconcileSettlement } from "./accounting-settlement.mjs";
 import { google } from "googleapis";
 import { developmentClient } from "../lib/dues-db-preview.mjs";
 import { normalizeDuesRows, sheetTime } from "../lib/dues-source.mjs";
@@ -69,12 +77,19 @@ function evidence(cell, warnings, row) {
   const ids = new Set();
   for (const url of new Set(links.filter(Boolean))) {
     try {
-      const { protocol, hostname, pathname, searchParams } = new URL(url);
+      const { protocol, hostname, pathname, searchParams, username, password, port } = new URL(url);
+      if (protocol !== "https:" || username || password || port) {
+        note(warnings, "invalidEvidenceLink", row);
+        continue;
+      }
+      if (hostname === "app.notion.com" || hostname === "mail.google.com") {
+        note(warnings, hostname === "app.notion.com" ? "notionReference" : "gmailReference", row);
+        continue;
+      }
       const id =
         /\/d\/([A-Za-z0-9_-]+)(?:\/|$)/.exec(pathname)?.[1] ??
         (pathname === "/open" ? searchParams.get("id") : null);
       if (
-        protocol === "https:" &&
         ["drive.google.com", "docs.google.com"].includes(hostname) &&
         id &&
         /^[A-Za-z0-9_-]+$/.test(id)
@@ -87,12 +102,12 @@ function evidence(cell, warnings, row) {
     }
     note(warnings, "invalidEvidenceLink", row);
   }
-  if (!ids.size && (content || formula || cell.effectiveValue?.errorValue))
+  if (!ids.size && (links.some(Boolean) || content || formula || cell.effectiveValue?.errorValue))
     note(warnings, "unresolvedEvidence", row);
   return [...ids].sort();
 }
 
-async function readBooks() {
+async function readBooks(previewOffice) {
   const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
   const secret = process.env.GOOGLE_PRIVATE_KEY;
   if (!email || !secret) throw new Error("sheets-auth");
@@ -111,12 +126,22 @@ async function readBooks() {
   const books = [];
   const last = yearNow();
   for (let year = firstLedgerYear; year <= last; year++) {
-    const book = { year, transactions: [], projections: [], issues: {}, warnings: {}, checks: 0 };
+    const book = {
+      year,
+      carryLines: [],
+      requiresChecksum: year >= 2025,
+      transactions: [],
+      projections: [],
+      issues: {},
+      warnings: {},
+      checks: 0,
+    };
+    if (previewOffice) book.officeRows = new Map();
     books.push(book);
     try {
       const sheet = resolveAnnualSheet(meta, year);
       book.sheet = sheet.sheetId;
-      book.range = "'" + year + "'!B2:" + (sheet.gridProperties.columnCount >= 15 ? "O" : "N");
+      book.range = "'" + year + "'!B1:" + (sheet.gridProperties.columnCount >= 15 ? "O" : "N");
     } catch {
       note(book.issues, "missingOrChangedTab");
     }
@@ -132,8 +157,9 @@ async function readBooks() {
       includeGridData: true,
       fields:
         "sheets(properties(sheetId,title),data(startRow,startColumn,rowData(values(" +
+        (previewOffice ? "formattedValue," : "") +
         "effectiveValue,hyperlink,textFormatRuns(format(link)),userEnteredFormat(textFormat(link))," +
-        "userEnteredValue(formulaValue)))))",
+        "userEnteredValue(formulaValue),pivotTable(source)))))",
     })
   ).data.sheets;
   const projection = data.find(
@@ -159,17 +185,19 @@ async function readBooks() {
       (s) => s.properties.sheetId === book.sheet && s.properties.title === String(book.year),
     );
     const grid = sheet?.data?.[0];
-    if (grid?.startRow !== 1 || grid.startColumn !== 1 || !grid.rowData?.length) {
+    if ((grid?.startRow ?? 0) !== 0 || grid?.startColumn !== 1 || !grid.rowData?.length) {
       note(book.issues, "incompleteGrid");
       continue;
     }
-    const rows = grid.rowData.map((row) =>
+    book.raw = grid.rowData;
+    const dataRows = grid.rowData.slice(1);
+    const rows = dataRows.map((row) =>
       (row.values ?? []).map(
         ({ effectiveValue: v }) =>
           v?.numberValue ?? v?.stringValue ?? (v?.errorValue ? "#ERROR!" : ""),
       ),
     );
-    parseBook(book, rows, grid.rowData);
+    parseBook(book, rows, dataRows);
     for (const tx of book.transactions) {
       const candidates = (splitFacts.get(key(tx.at, tx.amount, tx.balance)) ?? []).filter(
         (parent) => parent.label === tx.label && bank(parent.account) === tx.bank,
@@ -178,6 +206,10 @@ async function readBooks() {
     }
   }
   checkContinuity(books);
+  for (const book of books) {
+    if (book.raw) reconcileSettlement(book, book.raw, note);
+    delete book.raw;
+  }
   return books;
 }
 
@@ -200,7 +232,7 @@ function parseBook(book, rows, data) {
   let declared = bank(text(single?.[1]).replace(/[\s\d-]+$/, ""));
   if (!declared && [2022, 2023].includes(year) && !headers[7]) {
     declared = "일반계좌@" + book.sheet;
-    note(warnings, "provisionalBank");
+    book.singleAccountTab = true;
   }
   const hasBank = headers[7] === "계좌";
   const hasEvidence = headers[13] === "지출증빙";
@@ -220,7 +252,10 @@ function parseBook(book, rows, data) {
     ) {
       const field = active.length ? "endCarry" : "startCarry";
       if (gross === null || book[field] != null) note(issues, "invalidCarry", row);
-      else book[field] = Math.abs(gross);
+      else {
+        book[field] = Math.abs(gross);
+        book.carryLines.push({ kind: compact(kind), category, amount: gross, row, carry: true });
+      }
       continue;
     }
     let at;
@@ -244,6 +279,8 @@ function parseBook(book, rows, data) {
     }
     const alias = hasBank && !blank(cells[7]) ? bank(cells[7]) : declared;
     const ids = hasEvidence ? evidence(data[i].values?.[13], warnings, row) : [];
+    if (book.officeRows)
+      book.officeRows.set(row, readOfficeRow(data[i].values, 9 - categoryColumn));
     active.push({
       at,
       row,
@@ -416,6 +453,19 @@ function checkContinuity(books) {
       note(issues, "closingTotalMismatch");
     if (declared != null && declared + sum(transactions) !== total(closing))
       note(issues, "netMismatch");
+    book.opening = total(openings);
+    book.closing = total(closing);
+    book.accounts = Array.from(openings, ([alias, opening]) => {
+      const lines = transactions.filter((t) => t.bank === alias);
+      return {
+        account: alias?.startsWith("일반계좌@") ? "임시" : alias,
+        opening,
+        deposits: sum(lines.filter((t) => t.amount > 0)),
+        withdrawals: -sum(lines.filter((t) => t.amount < 0)),
+        closing: closing.get(alias),
+        through: lines.at(-1)?.at,
+      };
+    });
     previous = Object.keys(issues).length ? undefined : closing;
   }
 }
@@ -511,30 +561,17 @@ function isReceipt(tx, receipt) {
   );
 }
 
-async function readReceipts(client) {
-  const { rows } = await client.query(`
-    SELECT r.id, r.received_on::text AS day,r.bank_amount AS gross,r.amount,r.unallocated_year AS unallocated,
-      (SELECT jsonb_agg(jsonb_build_object('at',s->'occurredAt','bank',s->'account','balance',s->'balance',
-             'amount',s->'amount','year',s->'year','id',s->'allocationKey','label',s->'label'))
-         FROM jsonb_array_elements(r.source_rows) s) AS facts,
-      COALESCE((SELECT jsonb_agg(jsonb_build_object('id',p.dues_allocation_key,'uid',p.user_id,
-             'year',p.year,'amount',p.amount))
-         FROM public.payments p WHERE p.dues_receipt_id=r.id),'[]') AS payments
-    FROM public.dues_receipts r`);
-  return rows;
-}
-
 async function readStored(client) {
   const { rows } = await client.query(`
     SELECT t.id,t.bank_alias AS bank,t.occurred_on::text ||
       CASE WHEN t.occurred_time IS NULL THEN '' ELSE 'T'||t.occurred_time::text||'+09:00' END AS at,
-      t.amount::text,t.balance::text,t.evidence_file_ids AS ids,t.source_sheet_id::text AS sheet,
+      t.amount::text,t.balance::text,t.source_row,t.evidence_file_ids AS ids,t.source_sheet_id::text AS sheet,
       l.receipt_id AS receipt,
       (SELECT jsonb_agg(jsonb_build_object('amount',e.amount,'category',e.category,
-        'duesYear',e.dues_year,'ids',e.evidence_file_ids) ORDER BY e.line_no)
+        'duesYear',e.dues_year,'ids',e.evidence_file_ids,'kind',e.entry_kind,'line',e.line_no,'row',e.source_row) ORDER BY e.line_no)
          FROM public.accounting_entries e WHERE e.transaction_id=t.id) AS parts
     FROM public.accounting_transactions t
-    LEFT JOIN public.accounting_receipt_links l ON t.id=l.transaction_id`);
+    LEFT JOIN public.accounting_receipt_links l ON t.id=l.transaction_id ORDER BY t.id`);
   return rows.map((r) => ({
     ...r,
     amount: Number(r.amount),
@@ -560,25 +597,76 @@ function totals(rows) {
   };
 }
 
-function composition(tx) {
-  return key(
-    tx.sheet,
-    tx.ids,
-    tx.parts.map((p) => [p.amount, p.category, p.duesYear, p.ids]),
-  );
+function addedEvidence(ids, previous, issues, row) {
+  if (previous.some((id) => !ids.includes(id)) || new Set(previous).size !== previous.length) {
+    note(issues, "removedEvidence", row);
+    return false;
+  }
+  return ids.length > previous.length;
 }
 
-function reconcile(books, existing, receipts) {
+function queueUpdates(tx, prior, updates, issues) {
+  if (
+    tx.sheet !== prior.sheet ||
+    tx.parts.length !== prior.parts.length ||
+    tx.parts.some((p, i) => {
+      const old = prior.parts[i];
+      return (
+        old.line !== i + 1 ||
+        p.amount !== old.amount ||
+        p.category !== old.category ||
+        p.duesYear !== old.duesYear ||
+        (old.kind != null && p.kind !== old.kind)
+      );
+    })
+  ) {
+    note(issues, "changedEntry", tx.row);
+    return;
+  }
+  if (addedEvidence(tx.ids, prior.ids, issues, tx.row)) {
+    updates.transactions.push({ transaction_id: prior.id, evidence_file_ids: tx.ids });
+  }
+  tx.parts.forEach((p, i) => {
+    const old = prior.parts[i];
+    const added = addedEvidence(p.ids, old.ids, issues, p.row);
+    if (old.kind == null) updates.directions++;
+    if (added) updates.entryEvidence++;
+    if (added || old.kind == null)
+      updates.entries.push({
+        transaction_id: prior.id,
+        line_no: i + 1,
+        entry_kind: p.kind,
+        evidence_file_ids: added ? p.ids : old.ids,
+      });
+  });
+}
+
+function reconcile(books, existing, receipts, officeRecords) {
   const byTime = index(receipts, (r) => r.facts[0].at);
   const candidates = new Map();
   for (const book of books) {
-    if (!book.warnings.provisionalBank) continue;
+    if (!book.singleAccountTab) continue;
     const banks = new Set(
       receipts
         .filter((r) => yearOf(r.day) === book.year)
         .flatMap((r) => r.facts.map((f) => bank(f.bank))),
     );
-    if (banks.has(null) || banks.size !== 1) note(book.issues, "ambiguousBank");
+    // The two historical tabs belong to one confirmed Kakao account. Keep
+    // their original import keys, checking the receipts and next opening too.
+    const [confirmed] = banks;
+    const next = books.find((b) => b.year === book.year + 1);
+    const nextAccount = next?.singleAccountTab
+      ? next.accounts?.[0]
+      : next?.accounts?.find((a) => a.account === confirmed);
+    if (
+      banks.size !== 1 ||
+      confirmed !== bank("카카오뱅크") ||
+      book.accounts?.length !== 1 ||
+      !nextAccount ||
+      nextAccount.opening !== book.closing
+    )
+      note(book.issues, "unverifiedLegacyAccount");
+    else book.accounts[0].account = confirmed;
   }
   for (const tx of books.flatMap((b) => b.transactions)) {
     if (!feeLines(tx).length) continue;
@@ -587,6 +675,7 @@ function reconcile(books, existing, receipts) {
   }
   const byReceipt = index([...candidates.values()], (id) => id);
   const linked = new Map(existing.filter((t) => t.receipt).map((t) => [t.receipt, t.id]));
+  const updates = { transactions: [], entries: [], directions: 0, entryEvidence: 0 };
   const additions = [],
     links = [],
     reports = [];
@@ -598,6 +687,11 @@ function reconcile(books, existing, receipts) {
     const unmatched = index(actual, identity);
     const newTx = [],
       newLinks = [];
+    const start = {
+      directions: updates.directions,
+      evidence: updates.transactions.length,
+      entries: updates.entryEvidence,
+    };
     let confirmed = 0;
     for (const tx of transactions) {
       const stored = unmatched.get(identity(tx)) ?? [];
@@ -609,7 +703,7 @@ function reconcile(books, existing, receipts) {
       const id = prior?.id ?? randomUUID();
       if (prior) {
         unmatched.delete(identity(tx));
-        if (composition(tx) !== composition(prior)) note(issues, "changedEntryOrEvidence", tx.row);
+        queueUpdates(tx, prior, updates, issues);
       } else {
         newTx.push({
           id,
@@ -626,6 +720,7 @@ function reconcile(books, existing, receipts) {
             line_no: i + 1,
             source_row: p.row,
             amount: p.amount,
+            entry_kind: p.kind,
             category: p.category,
             dues_year: p.duesYear,
             evidence_file_ids: p.ids,
@@ -649,7 +744,18 @@ function reconcile(books, existing, receipts) {
     const db = totals(actual);
     const diff = Object.fromEntries(Object.keys(source).map((k) => [k, source[k] - db[k]]));
     const receiptCount = receipts.filter((r) => yearOf(r.day) === year).length;
-    const blocked = Object.keys(issues).length > 0;
+    const office = officePreview(book, actual, identity, note, issues, officeRecords);
+    if (!book.settlement) note(issues, "missingSettlement");
+    const blocked =
+      Object.keys(issues).length > 0 ||
+      receiptCount !== confirmed ||
+      [
+        "invalidEvidenceLink",
+        "unresolvedEvidence",
+        "unconfirmedReceipt",
+        "unmatchedProjection",
+        "unresolvedFee",
+      ].some((k) => warnings[k]);
     if (!blocked) {
       additions.push(...newTx);
       links.push(...newLinks);
@@ -660,6 +766,14 @@ function reconcile(books, existing, receipts) {
       source,
       db,
       diff,
+      opening: book.opening,
+      closing: book.closing,
+      accounts: book.accounts,
+      settlement: book.settlement,
+      office,
+      directions: updates.directions - start.directions,
+      transactionEvidence: updates.transactions.length - start.evidence,
+      entryEvidence: updates.entryEvidence - start.entries,
       balanceChecks: checks,
       projectedRows: book.projections.length,
       receiptCount,
@@ -675,6 +789,7 @@ function reconcile(books, existing, receipts) {
   const covered = new Set(books.map((b) => b.year));
   return {
     additions,
+    updates,
     links,
     reports,
     outsideYears: existing.filter((t) => !covered.has(yearOf(t.at))).length,
@@ -682,7 +797,32 @@ function reconcile(books, existing, receipts) {
   };
 }
 
-async function insert(client, { additions, links }) {
+async function insert(client, { additions, links, updates }) {
+  if (updates.transactions.length || updates.entries.length) {
+    await client.query(`SELECT set_config('dgkma.accounting_actor','dgkmaWeb 개발 · 일반회계 시험 이관',true),
+          set_config('dgkma.accounting_reason','연도별 장부의 추가 증빙 참조 대조 및 분개 구분 보완',true)`);
+    if (updates.transactions.length) {
+      const r = await client.query(
+        `UPDATE public.accounting_transactions t
+        SET evidence_file_ids=x.evidence_file_ids
+        FROM jsonb_to_recordset($1::jsonb) AS x(transaction_id uuid,evidence_file_ids text[])
+        WHERE t.id=x.transaction_id AND x.evidence_file_ids @> t.evidence_file_ids`,
+        [JSON.stringify(updates.transactions)],
+      );
+      if (r.rowCount !== updates.transactions.length) throw new Error("evidence");
+    }
+    if (updates.entries.length) {
+      const r = await client.query(
+        `UPDATE public.accounting_entries e
+        SET entry_kind=x.entry_kind,evidence_file_ids=x.evidence_file_ids
+        FROM jsonb_to_recordset($1::jsonb) AS x(transaction_id uuid,line_no integer,entry_kind text,evidence_file_ids text[])
+        WHERE e.transaction_id=x.transaction_id AND e.line_no=x.line_no AND
+          (e.entry_kind IS NULL OR e.entry_kind=x.entry_kind) AND x.evidence_file_ids @> e.evidence_file_ids`,
+        [JSON.stringify(updates.entries)],
+      );
+      if (r.rowCount !== updates.entries.length) throw new Error("directions");
+    }
+  }
   if (additions.length) {
     const records = additions.map(({ entries: _entries, ...tx }) => tx);
     await client.query(
@@ -707,8 +847,35 @@ async function insert(client, { additions, links }) {
   await client.query("SET CONSTRAINTS ALL IMMEDIATE");
 }
 
+const digest = (data) => createHash("sha256").update(JSON.stringify(data)).digest("hex");
+const blocked = (plan) =>
+  plan.reports.some((r) => r.blocked) || plan.outsideYears > 0 || plan.outsideReceipts > 0;
+const remaining = (p) =>
+  p.additions.length + p.links.length + p.updates.transactions.length + p.updates.entries.length;
+const exact = (p) =>
+  !blocked(p) &&
+  !remaining(p) &&
+  p.reports.every((r) => r.linked === r.identified && Object.values(r.diff).every((n) => n === 0));
+
+async function historyCount(client) {
+  const {
+    rows: [{ n }],
+  } = await client.query("SELECT count(*)::int AS n FROM public.accounting_entry_history");
+  return n;
+}
+
+function originalFacts(tx) {
+  return key(
+    identity(tx),
+    tx.sheet,
+    tx.source_row,
+    tx.parts.map((p) => [p.line, p.row, p.amount, p.category, p.duesYear]),
+  );
+}
+
 let stage = "arguments";
-async function inspect(books, write) {
+async function inspect(books, expected, { compare = false, office = false } = {}) {
+  const write = !!expected;
   stage = "development-target";
   const client = developmentClient({ write });
   try {
@@ -716,47 +883,85 @@ async function inspect(books, write) {
     await client.query(write ? "BEGIN" : "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     const {
       rows: [target],
-    } = await client.query("SELECT current_database() AS db,current_user AS role");
-    if (target.db !== "heliumdb" || target.role !== process.env.PGUSER) throw new Error("target");
+    } = await client.query(
+      "SELECT current_database() AS db,current_user AS role,current_setting('transaction_read_only') AS ro",
+    );
+    if (
+      target.db !== "heliumdb" ||
+      target.role !== process.env.PGUSER ||
+      target.ro !== (write ? "off" : "on")
+    )
+      throw new Error("target");
     stage = "database-comparison";
     if (write) {
+      await client.query("SET LOCAL lock_timeout='5s'");
+      await client.query("SET LOCAL statement_timeout='80s'");
       await client.query("LOCK TABLE public.dues_receipts,public.payments IN SHARE MODE");
       await client.query(
         "LOCK TABLE public.accounting_transactions,public.accounting_entries," +
-          "public.accounting_receipt_links IN SHARE ROW EXCLUSIVE MODE",
+          "public.accounting_receipt_links, public.accounting_entry_history IN SHARE ROW EXCLUSIVE MODE",
       );
     }
-    const plan = reconcile(books, await readStored(client), await readReceipts(client));
-    if (write) {
-      if (
-        plan.reports.some(
-          (r) =>
-            r.blocked ||
-            r.unidentified ||
-            r.warnings.unconfirmedReceipt ||
-            r.warnings.unmatchedProjection ||
-            r.warnings.unresolvedEvidence ||
-            r.warnings.invalidEvidenceLink,
-        ) ||
-        plan.outsideYears ||
-        plan.outsideReceipts
-      )
-        throw new Error("unconfirmed source");
+    if (office && write)
+      await client.query("LOCK TABLE public.accounting_office_notes IN SHARE ROW EXCLUSIVE MODE");
+    const existing = await readStored(client);
+    const receipts = await readReceipts(client);
+    const history = await historyCount(client);
+    const officeRecords = office ? [] : undefined;
+    const plan = reconcile(books, existing, receipts, officeRecords);
+    plan.history = history;
+    // Hash the read set only. Random transaction IDs are generated for new rows.
+    if (office) {
+      stage = "office-ledger-check";
+      if (!exact(plan) || !books.length || books.some((b) => !b.officeRows))
+        throw new Error("office ledger mismatch");
+      stage = "office-reconciliation";
+      const { counts, signature } = await reconcileOffice(
+        client,
+        officeRecords,
+        expected,
+        (source, saved) => digest(["office-v1", books, existing, receipts, history, source, saved]),
+      );
+      plan.office = counts;
+      plan.fingerprint = signature;
+      if (write) {
+        stage = "office-ledger-preservation";
+        if (
+          digest(existing) !== digest(await readStored(client)) ||
+          digest(receipts) !== digest(await readReceipts(client)) ||
+          history !== (await historyCount(client))
+        )
+          throw new Error("office ledger changed");
+      }
+    } else {
+      plan.fingerprint = digest([books, existing, receipts, history]);
+    }
+    if (write && !office) {
+      stage = "preview-changed";
+      if (blocked(plan) || expected !== plan.fingerprint) throw new Error("unconfirmed source");
       stage = "insertion";
       await insert(client, plan);
-      const checked = reconcile(books, await readStored(client), await readReceipts(client));
+      stage = "transaction-verification";
+      const after = await readStored(client);
+      const unchanged = await readReceipts(client);
+      const checked = reconcile(books, after, unchanged);
+      const byId = new Map(after.map((t) => [t.id, t]));
       if (
-        checked.additions.length ||
-        checked.links.length ||
-        checked.reports.some(
-          (r, i) =>
-            !plan.reports[i].blocked &&
-            (r.blocked || Object.values(r.diff).some((n) => n !== 0) || r.linked !== r.identified),
-        )
+        !exact(checked) ||
+        digest(receipts) !== digest(unchanged) ||
+        existing.some(
+          (t) => !byId.has(t.id) || originalFacts(t) !== originalFacts(byId.get(t.id)),
+        ) ||
+        (await historyCount(client)) !==
+          history + plan.updates.transactions.length + plan.updates.entryEvidence
       )
         throw new Error("transaction verification");
     }
     await client.query("COMMIT");
+    if (compare) {
+      stage = "production-receipts-read-only";
+      plan.comparison = await compareProduction(receipts);
+    }
     return plan;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
@@ -768,46 +973,57 @@ async function inspect(books, write) {
 
 async function main(args) {
   const mode = args[0] ?? "--preview";
-  if (args.length > 1 || !["--preview", "--verify", "--apply"].includes(mode))
+  const compare = mode === "--verify" && args[1] === "--compare-production";
+  const previewOffice = mode === "--verify" && args[1] === "--preview-office";
+  const office = previewOffice || mode === "--verify-office" || mode === "--apply-office";
+  const write = mode === "--apply" || mode === "--apply-office";
+  if (
+    !(write
+      ? args.length === 2 && /^[a-f0-9]{64}$/.test(args[1])
+      : (mode === "--preview" || mode === "--verify" || mode === "--verify-office") &&
+        (args.length <= 1 || ((compare || previewOffice) && args.length === 2)))
+  )
     throw new Error("arguments");
   // Reject non-development invocations before reading even the external source.
   developmentClient();
   stage = "sheets";
-  const books = await readBooks();
-  const write = mode === "--apply";
-  const first = await inspect(books, write);
-  const final = write ? await inspect(books, false) : first;
+  const books = await readBooks(office);
+  const first = await inspect(books, write ? args[1] : null, { compare, office });
+  const final = write ? await inspect(books, null, { office }) : first;
   const { reports, outsideYears, outsideReceipts } = final;
-  const pending =
-    reports.some(
-      (r) =>
-        r.blocked ||
-        r.unidentified ||
-        r.warnings.unconfirmedReceipt ||
-        r.warnings.unresolvedEvidence ||
-        r.warnings.invalidEvidenceLink ||
-        r.warnings.unmatchedProjection,
-    ) ||
-    outsideYears ||
-    outsideReceipts;
-  const remaining = final.additions.length + final.links.length;
-  const status =
-    pending || (mode !== "--preview" && remaining)
+  const status = office
+    ? !consistentNotes(final.office)
       ? "partial"
-      : mode === "--preview"
+      : previewOffice
         ? "preview"
-        : "verified";
+        : final.office.missing === 0
+          ? "verified"
+          : "partial"
+    : mode === "--preview"
+      ? blocked(final)
+        ? "partial"
+        : "preview"
+      : exact(final) && (!compare || final.comparison.matches)
+        ? "verified"
+        : "partial";
   console.log(
     JSON.stringify({
-      mode: mode.slice(2),
+      mode: previewOffice ? "preview-office" : mode.slice(2),
       database: "heliumdb",
       status,
+      fingerprint: status === "preview" ? first.fingerprint : undefined,
       inserted: write ? first.additions.length : 0,
       linked: write ? first.links.length : 0,
-      remaining,
+      filled: write ? first.updates.directions : 0,
+      history: final.history,
+      historyAdded: write ? final.history - first.history : 0,
+      remaining: blocked(final) ? null : remaining(final),
       outsideYears,
       outsideReceipts,
       years: reports,
+      comparison: final.comparison,
+      office: final.office,
+      officeInserted: office && write ? first.office.missing : undefined,
     }),
   );
   if (status === "partial") process.exitCode = 2;

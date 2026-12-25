@@ -40,7 +40,7 @@ function LedgerTable({
         {totals && (
           <tfoot className="border-t font-medium">
             <tr>
-              <th scope="row">전체 합계</th>
+              <th scope="row">회원 합계</th>
               {totals.map((total, index) => (
                 <td key={columns[index + 1]}>{total}</td>
               ))}
@@ -95,27 +95,39 @@ export function DuesLedgerPanel() {
   }
 
   const totalAmount = report.years.reduce((sum, year) => sum + year.amount, 0);
-  const totalCount = report.years.reduce((sum, year) => sum + year.count, 0);
+  const memberAmount = report.members.reduce((sum, member) => sum + member.total, 0);
+  const memberPayments = report.members.reduce((sum, member) => sum + member.count, 0);
+  const hasUnlinked = report.years.some((year) => year.count !== year.memberPaymentCount);
   return (
     <div className="min-w-0 space-y-4">
       <Card>
         <CardHeader>
           <CardTitle>연도별 회비 납부 내역</CardTitle>
+          <p className="text-sm font-medium tabular-nums">전체 회비 {won.format(totalAmount)}원</p>
           <LedgerReviewLabel through={report.ledgerVerifiedThrough} />
         </CardHeader>
         <CardContent className="space-y-3">
-          {report.years.map(({ year, amount, count, payers }, index) => (
+          {report.years.map(({ year, amount, count, payers, payerCount }, index) => (
             <details key={year} open={index === 0}>
-              <summary className="cursor-pointer py-2 font-medium">
-                {year}년 · {count.toLocaleString("ko-KR")}건 · {won.format(amount)}원
+              <summary className="cursor-pointer py-2 font-medium tabular-nums">
+                {year}년 · {count.toLocaleString("ko-KR")}건 · {won.format(amount)}원{" "}
+                <span className="inline-block text-sm font-normal text-muted-foreground">
+                  납부자 {payerCount.toLocaleString("ko-KR")}명
+                </span>
               </summary>
               <LedgerTable
                 caption={`${year}년도 납부자별 집계`}
                 columns={["납부자", "건수", "납부액(원)"]}
               >
                 {payers.map((payer) => (
-                  <tr key={payer.label}>
-                    <th scope="row" className="font-normal">
+                  <tr
+                    key={`${payer.kind}-${payer.label}`}
+                    className={payer.kind !== "member" ? "bg-muted/50 font-medium" : undefined}
+                  >
+                    <th
+                      scope="row"
+                      className={payer.kind === "member" ? "font-normal" : "font-medium"}
+                    >
                       {payer.label}
                     </th>
                     <td>{payer.count.toLocaleString("ko-KR")}</td>
@@ -130,6 +142,12 @@ export function DuesLedgerPanel() {
       <Card>
         <CardHeader>
           <CardTitle>회원별 연간 회비 납부 내역</CardTitle>
+          {hasUnlinked && (
+            <p className="text-sm text-muted-foreground">
+              성명불상과 회원 연결 해제 금액은 전체 회비에만 포함하며 납부자 수와 회원 합계에서
+              제외합니다.
+            </p>
+          )}
         </CardHeader>
         <CardContent>
           <LedgerTable
@@ -140,19 +158,26 @@ export function DuesLedgerPanel() {
               "합계",
             ]}
             totals={[
-              ...report.years.map(({ amount, count }) => paymentSummary(amount, count)),
-              paymentSummary(totalAmount, totalCount),
+              ...report.years.map(({ memberAmount, memberPaymentCount }) =>
+                paymentSummary(memberAmount, memberPaymentCount),
+              ),
+              paymentSummary(memberAmount, memberPayments),
             ]}
           >
+            {report.members.length === 0 && (
+              <tr>
+                <td colSpan={report.years.length + 2} className="text-center text-muted-foreground">
+                  회원에게 배분된 회비가 없습니다.
+                </td>
+              </tr>
+            )}
             {report.members.map((member, index) => (
-              <tr key={index} className={member.unassigned ? "bg-muted/50" : undefined}>
+              <tr key={index}>
                 <th scope="row" className="font-normal">
-                  {member.unassigned ? `${member.label} 합계` : member.label}
-                  {!member.unassigned && (
-                    <span className="ml-2 text-muted-foreground">
-                      {member.generation || "기수 미등록"}
-                    </span>
-                  )}
+                  {member.label}
+                  <span className="ml-2 text-muted-foreground">
+                    {member.generation || "기수 미등록"}
+                  </span>
                 </th>
                 {report.years.map(({ year }) => (
                   <td key={year}>

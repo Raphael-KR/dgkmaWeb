@@ -6,6 +6,14 @@ import { join } from "node:path";
 const destination = "dc5e5541-525b-4ad6-b914-2d2db70cb4a9@ssh.sisko.replit.dev";
 
 export function remote(mode, input) {
+  return send("scripts/sync-dues-development.mjs --worker " + mode, mode, input);
+}
+
+export function remotePosting(input) {
+  return send("scripts/ssot/accounting-posting.mjs --worker", "development-posting", input);
+}
+
+function send(command, mode, input) {
   return new Promise((resolve, reject) => {
     // The private review (including its HMAC secret) stays on the Mac.
     const p = spawn(
@@ -27,8 +35,8 @@ export function remote(mode, input) {
         destination,
         "cd /home/runner/workspace && " +
           (input ? "base64 -d | gzip -dc | " : "") +
-          "node --import tsx scripts/sync-dues-development.mjs --worker " +
-          mode,
+          "node --import tsx " +
+          command,
       ],
       { stdio: ["pipe", "pipe", "pipe"] },
     );

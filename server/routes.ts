@@ -7,6 +7,7 @@ import { registerContentRoutes } from "./modules/content/routes";
 import { registerEventRoutes } from "./modules/events/routes";
 import { registerDirectoryRoutes, registerRegistryAdminRoutes } from "./modules/registry/routes";
 import { registerMembershipRoutes, registerPaymentRoutes } from "./modules/dues/routes";
+import { registerAccountingLedger } from "./modules/dues/accounting-ledger";
 import { registerAdminDuesLedgerRoute } from "./modules/dues/admin-ledger";
 import { registerObjectStorageRoutes } from "./integrations/object-storage/routes";
 import { registerStatisticsRoutes } from "./modules/statistics/routes";
@@ -30,6 +31,7 @@ export async function registerRoutes(
   registerDirectoryRoutes(app);
   registerPaymentRoutes(app, context);
   registerAdminDuesLedgerRoute(app, context);
+  registerAccountingLedger(app);
   registerStatisticsRoutes(app, context);
   registerHeritageRoutes(app);
   registerRegistryAdminRoutes(app, context);
